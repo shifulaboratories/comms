@@ -35,6 +35,8 @@ iMessage is the first channel. The architecture is channel-agnostic, with WhatsA
 - 👥 **Multi-agent safe** — per-conversation send serialization + echo reconciliation so two agents
   on one number never collide
 - 🔌 **BlueBubbles bridge** — auto webhook registration, Private API feature detection, history backfill
+- 🤖 **MCP server built in** — connect Claude, Cursor or any MCP client and let it triage, reply,
+  note, tag, assign and close conversations as a teammate ([setup](#connect-claude-or-any-agent-mcp))
 - 🔐 **Flexible auth** — local email + password (zero config), magic-link email, and Google/GitHub SSO
 - 🎨 **Clean, enterprise UI** — black & white, shadcn/ui + Framer Motion
 - 🚀 **One-click Railway deploy** — almost zero environment variables to set
@@ -196,6 +198,38 @@ Redis come from an outside provider such as Neon and Upstash, and attachments ca
 marketing site deploys as static assets with no containers.
 
 Full guide: [`deploy/cloudflare/README.md`](deploy/cloudflare/README.md).
+
+## Connect Claude or any agent (MCP)
+
+Comms is an [MCP](https://modelcontextprotocol.io) server out of the box, at `/api/mcp` on your
+own deployment. Nothing to install or configure on the server.
+
+1. In Comms, open **Settings → API & MCP** and create a token. It acts as you: same permissions,
+   and anything it sends carries your name and signature.
+2. Paste the snippet shown on that page into your client. For Claude Code:
+
+   ```bash
+   claude mcp add --transport http comms https://your-comms.example.com/api/mcp \
+     --header "Authorization: Bearer comms_pat_…"
+   ```
+
+   Claude Desktop, Cursor and other clients take the same URL and header in their MCP config.
+
+| Tool | What it does |
+| --- | --- |
+| `list_conversations` | The inbox, filtered by status, assignee, inbox, priority, tag, unread, SLA breach |
+| `search_conversations` | Full-text search over messages, contacts and titles |
+| `get_conversation` | Ticket state, contact, tags and recent messages (internal notes flagged) |
+| `send_reply` | Message the customer over iMessage (respects STOP, the undo window, scheduling) |
+| `add_internal_note` | Private note for teammates, with @mention notifications |
+| `update_conversation` | Status, priority, assignee, snooze |
+| `tag_conversation` | Add or remove tags by name |
+| `apply_macro` | Run a macro's actions and send its rendered text |
+| `start_conversation` | Text a new number or email |
+| `list_inboxes` · `list_tags` · `list_teammates` · `list_macros` · `whoami` | Lookups |
+
+The endpoint is stateless Streamable HTTP (plain JSON responses), so it works the same on Railway,
+Cloudflare and a Mac Mini. Revoke a token from the same settings page at any time.
 
 ## How the iMessage bridge works
 

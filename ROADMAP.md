@@ -112,9 +112,13 @@ What makes Comms enterprise rather than a personal bridge.
 
 ## Wave 5 — Platform & extensibility
 
+- ✅ **MCP server** at `/api/mcp` with personal API tokens (Settings → API & MCP):
+  list, search, read, reply, note, tag, assign, close, macros, new conversations
+- ⬜ MCP client side: the in-app AI assistant calls the team's own MCP servers
+- ⬜ CRM apps in the contact sidebar (HubSpot first, then Attio, Pipedrive, Salesforce)
 - ⬜ Channel driver abstraction (WhatsApp, SMS/Twilio, Instagram, Telegram, email)
 - ⬜ Sidebar apps framework (Stripe/Shopify/CRM in the contact panel)
-- ⬜ Public API + outbound webhooks + CLI; reply-from-Slack
+- ⬜ REST API + outbound webhooks (same tokens as MCP) + CLI; reply-from-Slack
 - ⬜ Marketplace for macros / automations / apps
 
 ## Wave 6 — Trust, security, compliance (enterprise)
