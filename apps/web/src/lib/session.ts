@@ -124,8 +124,7 @@ export async function requireDbUser(): Promise<CurrentDbUser> {
  * someone is for seeing what they see; acting as them would put words in their
  * mouth and their name on the audit trail.
  */
-const READ_ONLY_MESSAGE =
-  'You are viewing as another user. Stop viewing to make changes.';
+const READ_ONLY_MESSAGE = 'You are viewing as another user. Stop viewing to make changes.';
 
 function assertWritable(user: CurrentDbUser) {
   if (user.impersonatedBy) throw new Error(READ_ONLY_MESSAGE);
@@ -156,9 +155,7 @@ export async function requirePermission(permission: PermissionKey): Promise<Curr
 }
 
 /** Permission check for a READ-ONLY action — allowed while viewing as someone. */
-export async function requirePermissionForRead(
-  permission: PermissionKey,
-): Promise<CurrentDbUser> {
+export async function requirePermissionForRead(permission: PermissionKey): Promise<CurrentDbUser> {
   const user = await requireDbUser();
   if (!can(user, permission)) {
     throw new Error(`Forbidden: the "${permission}" permission is required`);
