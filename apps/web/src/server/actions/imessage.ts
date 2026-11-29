@@ -5,6 +5,8 @@ import { eq } from '@comms/db';
 import { conversations, messages } from '@comms/db';
 import {
   BlueBubblesClient,
+  MatrixClient,
+  reactionKey,
   decryptSecret,
   loadConfig,
   publishEvent,
@@ -45,6 +47,25 @@ async function clientFor(conversationId: string): Promise<ClientContext> {
 }
 
 /**
+ * Bridged chats (WhatsApp, Signal, …) do reactions, typing and read receipts
+ * through Matrix, which the bridges forward to the real network. Returns
+ * null for iMessage conversations, so callers fall through to BlueBubbles.
+ */
+async function matrixFor(conversationId: string) {
+  const conv = await db.query.conversations.findFirst({
+    where: eq(conversations.id, conversationId),
+  });
+  if (!conv) return null;
+  const connection = await getConnectionForInbox(conv.inboxId);
+  if (connection?.provider !== 'matrix') return null;
+  const client = new MatrixClient({
+    homeserverUrl: connection.serverUrl,
+    accessToken: decryptSecret(connection.credentialsEncrypted, loadConfig().appSecret),
+  });
+  return { conv, connection, client, userId: connection.capabilities?.userId ?? null };
+}
+
+/**
  * Send a tapback. The client method has existed since day one with zero
  * callers — Comms could receive 👍 but never send one.
  */
@@ -54,6 +75,49 @@ export async function sendReaction(input: {
   reaction: BBReaction;
 }): Promise<ImessageResult> {
   await requireWriter();
+
+  const bridged = await matrixFor(input.conversationId);
+  if (bridged) {
+    const target = await db.query.messages.findFirst({ where: eq(messages.id, input.messageId) });
+    if (!target?.providerMessageGuid) {
+      return { ok: false, error: 'That message can’t be reacted to yet — it hasn’t sent.' };
+    }
+    try {
+      const sent = await bridged.client.sendEvent(
+        bridged.conv.providerChatGuid,
+        'm.reaction',
+        {
+          'm.relates_to': {
+            rel_type: 'm.annotation',
+            event_id: target.providerMessageGuid,
+            key: reactionKey(input.reaction),
+          },
+        },
+        `react-${input.messageId}-${Date.now()}`,
+      );
+      await db.insert(messages).values({
+        conversationId: bridged.conv.id,
+        providerMessageGuid: sent.event_id,
+        direction: 'outbound',
+        authorType: 'agent',
+        associatedMessageGuid: target.providerMessageGuid,
+        reactionType: input.reaction,
+        status: 'sent',
+        sentAt: new Date(),
+      });
+    } catch (err) {
+      log.warn({ err: (err as Error).message }, 'bridged reaction failed');
+      return { ok: false, error: `Could not send the reaction: ${(err as Error).message}` };
+    }
+    await publishEvent({
+      type: 'conversation.updated',
+      conversationId: bridged.conv.id,
+      inboxId: bridged.conv.inboxId,
+    });
+    revalidatePath(`/inbox/${bridged.conv.id}`);
+    return { ok: true };
+  }
+
   const ctx = await clientFor(input.conversationId);
   if ('error' in ctx) return { ok: false, error: ctx.error };
 
@@ -109,6 +173,15 @@ export async function sendTypingIndicator(input: {
   isTyping: boolean;
 }): Promise<ImessageResult> {
   await requireWriter();
+  const bridged = await matrixFor(input.conversationId);
+  if (bridged) {
+    if (bridged.userId) {
+      await bridged.client
+        .setTyping(bridged.conv.providerChatGuid, bridged.userId, input.isTyping)
+        .catch(() => {});
+    }
+    return { ok: true };
+  }
   const ctx = await clientFor(input.conversationId);
   if ('error' in ctx) return { ok: false, error: ctx.error };
   if (!ctx.connection.capabilities?.privateApi) return { ok: true }; // silently unsupported
@@ -130,6 +203,25 @@ export async function sendTypingIndicator(input: {
 /** Mark the thread read on the Mac, so the customer sees a read receipt. */
 export async function sendReadReceipt(conversationId: string): Promise<ImessageResult> {
   await requireWriter();
+  const bridged = await matrixFor(conversationId);
+  if (bridged) {
+    const last = await db.query.messages.findFirst({
+      where: (m, { and: a, eq: e, isNotNull }) =>
+        a(
+          e(m.conversationId, conversationId),
+          e(m.direction, 'inbound'),
+          isNotNull(m.providerMessageGuid),
+        ),
+      orderBy: (m, { desc }) => [desc(m.createdAt)],
+      columns: { providerMessageGuid: true },
+    });
+    if (last?.providerMessageGuid) {
+      await bridged.client
+        .markRead(bridged.conv.providerChatGuid, last.providerMessageGuid)
+        .catch(() => {});
+    }
+    return { ok: true };
+  }
   const ctx = await clientFor(conversationId);
   if ('error' in ctx) return { ok: false, error: ctx.error };
   try {

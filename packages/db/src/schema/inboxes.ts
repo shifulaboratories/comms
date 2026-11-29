@@ -28,7 +28,7 @@ export const inboxes = pgTable('inboxes', {
 });
 
 /**
- * The transport connection that powers an inbox. Holds the BlueBubbles server
+ * The transport connection that powers an inbox. For BlueBubbles: the server
  * URL, the encrypted shared password, the webhook secret we registered, and the
  * detected capabilities (Private API availability, server version).
  */
@@ -38,8 +38,12 @@ export const channelConnections = pgTable('channel_connections', {
     .notNull()
     .references(() => inboxes.id, { onDelete: 'cascade' }),
   provider: channelProvider('provider').notNull().default('bluebubbles'),
+  /** BlueBubbles server URL, or the Matrix homeserver URL. */
   serverUrl: text('server_url').notNull(),
-  /** AES-GCM encrypted BlueBubbles password (never stored or logged in plaintext). */
+  /**
+   * AES-GCM encrypted credential: the BlueBubbles password, or the Matrix
+   * access token. Never stored or logged in plaintext.
+   */
   credentialsEncrypted: text('credentials_encrypted').notNull(),
   /** Secret embedded in the registered webhook URL to authenticate inbound posts. */
   webhookSecret: text('webhook_secret').notNull(),
@@ -60,9 +64,28 @@ export const channelConnections = pgTable('channel_connections', {
       serverVersion?: string;
       macosVersion?: string;
       proxyService?: string;
+      /** Matrix: the account Comms is signed in as. */
+      userId?: string;
+      deviceId?: string;
+      /** Matrix: bridged networks seen on this account, enabled or not. */
+      detectedNetworks?: string[];
     }>()
     .notNull()
     .default({}),
+  /**
+   * Provider-specific, admin-editable settings. For a Matrix (Beeper bridge)
+   * connection this holds which networks are switched on — empty by default,
+   * so connecting an account ingests nothing until someone opts a network in.
+   */
+  settings: jsonb('settings')
+    .$type<{
+      enabledNetworks?: string[];
+      autoJoinInvites?: boolean;
+    }>()
+    .notNull()
+    .default({}),
+  /** Matrix: the `/sync` position to resume from. Null means "start fresh". */
+  syncCursor: text('sync_cursor'),
   lastHeartbeatAt: timestamp('last_heartbeat_at', { withTimezone: true }),
   lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
   lastError: text('last_error'),

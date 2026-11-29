@@ -14,6 +14,7 @@ import {
 import { getDb, eq, and, inArray } from '@comms/db';
 import { attachments, messages, conversations } from '@comms/db';
 import { loadConnection } from '../lib/connection.js';
+import { connectionProvider, loadMatrixConnection } from '../lib/matrix.js';
 
 const log = logger.child({ module: 'attachments' });
 
@@ -46,6 +47,13 @@ export async function processAttachment(job: Job<AttachmentJob>): Promise<void> 
      * somewhere to put them.
      */
     log.warn({ attachmentId }, 'object storage disabled; leaving attachment pending');
+    return;
+  }
+
+  // Bridged networks: the file lives in the Matrix media repo, already in a
+  // browser-friendly format, so one download is all there is to it.
+  if ((await connectionProvider(connectionId)) === 'matrix') {
+    await storeMatrixAttachment(att, attachmentId, connectionId, providerAttachmentGuid);
     return;
   }
 
@@ -135,6 +143,61 @@ export async function processAttachment(job: Job<AttachmentJob>): Promise<void> 
   }
 }
 
+/** Store a bridged (Matrix) attachment: one download, sniffed, then the usual follow-ups. */
+async function storeMatrixAttachment(
+  att: typeof attachments.$inferSelect,
+  attachmentId: string,
+  connectionId: string,
+  mxc: string,
+): Promise<void> {
+  const db = getDb();
+  const { client } = await loadMatrixConnection(connectionId);
+  const file = await client.download(mxc);
+  const format = sniffFormat(file.bytes);
+  const storageKey = `attachments/${att.messageId}/${attachmentId}.${format.ext}`;
+  await putObject(storageKey, file.bytes, format.mime);
+
+  await db
+    .update(attachments)
+    .set({
+      status: 'stored',
+      storageKey,
+      playableStorageKey: format.playable ? storageKey : null,
+      playableMimeType: format.playable ? format.mime : null,
+      sizeBytes: att.sizeBytes ?? file.bytes.byteLength,
+    })
+    .where(eq(attachments.id, attachmentId));
+
+  if (att.isVoiceMemo) {
+    await transcribeVoiceMemo({
+      attachmentId,
+      messageId: att.messageId,
+      connectionId,
+      playableBytes: format.playable ? file.bytes : null,
+      playableMimeType: format.playable ? format.mime : null,
+    }).catch((err) => log.warn({ err: (err as Error).message }, 'transcription failed'));
+  }
+
+  const msg = await db.query.messages.findFirst({
+    columns: { id: true, conversationId: true },
+    where: eq(messages.id, att.messageId),
+  });
+  const conv = msg
+    ? await db.query.conversations.findFirst({
+        columns: { inboxId: true },
+        where: (c, { eq: e }) => e(c.id, msg.conversationId),
+      })
+    : null;
+  if (msg && conv) {
+    await publishEvent({
+      type: 'message.updated',
+      conversationId: msg.conversationId,
+      inboxId: conv.inboxId,
+      messageId: msg.id,
+    });
+  }
+}
+
 /**
  * Two tiers, cheapest first.
  *
@@ -157,7 +220,11 @@ async function transcribeVoiceMemo(input: {
   });
 
   // ---- Tier 1: Apple's transcript, carried in the message's attributedBody.
-  if (msg?.providerMessageGuid) {
+  // iMessage only — a bridged voice note has no Apple transcript to find.
+  if (
+    msg?.providerMessageGuid &&
+    (await connectionProvider(input.connectionId)) === 'bluebubbles'
+  ) {
     try {
       const { client } = await loadConnection(input.connectionId);
       const full = await client.getMessage(msg.providerMessageGuid, {

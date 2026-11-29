@@ -45,6 +45,12 @@ export type NormalizedIdentity = {
  */
 export function normalizeAddress(address: string): NormalizedIdentity {
   const raw = address.trim();
+  // A namespaced handle from a bridged network (`signal:3f2a…`,
+  // `instagram:1784…`). Checked first: those ids are often long runs of
+  // digits that would otherwise be read as a phone number.
+  if (/^[a-z][a-z0-9.+-]*:[^/]/i.test(raw) && !/^tel:/i.test(raw) && !raw.includes('@')) {
+    return { kind: 'handle', value: raw.toLowerCase(), raw };
+  }
   if (raw.includes('@')) {
     return { kind: 'email', value: raw.toLowerCase(), raw };
   }
@@ -153,9 +159,10 @@ export function parseTextTapback(body: string | null | undefined): TextTapback |
   const verbs = Object.keys(TAPBACK_VERBS).join('|');
   // Either a quoted message, or the shorthand Apple uses for non-text
   // content: `Loved an image`, `Liked a link`.
-  const match = new RegExp(`^(${verbs}) (?:${quoted}|(?:an?) (image|link|attachment|movie))$`, 'is').exec(
-    text,
-  );
+  const match = new RegExp(
+    `^(${verbs}) (?:${quoted}|(?:an?) (image|link|attachment|movie))$`,
+    'is',
+  ).exec(text);
   if (!match) return null;
 
   return {
@@ -165,7 +172,9 @@ export function parseTextTapback(body: string | null | undefined): TextTapback |
 }
 
 /** Map a BlueBubbles `associatedMessageType` code to a friendly reaction name. */
-export function reactionFromAssociatedType(type: number | string | null | undefined): string | null {
+export function reactionFromAssociatedType(
+  type: number | string | null | undefined,
+): string | null {
   if (type === null || type === undefined) return null;
   const n = typeof type === 'string' ? parseInt(type, 10) : type;
   const map: Record<number, string> = {

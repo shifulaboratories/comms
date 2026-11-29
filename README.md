@@ -24,7 +24,9 @@ Comms turns a shared iMessage number into a collaborative support inbox. It conn
 [BlueBubbles](https://bluebubbles.app) (the open-source iMessage bridge you run on a Mac) and layers a
 real ticketing workflow on top: assignment, statuses, priorities, internal notes, tags, and macros.
 
-iMessage is the first channel. The architecture is channel-agnostic, with WhatsApp and others planned.
+iMessage is the first channel. WhatsApp, Instagram, Messenger, Signal, Telegram, SMS and more can
+join the same inbox through Beeper's open-source bridges — optional and off by default
+([how](docs/channels.md)).
 
 ### Features
 
@@ -35,6 +37,8 @@ iMessage is the first channel. The architecture is channel-agnostic, with WhatsA
 - 👥 **Multi-agent safe** — per-conversation send serialization + echo reconciliation so two agents
   on one number never collide
 - 🔌 **BlueBubbles bridge** — auto webhook registration, Private API feature detection, history backfill
+- 💬 **Other apps, optional** — WhatsApp, Instagram, Messenger, Signal, Telegram, SMS and more through
+  the mautrix bridges, each switched on individually ([setup](docs/channels.md))
 - 🤖 **MCP server built in** — connect Claude, ChatGPT, Cursor or any MCP client in a click and let it triage, reply,
   note, tag, assign and close conversations as a teammate ([setup](#connect-claude-or-any-agent-mcp))
 - 🔐 **Flexible auth** — local email + password (zero config), magic-link email, and Google/GitHub SSO
