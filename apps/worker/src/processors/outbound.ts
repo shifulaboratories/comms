@@ -10,10 +10,11 @@ import {
   type ConnectionProblem,
   loadConfig,
   logger,
+  sameNumber,
 } from '@comms/core';
 import { getDb, eq, getRuntimeOverrides } from '@comms/db';
-import { messages, conversations, contacts } from '@comms/db';
-import { loadConnection } from '../lib/connection.js';
+import { messages, conversations, contacts, channelConnections } from '@comms/db';
+import { clientFor, routeConversation } from '../lib/connection.js';
 import { withChatLock } from '../lib/lock.js';
 import {
   autopilotHoldReason,
@@ -105,134 +106,268 @@ export async function processOutbound(job: Job<OutboundJob>, token?: string): Pr
     }
   }
 
-  // Apple-ID protection: hard hourly/daily ceilings per connection. Over cap,
-  // the job parks itself until the window rolls over — delayed, never dropped.
-  // Caps are admin-tunable at runtime; env values are the defaults.
-  const overrides = await getRuntimeOverrides();
-  const quota = await takeSendQuota(
-    connectionId,
-    overrides.sendHourlyCap ?? cfg.SEND_HOURLY_CAP,
-    overrides.sendDailyCap ?? cfg.SEND_DAILY_CAP,
-  );
-  if (!quota.allowed) {
-    log.warn(
-      { messageId: msg.id, scope: quota.scope, retryInMs: quota.retryInMs },
-      'send quota exhausted; delaying job',
+  // Which Mac(s) to try. A single-Mac inbox gets exactly one candidate (the
+  // job's own connection behaves as it always has). With backups, a Mac that's
+  // offline is skipped instead of holding the reply hostage.
+  const route = await routeConversation({
+    inboxId: conv.inboxId,
+    connectionId: conv.connectionId ?? connectionId,
+    isGroup: conv.isGroup,
+  });
+  const home = route.home;
+  if (!home) {
+    await failMessage(
+      msg.id,
+      conv,
+      'This inbox has no iMessage connection. Reconnect a Mac first.',
     );
-    await job.moveToDelayed(Date.now() + quota.retryInMs, token);
-    throw new DelayedError();
+    return;
   }
 
-  const { client, connection } = await loadConnection(connectionId);
-  const method: BBSendMethod = connection.capabilities?.privateApi ? 'private-api' : 'apple-script';
+  const overrides = await getRuntimeOverrides();
+  // Mutated inside the lock below; an object so the compiler doesn't narrow
+  // the fields to their initial null.
+  const result: {
+    lastTransient: { problem: string; message: string; hint: string } | null;
+    quotaRetryInMs: number | null;
+    sent: boolean;
+  } = { lastTransient: null, quotaRetryInMs: null, sent: false };
 
   await withChatLock(conv.id, async () => {
-    await db.update(messages).set({ status: 'sending' }).where(eq(messages.id, msg.id));
+    for (const connection of route.candidates) {
+      // Apple-ID protection: hard hourly/daily ceilings per connection. A Mac
+      // over its cap is skipped; if every Mac is, the job parks until the
+      // soonest window rolls over — delayed, never dropped.
+      const quota = await takeSendQuota(
+        connection.id,
+        overrides.sendHourlyCap ?? cfg.SEND_HOURLY_CAP,
+        overrides.sendDailyCap ?? cfg.SEND_DAILY_CAP,
+      );
+      if (!quota.allowed) {
+        log.warn(
+          { messageId: msg.id, connectionId: connection.id, scope: quota.scope },
+          'send quota exhausted on this connection',
+        );
+        result.quotaRetryInMs = Math.min(result.quotaRetryInMs ?? Infinity, quota.retryInMs);
+        continue;
+      }
+
+      const outcome = await attemptSend(
+        msg,
+        conv,
+        connection,
+        overrides.sendMinIntervalMs ?? cfg.SEND_MIN_INTERVAL_MS,
+      );
+      if (outcome.ok) {
+        await recordRoute(msg.id, conv, connection, home, outcome.providerGuid);
+        result.sent = true;
+        return;
+      }
+      if (!outcome.transient) {
+        await failMessage(msg.id, conv, `${outcome.diagnosis.message} ${outcome.diagnosis.hint}`);
+        log.error({ messageId: msg.id, err: outcome.error.message }, 'outbound send failed');
+        throw outcome.error; // let BullMQ record the failure
+      }
+      result.lastTransient = outcome.diagnosis;
+      if (route.candidates.length > 1) {
+        log.warn(
+          { messageId: msg.id, connectionId: connection.id, problem: outcome.diagnosis.problem },
+          'connection unreachable; trying the next one',
+        );
+      }
+    }
+  });
+
+  if (result.sent) {
+    if (isAutopilot) await onAutopilotSent(conv.id).catch(() => {});
+    return;
+  }
+  const { lastTransient, quotaRetryInMs } = result;
+  if (lastTransient === null && quotaRetryInMs !== null) {
+    log.warn(
+      { messageId: msg.id, retryInMs: quotaRetryInMs },
+      'send quota exhausted; delaying job',
+    );
+    await job.moveToDelayed(Date.now() + quotaRetryInMs, token);
+    throw new DelayedError();
+  }
+  if (lastTransient === null) return; // nothing to try (no candidates)
+
+  // Every Mac we could try was unreachable. A laptop running BlueBubbles
+  // sleeps, changes wifi, and rotates its tunnel URL. Those are temporary
+  // conditions, not send failures — the message must survive them. Park it
+  // and keep trying rather than burning five retries in the first minute.
+  const diagnosis = lastTransient;
+  const elapsed = Date.now() - (job.timestamp ?? Date.now());
+  if (elapsed < MAX_RETRY_WINDOW_MS) {
+    await db
+      .update(messages)
+      .set({ status: 'queued', error: `Waiting to send — ${diagnosis.message}` })
+      .where(eq(messages.id, msg.id));
     await publishEvent({
       type: 'message.updated',
       conversationId: conv.id,
-      inboxId: connection.inboxId,
+      inboxId: conv.inboxId,
       messageId: msg.id,
     });
+    log.warn(
+      { messageId: msg.id, problem: diagnosis.problem, elapsedMs: elapsed },
+      'bridge unreachable; parking outbound message for retry',
+    );
+    await job.moveToDelayed(Date.now() + retryDelayFor(elapsed), token);
+    throw new DelayedError();
+  }
 
-    try {
-      // Pace sends per number to stay under Apple's iMessage throttling.
-      await awaitSendSlot(connectionId, overrides.sendMinIntervalMs ?? cfg.SEND_MIN_INTERVAL_MS);
+  const message = `Gave up after ${Math.round(MAX_RETRY_WINDOW_MS / 3_600_000)}h. ${diagnosis.message} ${diagnosis.hint}`;
+  await failMessage(msg.id, conv, message);
+  log.error({ messageId: msg.id, problem: diagnosis.problem }, 'outbound send failed');
+  throw new Error(message); // let BullMQ record the failure
+}
 
-      const attachment = msg.attachments?.find((a) => a.storageKey);
-      let providerGuid: string | undefined;
+type MessageRow = typeof messages.$inferSelect & {
+  attachments?: { storageKey: string | null; fileName: string | null; mimeType: string | null }[];
+};
+type ConversationRow = typeof conversations.$inferSelect;
+type ConnectionRow = typeof channelConnections.$inferSelect;
 
-      if (attachment?.storageKey) {
-        const bytes = await getObjectBytes(attachment.storageKey);
-        const result = await client.sendAttachment({
-          chatGuid: conv.providerChatGuid,
-          tempGuid: msg.tempGuid!,
-          file: bytes,
-          fileName: attachment.fileName ?? 'attachment',
-          contentType: attachment.mimeType ?? undefined,
-          message: msg.body ?? undefined,
-          method,
-        });
-        providerGuid = result?.guid;
-      } else {
-        const result = await client.sendText({
-          chatGuid: conv.providerChatGuid,
-          tempGuid: msg.tempGuid!,
-          message: msg.body ?? '',
-          method,
-          selectedMessageGuid: msg.replyToMessageGuid ?? undefined,
-        });
-        providerGuid = result?.guid;
-      }
+type SendOutcome =
+  | { ok: true; providerGuid: string | undefined }
+  | {
+      ok: false;
+      transient: boolean;
+      diagnosis: ReturnType<typeof diagnoseConnectionError>;
+      error: Error;
+    };
 
-      await db
-        .update(messages)
-        .set({
-          status: 'sent',
-          sentAt: new Date(),
-          providerMessageGuid: providerGuid ?? msg.providerMessageGuid,
-          error: null,
-        })
-        .where(eq(messages.id, msg.id));
-      if (isAutopilot) await onAutopilotSent(conv.id).catch(() => {});
+/** One attempt through one Mac. Never throws; the caller decides what a failure means. */
+async function attemptSend(
+  msg: MessageRow,
+  conv: ConversationRow,
+  connection: ConnectionRow,
+  minIntervalMs: number,
+): Promise<SendOutcome> {
+  const db = getDb();
+  const client = clientFor(connection);
+  const method: BBSendMethod = connection.capabilities?.privateApi ? 'private-api' : 'apple-script';
 
-      // Optionally clear the unread badge / send a read receipt on reply.
-      const inboxSettings = (
-        await db.query.inboxes.findFirst({ where: (i, { eq: e }) => e(i.id, conv.inboxId) })
-      )?.settings;
-      if (inboxSettings?.markReadOnReply) {
-        await client.markRead(conv.providerChatGuid).catch(() => {});
-      }
+  await db.update(messages).set({ status: 'sending' }).where(eq(messages.id, msg.id));
+  await publishEvent({
+    type: 'message.updated',
+    conversationId: conv.id,
+    inboxId: conv.inboxId,
+    messageId: msg.id,
+  });
 
-      await publishEvent({
-        type: 'message.updated',
-        conversationId: conv.id,
-        inboxId: connection.inboxId,
-        messageId: msg.id,
+  try {
+    // Pace sends per number to stay under Apple's iMessage throttling.
+    await awaitSendSlot(connection.id, minIntervalMs);
+
+    const attachment = msg.attachments?.find((a) => a.storageKey);
+    let providerGuid: string | undefined;
+
+    if (attachment?.storageKey) {
+      const bytes = await getObjectBytes(attachment.storageKey);
+      const result = await client.sendAttachment({
+        chatGuid: conv.providerChatGuid,
+        tempGuid: msg.tempGuid!,
+        file: bytes,
+        fileName: attachment.fileName ?? 'attachment',
+        contentType: attachment.mimeType ?? undefined,
+        message: msg.body ?? undefined,
+        method,
       });
-    } catch (err) {
-      const diagnosis = diagnoseConnectionError(err, connection.serverUrl);
-      const transient = TRANSIENT_PROBLEMS.has(diagnosis.problem);
-      const elapsed = Date.now() - (job.timestamp ?? Date.now());
-
-      // A laptop running BlueBubbles sleeps, changes wifi, and rotates its
-      // tunnel URL. Those are temporary conditions, not send failures — the
-      // message must survive them. Park it and keep trying rather than
-      // burning five retries in the first minute and giving up.
-      if (transient && elapsed < MAX_RETRY_WINDOW_MS) {
-        await db
-          .update(messages)
-          .set({ status: 'queued', error: `Waiting to send — ${diagnosis.message}` })
-          .where(eq(messages.id, msg.id));
-        await publishEvent({
-          type: 'message.updated',
-          conversationId: conv.id,
-          inboxId: connection.inboxId,
-          messageId: msg.id,
-        });
-        log.warn(
-          { messageId: msg.id, problem: diagnosis.problem, elapsedMs: elapsed },
-          'bridge unreachable; parking outbound message for retry',
-        );
-        await job.moveToDelayed(Date.now() + retryDelayFor(elapsed), token);
-        throw new DelayedError();
-      }
-
-      const message = transient
-        ? `Gave up after ${Math.round(MAX_RETRY_WINDOW_MS / 3_600_000)}h. ${diagnosis.message} ${diagnosis.hint}`
-        : `${diagnosis.message} ${diagnosis.hint}`;
-      await db
-        .update(messages)
-        .set({ status: 'failed', error: message })
-        .where(eq(messages.id, msg.id));
-      await publishEvent({
-        type: 'message.updated',
-        conversationId: conv.id,
-        inboxId: connection.inboxId,
-        messageId: msg.id,
+      providerGuid = result?.guid;
+    } else {
+      const result = await client.sendText({
+        chatGuid: conv.providerChatGuid,
+        tempGuid: msg.tempGuid!,
+        message: msg.body ?? '',
+        method,
+        selectedMessageGuid: msg.replyToMessageGuid ?? undefined,
       });
-      log.error({ messageId: msg.id, err: (err as Error).message }, 'outbound send failed');
-      throw err; // let BullMQ record the failure
+      providerGuid = result?.guid;
     }
+
+    // Optionally clear the unread badge / send a read receipt on reply.
+    const inboxSettings = (
+      await db.query.inboxes.findFirst({ where: (i, { eq: e }) => e(i.id, conv.inboxId) })
+    )?.settings;
+    if (inboxSettings?.markReadOnReply) {
+      await client.markRead(conv.providerChatGuid).catch(() => {});
+    }
+    return { ok: true, providerGuid };
+  } catch (err) {
+    const diagnosis = diagnoseConnectionError(err, connection.serverUrl);
+    return {
+      ok: false,
+      transient: TRANSIENT_PROBLEMS.has(diagnosis.problem),
+      diagnosis,
+      error: err as Error,
+    };
+  }
+}
+
+/**
+ * Mark the message sent, note which Mac carried it when that wasn't the usual
+ * one, and keep the conversation pinned to the number the customer now sees.
+ */
+async function recordRoute(
+  messageId: string,
+  conv: ConversationRow,
+  via: ConnectionRow,
+  home: ConnectionRow,
+  providerGuid: string | undefined,
+) {
+  const db = getDb();
+  const failedOver = via.id !== home.id;
+  const current = await db.query.messages.findFirst({
+    where: eq(messages.id, messageId),
+    columns: { metadata: true, providerMessageGuid: true },
+  });
+  await db
+    .update(messages)
+    .set({
+      status: 'sent',
+      sentAt: new Date(),
+      providerMessageGuid: providerGuid ?? current?.providerMessageGuid ?? null,
+      error: null,
+      ...(failedOver
+        ? { metadata: { ...(current?.metadata ?? {}), sentVia: via.id, failover: true } }
+        : {}),
+    })
+    .where(eq(messages.id, messageId));
+
+  // A backup on the SAME number leaves the conversation on its home Mac, so
+  // the primary takes over again once it's back. A DIFFERENT number moves the
+  // conversation: the customer now knows us by that number, so stay on it.
+  const sticky = sameNumber(via, home) ? home.id : via.id;
+  if (conv.connectionId !== sticky) {
+    await db
+      .update(conversations)
+      .set({ connectionId: sticky })
+      .where(eq(conversations.id, conv.id));
+  }
+  if (failedOver) {
+    log.info(
+      { messageId, from: home.id, via: via.id, changesNumber: !sameNumber(via, home) },
+      'reply sent through a backup connection',
+    );
+  }
+
+  await publishEvent({
+    type: 'message.updated',
+    conversationId: conv.id,
+    inboxId: conv.inboxId,
+    messageId,
+  });
+}
+
+async function failMessage(messageId: string, conv: ConversationRow, error: string) {
+  await getDb().update(messages).set({ status: 'failed', error }).where(eq(messages.id, messageId));
+  await publishEvent({
+    type: 'message.updated',
+    conversationId: conv.id,
+    inboxId: conv.inboxId,
+    messageId,
   });
 }

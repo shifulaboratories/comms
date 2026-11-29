@@ -93,7 +93,7 @@ export async function sendMessage(input: {
   });
   if (!conv) return { ok: false, error: 'Conversation not found.' };
 
-  const connection = await getConnectionForInbox(conv.inboxId);
+  const connection = await getConnectionForInbox(conv.inboxId, conv);
   if (!input.isPrivateNote && !connection) {
     return { ok: false, error: 'This inbox has no connected channel.' };
   }
@@ -322,7 +322,7 @@ export async function updateConversation(input: {
   // On close, optionally send a CSAT survey over the channel and await the rating.
   if (input.status === 'closed' && conv.status !== 'closed') {
     const inbox = await db.query.inboxes.findFirst({ where: eq(inboxes.id, conv.inboxId) });
-    const connection = await getConnectionForInbox(conv.inboxId);
+    const connection = await getConnectionForInbox(conv.inboxId, conv);
     if (inbox?.settings?.csatEnabled && connection) {
       const body =
         inbox.settings.csatMessage ||

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Starts Comms at login and keeps it running. See deploy/mac-mini/README.md.
+  Replace YOUR_USER (the README's sed command does it for you).
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.comms.server</string>
+  <key>WorkingDirectory</key>
+  <string>/Users/YOUR_USER/comms</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>exec pnpm start</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>DATABASE_URL</key>
+    <string>postgresql://YOUR_USER@localhost:5432/comms</string>
+    <key>REDIS_URL</key>
+    <string>redis://localhost:6379</string>
+    <key>PORT</key>
+    <string>3000</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>/Users/YOUR_USER/Library/Logs/comms.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/YOUR_USER/Library/Logs/comms.log</string>
+</dict>
+</plist>

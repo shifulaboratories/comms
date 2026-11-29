@@ -133,7 +133,10 @@ export async function runAutopilot(input: {
   }
 
   const connection = await db.query.channelConnections.findFirst({
-    where: (c, { eq: e }) => e(c.inboxId, conv.inboxId),
+    // The Mac this conversation lives on, else any in the inbox; the outbound
+    // processor still routes around one that is offline.
+    where: (c, { eq: e }) =>
+      conv.connectionId ? e(c.id, conv.connectionId) : e(c.inboxId, conv.inboxId),
   });
   if (!connection) {
     // Nowhere to send it — leave it for a person rather than lose it.

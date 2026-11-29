@@ -30,7 +30,11 @@ interface Env {
  * Bindings (the container namespaces) are objects and are skipped.
  */
 function containerEnv(env: Env): Record<string, string> {
-  const out: Record<string, string> = { NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' };
+  const out: Record<string, string> = {
+    NODE_ENV: 'production',
+    NEXT_TELEMETRY_DISABLED: '1',
+    COMMS_PLATFORM: 'cloudflare',
+  };
   for (const [key, value] of Object.entries(env)) {
     if (typeof value === 'string' && value !== '') out[key] = value;
   }
@@ -61,7 +65,9 @@ export class CommsWeb extends Container<Env> {
 
   constructor(ctx: DurableObjectState<{}>, env: Env) {
     super(ctx, env);
-    this.envVars = { ...containerEnv(env), PORT: '3000' };
+    // The web container sleeps when idle; the always-on CommsWorker container
+    // runs the queues, so the web server must not start its own.
+    this.envVars = { ...containerEnv(env), PORT: '3000', COMMS_WORKER: 'separate' };
   }
 }
 

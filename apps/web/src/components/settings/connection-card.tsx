@@ -3,7 +3,19 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { RefreshCw, Webhook, Trash2, CheckCircle2, XCircle, Pencil, Users } from 'lucide-react';
+import {
+  RefreshCw,
+  Webhook,
+  Trash2,
+  CheckCircle2,
+  XCircle,
+  Pencil,
+  Users,
+  Star,
+  Pause,
+  Play,
+  Tag,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -23,6 +35,8 @@ import {
   disconnect,
   updateConnectionServerUrl,
   syncContactsNow,
+  updateConnectionRouting,
+  makePrimaryConnection,
 } from '@/server/actions/connections';
 
 export interface ContactSyncSummary {
@@ -38,6 +52,7 @@ export interface ContactSyncSummary {
 export function ConnectionCard({
   connection,
   lastContactSync = null,
+  failover,
 }: {
   connection: {
     id: string;
@@ -47,15 +62,40 @@ export function ConnectionCard({
     serverVersion?: string;
     lastError?: string | null;
     webhookRegistered: boolean;
+    label?: string | null;
+    /** The iMessage address this Mac serves, when known. */
+    address?: string | null;
+    paused?: boolean;
+    downSince?: string | null;
   };
   /** What the last contact sync actually did. Null before the first run. */
   lastContactSync?: ContactSyncSummary | null;
+  /**
+   * Set only when the inbox has more than one Mac. A single-Mac inbox shows
+   * none of the failover controls.
+   */
+  failover?: { isPrimary: boolean };
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [editOpen, setEditOpen] = useState(false);
   const [newUrl, setNewUrl] = useState(connection.serverUrl);
   const [newPassword, setNewPassword] = useState('');
+  const [routingOpen, setRoutingOpen] = useState(false);
+  const [label, setLabel] = useState(connection.label ?? '');
+  const [address, setAddress] = useState(connection.address ?? '');
+
+  function saveRouting(patch: Parameters<typeof updateConnectionRouting>[0]) {
+    start(async () => {
+      const res = await updateConnectionRouting(patch);
+      if (res.ok) {
+        setRoutingOpen(false);
+        router.refresh();
+      } else {
+        toast.error(res.error);
+      }
+    });
+  }
 
   const connected = connection.status === 'connected';
 
@@ -91,7 +131,12 @@ export function ConnectionCard({
             ) : (
               <XCircle className="h-4 w-4 shrink-0 text-destructive" />
             )}
-            <span className="truncate font-mono text-[12.5px] font-medium">
+            {connection.label && (
+              <span className="truncate text-[13.5px] font-medium">{connection.label}</span>
+            )}
+            <span
+              className={`truncate font-mono text-[12.5px] ${connection.label ? 'text-muted-foreground' : 'font-medium'}`}
+            >
               {connection.serverUrl}
             </span>
             <button
@@ -108,6 +153,21 @@ export function ConnectionCard({
             </button>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {failover && (
+              <Badge variant={failover.isPrimary ? 'soft-brand' : 'secondary'} size="sm">
+                {failover.isPrimary ? 'Primary' : 'Backup'}
+              </Badge>
+            )}
+            {connection.paused && (
+              <Badge variant="outline" size="sm">
+                Paused
+              </Badge>
+            )}
+            {failover && connection.address && (
+              <Badge variant="outline" size="sm">
+                {connection.address}
+              </Badge>
+            )}
             <Badge
               variant={connected ? 'soft-success' : 'soft-danger'}
               size="sm"
@@ -128,7 +188,15 @@ export function ConnectionCard({
             </Badge>
           </div>
           {connection.lastError && (
-            <p className="mt-2 text-xs text-destructive">{connection.lastError}</p>
+            <p className="mt-2 text-xs text-destructive">
+              {connection.lastError}
+              {connection.downSince && !connected && (
+                <span className="text-muted-foreground">
+                  {' '}
+                  Offline since {relativeTime(connection.downSince)}.
+                </span>
+              )}
+            </p>
           )}
         </div>
       </div>
@@ -182,6 +250,54 @@ export function ConnectionCard({
           <Users className="h-3.5 w-3.5" />
           Sync contacts
         </Button>
+        {failover && !failover.isPrimary && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                const res = await makePrimaryConnection(connection.id);
+                if (res.ok) toast.success('Primary Mac changed');
+                else toast.error(res.error);
+                router.refresh();
+              })
+            }
+          >
+            <Star className="h-3.5 w-3.5" />
+            Make primary
+          </Button>
+        )}
+        {failover && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() => saveRouting({ connectionId: connection.id, paused: !connection.paused })}
+          >
+            {connection.paused ? (
+              <Play className="h-3.5 w-3.5" />
+            ) : (
+              <Pause className="h-3.5 w-3.5" />
+            )}
+            {connection.paused ? 'Resume' : 'Pause'}
+          </Button>
+        )}
+        {failover && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() => {
+              setLabel(connection.label ?? '');
+              setAddress(connection.address ?? '');
+              setRoutingOpen(true);
+            }}
+          >
+            <Tag className="h-3.5 w-3.5" />
+            Name &amp; number
+          </Button>
+        )}
         <Button
           size="sm"
           variant="ghost"
@@ -276,6 +392,55 @@ export function ConnectionCard({
             </Button>
             <Button variant="brand" onClick={saveUrl} loading={pending} disabled={!newUrl.trim()}>
               Verify &amp; update
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={routingOpen} onOpenChange={setRoutingOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Name &amp; number</DialogTitle>
+            <DialogDescription>
+              The name shows up in outage alerts. The number tells Comms which Macs are backups of
+              each other: Macs with the same number take over for one another without the customer
+              noticing. It&rsquo;s filled in automatically when BlueBubbles reports it.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3.5 py-1">
+            <div className="space-y-1.5">
+              <Label htmlFor={`label-${connection.id}`} className="text-[12.5px]">
+                Name
+              </Label>
+              <Input
+                id={`label-${connection.id}`}
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="Office Mac mini"
+                autoFocus
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={`address-${connection.id}`} className="text-[12.5px]">
+                iMessage number or email
+              </Label>
+              <Input
+                id={`address-${connection.id}`}
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="+1 555 123 4567"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setRoutingOpen(false)} disabled={pending}>
+              Cancel
+            </Button>
+            <Button
+              variant="brand"
+              loading={pending}
+              onClick={() => saveRouting({ connectionId: connection.id, label, address })}
+            >
+              Save
             </Button>
           </DialogFooter>
         </DialogContent>
