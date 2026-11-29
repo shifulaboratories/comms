@@ -185,7 +185,17 @@ make_dmg() {
   rm -rf "$staging" "$dmg" && mkdir -p "$staging"
   ditto "$OUT/Comms.app" "$staging/Comms.app"
   ln -s /Applications "$staging/Applications"
-  hdiutil create -volname "Comms" -srcfolder "$staging" -ov -format ULFO "$dmg" >/dev/null
+  # hdiutil intermittently fails with "Resource busy" while Spotlight or
+  # XProtect is still scanning the staged files; waiting and retrying works.
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    if hdiutil create -volname "Comms" -srcfolder "$staging" -ov -format ULFO "$dmg" >/dev/null; then
+      break
+    fi
+    [ "$attempt" = 5 ] && { echo "hdiutil create failed 5 times" >&2; exit 1; }
+    echo "hdiutil create failed (attempt $attempt); retrying…"
+    sleep $((attempt * 10))
+  done
   rm -rf "$staging"
   if [ -n "${CODESIGN_IDENTITY:-}" ]; then
     codesign --force --timestamp --sign "$CODESIGN_IDENTITY" "$dmg"
