@@ -19,6 +19,10 @@
     "./commitments": {
       "types": "./dist/commitments.d.ts",
       "import": "./dist/commitments.js"
+    },
+    "./channels": {
+      "types": "./dist/channels/index.d.ts",
+      "import": "./dist/channels/index.js"
     }
   },
   "main": "./dist/index.js",

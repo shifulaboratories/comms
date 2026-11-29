@@ -89,7 +89,10 @@ export async function searchRecipients(term: string): Promise<RecipientSuggestio
 
   // Always allow messaging a raw address that isn't in the address book.
   const looksLikeAddress = /^[+\d()\-.\s]{7,}$/.test(q) || q.includes('@');
-  if (looksLikeAddress && !suggestions.some((s) => s.address.replace(/\D/g, '') === q.replace(/\D/g, ''))) {
+  if (
+    looksLikeAddress &&
+    !suggestions.some((s) => s.address.replace(/\D/g, '') === q.replace(/\D/g, ''))
+  ) {
     suggestions.unshift({
       contactId: null,
       name: q,
@@ -128,12 +131,23 @@ export async function startConversation(input: {
 
   const connection = await getConnectionForInbox(inbox.id);
   if (!connection) return { ok: false, error: 'This inbox has no connected channel.' };
+  if (connection.provider !== 'bluebubbles') {
+    return {
+      ok: false,
+      error:
+        'New chats on WhatsApp, Signal and other bridged apps start from your phone. Once the first message arrives, reply here.',
+    };
+  }
 
   // Already talking to them? Reuse the thread.
   const norm = normalizeAddress(address);
   const key = addressMatchKey(norm);
   const identities = await db
-    .select({ contactId: contactIdentities.contactId, value: contactIdentities.value, kind: contactIdentities.kind })
+    .select({
+      contactId: contactIdentities.contactId,
+      value: contactIdentities.value,
+      kind: contactIdentities.kind,
+    })
     .from(contactIdentities);
   const match = identities.find(
     (i) => addressMatchKey({ kind: i.kind, value: i.value, raw: i.value }) === key,
@@ -202,10 +216,7 @@ export async function startConversation(input: {
   const conversation =
     conv ??
     (await db.query.conversations.findFirst({
-      where: and(
-        eq(conversations.inboxId, inbox.id),
-        eq(conversations.providerChatGuid, chatGuid),
-      ),
+      where: and(eq(conversations.inboxId, inbox.id), eq(conversations.providerChatGuid, chatGuid)),
     }));
   if (!conversation) return { ok: false, error: 'Could not save the conversation.' };
 

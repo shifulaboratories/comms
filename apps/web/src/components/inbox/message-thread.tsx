@@ -19,6 +19,7 @@ import { MessageActions } from '@/components/inbox/message-actions';
 import { useFeatures } from '@/components/app/features-provider';
 import { transcribeVoiceMemo } from '@/server/actions/features';
 import { toast } from 'sonner';
+import { AutopilotPending } from '@/components/inbox/autopilot-pending';
 import {
   Highlighted,
   ThreadFindBar,
@@ -52,6 +53,8 @@ export type ThreadMessage = {
   authorName: string | null;
   /** For approved shared drafts: whose words these were ("drafted by X"). */
   draftedByName?: string | null;
+  /** Set when autopilot wrote this reply: its topic, and when it is due if scheduled. */
+  autopilot?: { topic: string; scheduledFor: string | null } | null;
   reactionType: string | null;
   /** For a tapback: the provider guid of the message it decorates. */
   associatedMessageGuid?: string | null;
@@ -70,6 +73,14 @@ const REACTION_EMOJI: Record<string, string> = {
   emphasize: '‼️',
   question: '❓',
 };
+
+/**
+ * Bridged networks (WhatsApp, Telegram, …) allow any emoji as a reaction,
+ * stored verbatim; iMessage tapbacks are stored by name.
+ */
+function reactionGlyph(name: string): string {
+  return REACTION_EMOJI[name] ?? (/\p{Extended_Pictographic}/u.test(name) ? name : '👍');
+}
 
 function StatusTick({ message }: { message: ThreadMessage }) {
   if (message.isPrivateNote) return null;
@@ -123,7 +134,11 @@ function TranscribeButton({ attachmentId, onBubble }: { attachmentId: string; on
         onBubble ? 'opacity-90' : 'text-muted-foreground',
       )}
     >
-      {state === 'working' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Mic className="h-3 w-3" />}
+      {state === 'working' ? (
+        <Loader2 className="h-3 w-3 animate-spin" />
+      ) : (
+        <Mic className="h-3 w-3" />
+      )}
       {state === 'working' ? 'Transcribing…' : 'Transcribe'}
     </button>
   );
@@ -429,7 +444,7 @@ export function MessageThread({
                     {/* `||`, not `??` — an unnamed handle arrives as '' and would
                       render this line starting with a space. */}
                     {m.authorName || (m.direction === 'inbound' ? 'Contact' : 'You')}{' '}
-                    {removed ? 'removed a' : 'reacted'} {REACTION_EMOJI[base] ?? '👍'}
+                    {removed ? 'removed a' : 'reacted'} {reactionGlyph(base)}
                   </TimelineNote>
                 </div>
               );
@@ -478,6 +493,12 @@ export function MessageThread({
                         <span className="text-muted-foreground/70 font-normal">
                           {' '}
                           · drafted by {m.draftedByName}
+                        </span>
+                      )}
+                      {m.autopilot?.topic && (
+                        <span className="text-muted-foreground/70 font-normal">
+                          {' '}
+                          · {m.autopilot.topic}
                         </span>
                       )}
                     </span>
@@ -586,7 +607,7 @@ export function MessageThread({
                           title={`${r.authorName || (r.direction === 'inbound' ? 'They' : 'You')} reacted`}
                           className="bg-surface shadow-xs rounded-full border px-1.5 py-0.5 text-[11px] leading-none"
                         >
-                          {REACTION_EMOJI[r.reactionType!.replace('-', '')] ?? '👍'}
+                          {reactionGlyph(r.reactionType!.replace('-', ''))}
                         </span>
                       ))}
                     </div>
@@ -603,6 +624,10 @@ export function MessageThread({
                       <span className="tabular">{clockTime(stamp)}</span>
                       {isOutbound && <StatusTick message={m} />}
                     </div>
+                  )}
+
+                  {m.autopilot?.scheduledFor && m.status === 'queued' && (
+                    <AutopilotPending messageId={m.id} scheduledFor={m.autopilot.scheduledFor} />
                   )}
 
                   {m.id === readReceiptId && (

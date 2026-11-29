@@ -2,11 +2,30 @@ import { pgEnum } from 'drizzle-orm/pg-core';
 
 export const userStatus = pgEnum('user_status', ['active', 'invited', 'disabled']);
 
-/** The transport family of a conversation. Extensible: whatsapp, sms, etc. later. */
-export const channelType = pgEnum('channel_type', ['imessage']);
+/**
+ * The messaging network of a conversation. iMessage comes from BlueBubbles;
+ * the rest arrive through Matrix bridges (see @comms/core `NETWORKS`).
+ * `multi` marks an inbox that carries several bridged networks at once, and
+ * `other` a bridged chat whose network couldn't be identified.
+ */
+export const channelType = pgEnum('channel_type', [
+  'imessage',
+  'whatsapp',
+  'instagram',
+  'messenger',
+  'signal',
+  'telegram',
+  'sms',
+  'linkedin',
+  'discord',
+  'slack',
+  'x',
+  'other',
+  'multi',
+]);
 
 /** Concrete integration provider behind a channel. */
-export const channelProvider = pgEnum('channel_provider', ['bluebubbles']);
+export const channelProvider = pgEnum('channel_provider', ['bluebubbles', 'matrix']);
 
 export const connectionStatus = pgEnum('connection_status', [
   'pending',

@@ -8,3 +8,4 @@ export * from './context.js';
 export * from './embeddings.js';
 export * from './memory.js';
 export * from './load.js';
+export * from './autopilot.js';

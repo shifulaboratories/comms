@@ -49,6 +49,7 @@ import {
   type ViewFilters,
 } from '@comms/db';
 import { loadConnection, loadInboxConnections } from '../lib/connection.js';
+import { connectionProvider } from '../lib/matrix.js';
 import { postAlertWebhook } from '../lib/alerts.js';
 import { sendCampaign, startDueCampaigns } from '../lib/campaigns.js';
 import { backfillVoiceTranscripts, transcribeStoredVoiceMemo } from './attachments.js';
@@ -626,12 +627,7 @@ async function unsnooze() {
   const due = await db
     .update(conversations)
     .set({ status: 'open', snoozedUntil: null })
-    .where(
-      and(
-        eq(conversations.status, 'snoozed'),
-        lte(conversations.snoozedUntil, new Date()),
-      ),
-    )
+    .where(and(eq(conversations.status, 'snoozed'), lte(conversations.snoozedUntil, new Date())))
     .returning({ id: conversations.id, inboxId: conversations.inboxId });
 
   for (const c of due) {
@@ -650,7 +646,9 @@ async function reregisterWebhook(connectionId: string) {
   const { client, connection } = await loadConnection(connectionId);
   const cfg = loadConfig();
 
-  const existing = await client.listWebhooks().catch(() => [] as { id: number | string; url: string }[]);
+  const existing = await client
+    .listWebhooks()
+    .catch(() => [] as { id: number | string; url: string }[]);
   for (const hook of existing) {
     if (hook.url?.includes(`/api/webhooks/bluebubbles/${connectionId}`)) {
       await client.deleteWebhook(hook.id).catch(() => {});
@@ -921,6 +919,12 @@ async function retryPendingAttachments() {
 
 export async function processMaintenance(job: Job<MaintenanceJob>): Promise<void> {
   const data = job.data;
+  // Heartbeat, backfill, webhook and contact sync are BlueBubbles concepts.
+  // Bridged (Matrix) connections get all of that from their sync loop, so a
+  // stray job for one is simply dropped.
+  if ('connectionId' in data && (await connectionProvider(data.connectionId)) !== 'bluebubbles') {
+    return;
+  }
   switch (data.type) {
     case 'heartbeat':
       return heartbeat(data.connectionId);

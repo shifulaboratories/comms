@@ -4,7 +4,7 @@ import { authenticateApiRequest } from '@/server/api-auth';
 import { publicBaseUrlFromRequest } from '@/server/public-url';
 import { CORS, resourceMetadataUrl } from '@/server/oauth/http';
 import { handleBody, RPC } from '@/server/mcp/protocol';
-import { TOOLS } from '@/server/mcp/tools';
+import { ALL_TOOLS as TOOLS } from '@/server/mcp/app-tools';
 import { version } from '../../../../package.json';
 
 /**

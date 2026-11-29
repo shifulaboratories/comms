@@ -143,10 +143,13 @@ export default async function FocusPage({
           isPrivateNote: m.isPrivateNote,
           status: m.status,
           error: m.error,
-          authorName: m.authorUser?.name ?? null,
+          authorName:
+            m.authorUser?.name ??
+            ((m.metadata as { autopilot?: unknown } | null)?.autopilot ? 'Autopilot' : null),
           draftedByName:
             ((m.metadata as { draftedBy?: { name?: string | null } } | null)?.draftedBy?.name ??
-              null) || null,
+              null) ||
+            null,
           reactionType: m.reactionType,
           associatedMessageGuid: m.associatedMessageGuid,
           createdAt: m.createdAt,

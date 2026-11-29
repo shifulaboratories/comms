@@ -1,0 +1,33 @@
+{
+  "name": "@comms/plugins",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Comms apps runtime: the plugin registry, built-in apps (Shopify, Stripe, HubSpot, Salesforce, Pipedrive), CRM sync and outbound webhooks.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./builtin": {
+      "types": "./dist/builtin/index.d.ts",
+      "import": "./dist/builtin/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@comms/core": "workspace:*",
+    "@comms/db": "workspace:*",
+    "@comms/plugin-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "typescript": "^5.7.3"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "comms-plugin-hello",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A minimal Comms app: a sidebar card for every contact, served from a Cloudflare Worker.",
+  "scripts": {
+    "dev": "wrangler dev src/worker.ts",
+    "deploy": "wrangler deploy src/worker.ts --name comms-plugin-hello"
+  },
+  "dependencies": {
+    "@comms/plugin-sdk": "^0.1.0"
+  }
+}
