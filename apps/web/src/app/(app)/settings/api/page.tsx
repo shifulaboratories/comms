@@ -1,19 +1,23 @@
-import { requireDbUser } from '@/lib/session';
+import { can, requireDbUser } from '@/lib/session';
+import { listWebhookEndpoints } from '@comms/plugins';
 import { listMyApiTokens } from '@/server/actions/api-tokens';
 import { listConnectedApps } from '@/server/actions/oauth';
 import { publicBaseUrl } from '@/server/public-url';
 import { ApiTokensPanel } from '@/components/settings/api-tokens-panel';
 import { ConnectAssistants } from '@/components/settings/connect-assistants';
+import { WebhooksPanel } from '@/components/settings/webhooks-panel';
 
 export const dynamic = 'force-dynamic';
 
 export default async function ApiSettingsPage() {
-  await requireDbUser();
+  const me = await requireDbUser();
+  const isAdmin = can(me, 'system.admin');
   const [tokens, apps, base] = await Promise.all([
     listMyApiTokens(),
     listConnectedApps(),
     publicBaseUrl(),
   ]);
+  const webhooks = isAdmin ? await listWebhookEndpoints() : [];
   const mcpUrl = `${base}/api/mcp`;
 
   return (
@@ -40,6 +44,38 @@ export default async function ApiSettingsPage() {
           <ApiTokensPanel tokens={tokens} mcpUrl={mcpUrl} />
         </div>
       </details>
+
+      <div className="space-y-3">
+        <div>
+          <h2 className="text-lg font-semibold">REST API</h2>
+          <p className="text-muted-foreground text-sm">
+            Everything the MCP server can do, as plain HTTP. Send a personal access token as{' '}
+            <code>Authorization: Bearer …</code>; requests act as you, with your permissions.
+          </p>
+        </div>
+        <pre className="bg-secondary/50 overflow-x-auto rounded-lg border p-3 font-mono text-[12px] leading-relaxed">
+          {`curl -H "Authorization: Bearer $COMMS_TOKEN" \\\n  ${base}/api/v1/conversations?assignee=me`}
+        </pre>
+        <p className="text-muted-foreground text-[12.5px]">
+          Reference:{' '}
+          <a className="text-brand hover:underline" href={`${base}/api/v1/openapi.json`} target="_blank" rel="noreferrer">
+            OpenAPI document
+          </a>
+        </p>
+      </div>
+
+      {isAdmin && (
+        <div className="space-y-3">
+          <div>
+            <h2 className="text-lg font-semibold">Webhooks</h2>
+            <p className="text-muted-foreground text-sm">
+              Comms POSTs signed JSON to your endpoint when messages arrive or conversations change.
+              Failed deliveries retry with backoff for about 40 minutes.
+            </p>
+          </div>
+          <WebhooksPanel initial={webhooks} />
+        </div>
+      )}
     </div>
   );
 }

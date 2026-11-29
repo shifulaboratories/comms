@@ -29,7 +29,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "pnpm --filter @comms/db build && pnpm --filter @comms/core build && pnpm --filter @comms/enterprise build && pnpm --filter @comms/ai build && pnpm --filter @comms/worker build && pnpm --filter @comms/web build",
+    "build": "pnpm --filter @comms/db build && pnpm --filter @comms/core build && pnpm --filter @comms/enterprise build && pnpm --filter @comms/ai build && pnpm --filter @comms/plugin-sdk build && pnpm --filter @comms/plugins build && pnpm --filter @comms/worker build && pnpm --filter @comms/web build",
     "build:www": "pnpm --filter @comms/www build",
     "dev": "pnpm --parallel --filter @comms/web --filter @comms/worker dev",
     "dev:web": "pnpm --filter @comms/web dev",
