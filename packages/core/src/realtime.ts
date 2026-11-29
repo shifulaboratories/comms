@@ -1,4 +1,5 @@
 import { getRedis, createRedis } from './redis.js';
+import { enqueueIntegration } from './queue.js';
 
 /**
  * Lightweight realtime fan-out over Redis pub/sub. The worker and API publish
@@ -24,6 +25,40 @@ export const RT_CHANNEL = 'comms:rt';
 
 export async function publishEvent(event: RealtimeEvent): Promise<void> {
   await getRedis().publish(RT_CHANNEL, JSON.stringify(event));
+  if (INTEGRATION_EVENTS.has(event.type)) {
+    await forwardToIntegrations(event).catch(() => {});
+  }
+}
+
+// ---- Apps & webhooks ------------------------------------------------------------
+
+/** Realtime events that can become public events (message.*, conversation.*). */
+const INTEGRATION_EVENTS = new Set<RealtimeEvent['type']>([
+  'message.created',
+  'conversation.created',
+  'conversation.updated',
+]);
+
+/** Set by @comms/plugins while any app is enabled or any webhook endpoint is live. */
+export const INTEGRATIONS_ACTIVE_KEY = 'comms:integrations:active';
+
+let activeCache: { value: boolean; at: number } | null = null;
+
+async function integrationsActive(): Promise<boolean> {
+  if (activeCache && Date.now() - activeCache.at < 10_000) return activeCache.value;
+  const value = (await getRedis().get(INTEGRATIONS_ACTIVE_KEY)) === '1';
+  activeCache = { value, at: Date.now() };
+  return value;
+}
+
+/**
+ * Hand an event to the integrations worker — but only when something is
+ * listening. With no app or webhook configured this is one cached Redis GET
+ * every ten seconds and nothing else: integrations stay strictly opt-in.
+ */
+async function forwardToIntegrations(event: RealtimeEvent): Promise<void> {
+  if (!(await integrationsActive())) return;
+  await enqueueIntegration({ type: 'realtime', event, at: Date.now() });
 }
 
 /**

@@ -41,6 +41,12 @@ importers:
       '@comms/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@comms/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@comms/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@hookform/resolvers':
         specifier: ^3.10.0
         version: 3.10.0(react-hook-form@7.80.0(react@19.2.7))
@@ -171,6 +177,9 @@ importers:
       '@comms/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@comms/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       bullmq:
         specifier: ^5.34.5
         version: 5.79.0
@@ -293,6 +302,34 @@ importers:
       zod:
         specifier: ^3.24.1
         version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.5
+        version: 22.20.0
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+
+  packages/plugin-sdk:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.5
+        version: 22.20.0
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+
+  packages/plugins:
+    dependencies:
+      '@comms/core':
+        specifier: workspace:*
+        version: link:../core
+      '@comms/db':
+        specifier: workspace:*
+        version: link:../db
+      '@comms/plugin-sdk':
+        specifier: workspace:*
+        version: link:../plugin-sdk
     devDependencies:
       '@types/node':
         specifier: ^22.10.5

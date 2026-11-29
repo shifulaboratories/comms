@@ -41,6 +41,9 @@ join the same inbox through Beeper's open-source bridges — optional and off by
   the mautrix bridges, each switched on individually ([setup](docs/channels.md))
 - 🤖 **MCP server built in** — connect Claude, ChatGPT, Cursor or any MCP client in a click and let it triage, reply,
   note, tag, assign and close conversations as a teammate ([setup](#connect-claude-or-any-agent-mcp))
+- 🛫 **AI autopilot (optional, off by default)** — the AI answers routine questions from notes you write,
+  with a rule per topic: draft only, send after a delay (cancel anytime), or send immediately
+  (Settings → Autopilot)
 - 🔐 **Flexible auth** — local email + password (zero config), magic-link email, and Google/GitHub SSO
 - 🎨 **Clean, enterprise UI** — black & white, shadcn/ui + Framer Motion
 - 🚀 **One-click Railway deploy** — almost zero environment variables to set
@@ -256,6 +259,23 @@ Full guide: [`deploy/mac-mini/README.md`](deploy/mac-mini/README.md).
 For the richest feature set (reactions, typing indicators, edit/unsend, read receipts), enable the
 BlueBubbles **Private API** on the Mac. Comms automatically falls back to basic mode if it isn't
 available.
+
+### Optional: backup Macs and failover
+
+One Mac per number is all you need. If you can't afford replies stalling when that Mac sleeps, loses
+wifi or restarts, add a second one under **Settings → Inboxes → Add a backup Mac**:
+
+- **Same number (seamless).** Sign the second Mac in to the same Apple ID and run BlueBubbles on it.
+  Comms heartbeats every Mac each minute; when the primary misses three, replies go out through the
+  backup and the customer sees the same number. Once the primary is back it takes over again.
+- **Different numbers (a pool).** Add a Mac on another number to the same inbox. Each conversation
+  stays on the number the customer texted. If that number is offline, replies wait for it, unless you
+  turn on **Reply from another number when one is offline**, which sends one-to-one replies from a
+  number that's up. Group chats never move.
+
+Each Mac can be named, paused, or made primary from its card. Admins get an in-app notification when
+a Mac goes offline or recovers, saying what happens to replies meanwhile. Paste a Slack or Discord
+incoming-webhook URL under **Outage alerts** to get the same message in a channel.
 
 ## Architecture
 

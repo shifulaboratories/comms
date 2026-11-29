@@ -78,7 +78,7 @@ export function isWithinBusinessHours(hours: BusinessHours, now = new Date()): b
   return minutes >= hours.startMinutes && minutes < hours.endMinutes;
 }
 
-async function getBusinessHours(): Promise<BusinessHours> {
+export async function getBusinessHours(): Promise<BusinessHours> {
   const row = await getDb().query.appSettings.findFirst({
     where: eq(appSettings.key, 'business_hours'),
   });

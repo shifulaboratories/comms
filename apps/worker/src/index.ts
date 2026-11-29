@@ -6,11 +6,13 @@ import {
   loadConfig,
   enqueueAi,
   enqueueMaintenance,
+  enqueueIntegration,
   logger,
 } from '@comms/core';
 import { getDb, closeDb, ensureAppSecret, eq } from '@comms/db';
 import { channelConnections } from '@comms/db';
 import { isAiConfigured, isEmbeddingsConfigured } from '@comms/ai';
+import { processIntegrationJob, refreshActiveFlag } from '@comms/plugins';
 import { processInbound } from './processors/inbound.js';
 import { processOutbound } from './processors/outbound.js';
 import { processAttachment } from './processors/attachments.js';
@@ -49,6 +51,12 @@ async function main() {
     new Worker(QUEUE_NAMES.ai, processAiJob, {
       connection: createRedis(),
       concurrency: 3,
+    }),
+    // Apps and webhooks. Idle unless an admin installed an app or added an
+    // endpoint — the event bus only queues work here when something listens.
+    new Worker(QUEUE_NAMES.integrations, processIntegrationJob, {
+      connection: createRedis(),
+      concurrency: 5,
     }),
   ];
 
@@ -113,6 +121,16 @@ async function main() {
       // Vectors for meaning-based search, when an embeddings key is set.
       if (isEmbeddingsConfigured() && (await due('embed', 5 * 60))) {
         await enqueueAi({ type: 'embed' });
+      }
+      // Apps: CRM → Comms contact changes every 15 minutes, log pruning daily.
+      // `refreshActiveFlag` also re-arms the event-bus gate if Redis was flushed.
+      if (await due('integrations', 15 * 60)) {
+        if (await refreshActiveFlag()) {
+          await enqueueIntegration({ type: 'crmPull' });
+          if (await due('integrationsPrune', 24 * 60 * 60)) {
+            await enqueueIntegration({ type: 'prune' });
+          }
+        }
       }
       // Bridged (Matrix) connections keep themselves fresh through their sync
       // loop; heartbeat/backfill/contacts here are BlueBubbles-only.

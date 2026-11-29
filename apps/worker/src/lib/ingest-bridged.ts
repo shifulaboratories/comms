@@ -244,6 +244,7 @@ async function ingestOne(
     if (!row) return;
     await finishIngest({
       inboxId: conn.inboxId,
+      connectionId: conn.id,
       conversation,
       created,
       messageId: row.id,
@@ -325,6 +326,7 @@ async function ingestOne(
 
   await finishIngest({
     inboxId: conn.inboxId,
+    connectionId: conn.id,
     conversation,
     created,
     messageId: msg.id,

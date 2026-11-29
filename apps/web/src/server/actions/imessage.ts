@@ -36,7 +36,7 @@ async function clientFor(conversationId: string): Promise<ClientContext> {
   });
   if (!conv) return { error: 'Conversation not found.' };
 
-  const connection = await getConnectionForInbox(conv.inboxId);
+  const connection = await getConnectionForInbox(conv.inboxId, conv);
   if (!connection) return { error: 'This inbox has no connected channel.' };
 
   const client = new BlueBubblesClient({

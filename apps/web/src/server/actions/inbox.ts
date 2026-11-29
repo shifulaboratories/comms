@@ -93,7 +93,7 @@ export async function sendMessage(input: {
   });
   if (!conv) return { ok: false, error: 'Conversation not found.' };
 
-  const connection = await getConnectionForInbox(conv.inboxId);
+  const connection = await getConnectionForInbox(conv.inboxId, conv);
   if (!input.isPrivateNote && !connection) {
     return { ok: false, error: 'This inbox has no connected channel.' };
   }
@@ -222,7 +222,11 @@ export async function undoSend(messageId: string): Promise<ActionResult> {
 
   const msg = await db.query.messages.findFirst({ where: eq(messages.id, messageId) });
   if (!msg) return { ok: false, error: 'Message not found.' };
-  if (msg.authorUserId !== user.id) return { ok: false, error: 'Only the sender can undo.' };
+  // Autopilot replies have no sender; any teammate who can reply may stop one.
+  const isAutopilot = Boolean(msg.metadata && 'autopilot' in msg.metadata);
+  if (msg.authorUserId !== user.id && !isAutopilot) {
+    return { ok: false, error: 'Only the sender can undo.' };
+  }
   if (msg.status !== 'queued') return { ok: false, error: 'Too late — already sent.' };
 
   const removed = await outboundQueue()
@@ -318,7 +322,7 @@ export async function updateConversation(input: {
   // On close, optionally send a CSAT survey over the channel and await the rating.
   if (input.status === 'closed' && conv.status !== 'closed') {
     const inbox = await db.query.inboxes.findFirst({ where: eq(inboxes.id, conv.inboxId) });
-    const connection = await getConnectionForInbox(conv.inboxId);
+    const connection = await getConnectionForInbox(conv.inboxId, conv);
     if (inbox?.settings?.csatEnabled && connection) {
       const body =
         inbox.settings.csatMessage ||

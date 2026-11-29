@@ -10,6 +10,8 @@ import { ConnectionCard, type ContactSyncSummary } from '@/components/settings/c
 import { getSetting } from '@/server/settings';
 import { InboxSettings } from '@/components/settings/inbox-settings';
 import { BridgedAccountCard, BridgedChannelsIntro } from '@/components/settings/bridged-accounts';
+import { FailoverSettings } from '@/components/settings/failover-settings';
+import { connectionAddressKey } from '@comms/core';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +23,9 @@ export default async function InboxesSettingsPage() {
 
   // Per-inbox history counts, so a delete can warn about exactly what it costs.
   const summaries = await Promise.all(inboxes.map((i) => getInboxSummary(i.id)));
+  // iMessage (BlueBubbles) Macs: the ones failover orders and switches between.
+  const imessageOf = (inbox: (typeof inboxes)[number]) =>
+    inbox.connections.filter((c) => c.provider !== 'matrix');
   const counts = Object.fromEntries(
     summaries.filter((s): s is NonNullable<typeof s> => Boolean(s)).map((s) => [s.id, s]),
   );
@@ -32,7 +37,8 @@ export default async function InboxesSettingsPage() {
           <h2 className="text-lg font-semibold">Inboxes & Channels</h2>
           <p className="text-muted-foreground text-sm">
             Connect one or more iMessage numbers. Each number becomes its own channel you can filter
-            by in the inbox.
+            by in the inbox. Add a backup Mac to an inbox and replies keep flowing when one goes
+            offline.
           </p>
         </div>
         <Button asChild>
@@ -103,37 +109,61 @@ export default async function InboxesSettingsPage() {
                   </p>
                 </div>
               ) : (
-                inbox.connections.map((c) =>
-                  c.provider === 'matrix' ? (
-                    <BridgedAccountCard
-                      key={c.id}
-                      connection={{
-                        id: c.id,
-                        serverUrl: c.serverUrl,
-                        status: c.status,
-                        userId: c.capabilities?.userId ?? null,
-                        lastError: c.lastError,
-                        lastSyncedAt: c.lastSyncedAt,
-                        enabledNetworks: c.settings?.enabledNetworks ?? [],
-                        detectedNetworks: c.capabilities?.detectedNetworks ?? [],
-                      }}
-                    />
-                  ) : (
-                    <ConnectionCard
-                      key={c.id}
-                      connection={{
-                        id: c.id,
-                        serverUrl: c.serverUrl,
-                        status: c.status,
-                        privateApi: Boolean(c.capabilities?.privateApi),
-                        serverVersion: c.capabilities?.serverVersion,
-                        lastError: c.lastError,
-                        webhookRegistered: Boolean(c.providerWebhookId),
-                      }}
-                      lastContactSync={lastContactSync ?? null}
-                    />
-                  ),
-                )
+                <>
+                  {inbox.connections
+                    .filter((c) => c.provider === 'matrix')
+                    .map((c) => (
+                      <BridgedAccountCard
+                        key={c.id}
+                        connection={{
+                          id: c.id,
+                          serverUrl: c.serverUrl,
+                          status: c.status,
+                          userId: c.capabilities?.userId ?? null,
+                          lastError: c.lastError,
+                          lastSyncedAt: c.lastSyncedAt,
+                          enabledNetworks: c.settings?.enabledNetworks ?? [],
+                          detectedNetworks: c.capabilities?.detectedNetworks ?? [],
+                        }}
+                      />
+                    ))}
+                  {imessageOf(inbox)
+                    .sort((a, b) => a.priority - b.priority || +a.createdAt - +b.createdAt)
+                    .map((c, i) => (
+                      <ConnectionCard
+                        key={c.id}
+                        failover={imessageOf(inbox).length > 1 ? { isPrimary: i === 0 } : undefined}
+                        connection={{
+                          id: c.id,
+                          serverUrl: c.serverUrl,
+                          status: c.status,
+                          privateApi: Boolean(c.capabilities?.privateApi),
+                          serverVersion: c.capabilities?.serverVersion,
+                          lastError: c.lastError,
+                          webhookRegistered: Boolean(c.providerWebhookId),
+                          label: c.label,
+                          address: c.address,
+                          paused: c.paused,
+                          downSince: c.downSince?.toISOString() ?? null,
+                        }}
+                        lastContactSync={lastContactSync ?? null}
+                      />
+                    ))}
+                </>
+              )}
+              {imessageOf(inbox).length > 0 && (
+                <FailoverSettings
+                  inbox={{ id: inbox.id, name: inbox.name }}
+                  connectionCount={imessageOf(inbox).length}
+                  hasMultipleNumbers={
+                    // Unknown addresses count as distinct: better to offer the
+                    // switch than to hide it when we can't tell.
+                    new Set(imessageOf(inbox).map((c) => connectionAddressKey(c.address) ?? c.id))
+                      .size > 1
+                  }
+                  failoverAcrossNumbers={Boolean(inbox.settings?.failoverAcrossNumbers)}
+                  hasAlertWebhook={Boolean(inbox.settings?.alertWebhookUrlEncrypted)}
+                />
               )}
             </div>
           ))}
