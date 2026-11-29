@@ -11,6 +11,7 @@ import {
   bundles,
 } from './conversations.js';
 import { messages, attachments, drafts } from './messages.js';
+import { oauthClients, oauthGrants } from './oauth.js';
 
 export const usersRelations = relations(users, ({ one, many }) => ({
   accounts: many(accounts),
@@ -96,4 +97,9 @@ export const conversationTagsRelations = relations(conversationTags, ({ one }) =
 
 export const tagsRelations = relations(tags, ({ many }) => ({
   conversations: many(conversationTags),
+}));
+
+export const oauthGrantsRelations = relations(oauthGrants, ({ one }) => ({
+  client: one(oauthClients, { fields: [oauthGrants.clientId], references: [oauthClients.id] }),
+  user: one(users, { fields: [oauthGrants.userId], references: [users.id] }),
 }));

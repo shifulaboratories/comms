@@ -13,7 +13,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 export interface ActingUser {
   userId: string;
   /** How the request authenticated, for logs and attribution. */
-  via: 'api_token';
+  via: 'api_token' | 'oauth';
   tokenId: string;
 }
 

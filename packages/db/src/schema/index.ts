@@ -14,4 +14,5 @@ export * from './system.js';
 export * from './ai.js';
 export * from './memory.js';
 export * from './api-tokens.js';
+export * from './oauth.js';
 export * from './relations.js';

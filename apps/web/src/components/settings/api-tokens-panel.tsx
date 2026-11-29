@@ -96,21 +96,6 @@ export function ApiTokensPanel({
 
   return (
     <div className="space-y-6">
-      <section className="space-y-3 rounded-xl border p-4">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="font-medium">MCP server URL</p>
-            <p className="text-muted-foreground text-xs">
-              Works with any MCP client that supports remote (HTTP) servers.
-            </p>
-          </div>
-          <CopyButton value={mcpUrl} label="Copy URL" />
-        </div>
-        <code className="bg-secondary/50 block truncate rounded-lg px-3 py-2 font-mono text-[12.5px]">
-          {mcpUrl}
-        </code>
-      </section>
-
       <form
         className="space-y-2"
         onSubmit={(e) => {

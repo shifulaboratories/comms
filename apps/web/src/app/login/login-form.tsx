@@ -11,8 +11,11 @@ import { Card, CardContent } from '@/components/ui/card';
 
 export function LoginForm({
   providers,
+  next = '/inbox',
 }: {
   providers: { magicLink: boolean; google: boolean; github: boolean };
+  /** Where to land after signing in (e.g. back to an app's consent screen). */
+  next?: string;
 }) {
   const [pending, startTransition] = useTransition();
   const [mode, setMode] = useState<'password' | 'magic' | 'oauth' | null>(null);
@@ -30,7 +33,7 @@ export function LoginForm({
         setMode(null);
         return;
       }
-      window.location.href = '/inbox';
+      window.location.href = next;
     });
   }
 
@@ -41,7 +44,7 @@ export function LoginForm({
     }
     setMode('magic');
     startTransition(async () => {
-      await signIn('nodemailer', { email, redirect: false });
+      await signIn('nodemailer', { email, redirect: false, redirectTo: next });
       toast.success('Check your email for a sign-in link.');
       setMode(null);
     });
@@ -118,7 +121,7 @@ export function LoginForm({
                   type="button"
                   variant="outline"
                   disabled={pending}
-                  onClick={() => signIn('google', { redirectTo: '/inbox' })}
+                  onClick={() => signIn('google', { redirectTo: next })}
                 >
                   Continue with Google
                 </Button>
@@ -128,7 +131,7 @@ export function LoginForm({
                   type="button"
                   variant="outline"
                   disabled={pending}
-                  onClick={() => signIn('github', { redirectTo: '/inbox' })}
+                  onClick={() => signIn('github', { redirectTo: next })}
                 >
                   Continue with GitHub
                 </Button>

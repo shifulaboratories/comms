@@ -1,41 +1,45 @@
-import { headers } from 'next/headers';
-import { loadConfig } from '@comms/core';
 import { requireDbUser } from '@/lib/session';
 import { listMyApiTokens } from '@/server/actions/api-tokens';
+import { listConnectedApps } from '@/server/actions/oauth';
+import { publicBaseUrl } from '@/server/public-url';
 import { ApiTokensPanel } from '@/components/settings/api-tokens-panel';
+import { ConnectAssistants } from '@/components/settings/connect-assistants';
 
 export const dynamic = 'force-dynamic';
 
-/**
- * The public base URL for the snippets. The configured URL wins; when it is
- * only the localhost fallback (nothing set, not on Railway), the host the
- * browser actually reached us on is a better guess — a Mac Mini on the LAN or
- * behind a tunnel is reachable at that address, not at localhost.
- */
-async function baseUrl(): Promise<string> {
-  const configured = loadConfig().appUrl;
-  if (!/\/\/(localhost|127\.0\.0\.1)(:|$)/.test(configured)) return configured;
-  const h = await headers();
-  const host = h.get('x-forwarded-host') ?? h.get('host');
-  if (!host) return configured;
-  const proto = h.get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https');
-  return `${proto}://${host}`;
-}
-
 export default async function ApiSettingsPage() {
   await requireDbUser();
-  const [tokens, url] = await Promise.all([listMyApiTokens(), baseUrl()]);
+  const [tokens, apps, base] = await Promise.all([
+    listMyApiTokens(),
+    listConnectedApps(),
+    publicBaseUrl(),
+  ]);
+  const mcpUrl = `${base}/api/mcp`;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div>
-        <h2 className="text-lg font-semibold">API &amp; MCP</h2>
+        <h2 className="text-lg font-semibold">AI assistants &amp; MCP</h2>
         <p className="text-muted-foreground text-sm">
-          Connect Claude, Cursor or any MCP-capable agent to Comms. It can read the inbox, reply,
-          leave notes, tag, assign and close conversations, as you.
+          Let Claude, ChatGPT or Cursor work your inbox: read conversations, reply, leave notes,
+          tag, assign and close, as you. Pick an app, sign in, click Allow. No keys to copy.
         </p>
       </div>
-      <ApiTokensPanel tokens={tokens} mcpUrl={`${url}/api/mcp`} />
+      <ConnectAssistants mcpUrl={mcpUrl} apps={apps} />
+      <details className="group rounded-xl border">
+        <summary className="cursor-pointer select-none list-none px-4 py-3 text-sm font-medium">
+          <span className="text-muted-foreground mr-1 inline-block transition-transform group-open:rotate-90">
+            ›
+          </span>
+          Advanced: personal access tokens
+          <span className="text-muted-foreground ml-2 font-normal">
+            for scripts and clients without sign-in support
+          </span>
+        </summary>
+        <div className="border-t p-4">
+          <ApiTokensPanel tokens={tokens} mcpUrl={mcpUrl} />
+        </div>
+      </details>
     </div>
   );
 }

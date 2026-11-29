@@ -4,6 +4,8 @@ import { apiTokens, users } from '@comms/db';
 import { db } from '@/server/db';
 import { extractApiToken, hashApiToken, looksLikeApiToken } from '@/lib/api-token';
 import type { ActingUser } from '@/lib/acting-user';
+import { ACCESS_PREFIX } from '@/lib/oauth';
+import { grantForAccessToken } from '@/server/oauth/store';
 
 export type TokenAuth =
   | { ok: true; actor: ActingUser }
@@ -23,8 +25,21 @@ export async function authenticateApiRequest(req: Request): Promise<TokenAuth> {
       ok: false,
       status: 401,
       message:
-        'Missing API token. Create one in Comms → Settings → API & MCP and send it as "Authorization: Bearer <token>".',
+        'Authorization required. Connect this app from Comms (Settings → API & MCP) or send a personal token as "Authorization: Bearer <token>".',
     };
+  }
+  // OAuth access token (Claude, ChatGPT and other connectors).
+  if (token.startsWith(ACCESS_PREFIX)) {
+    const grant = await grantForAccessToken(token);
+    if (!grant) return { ok: false, status: 401, message: 'Invalid or expired access token.' };
+    if (grant.status !== 'active') {
+      return {
+        ok: false,
+        status: 403,
+        message: 'The teammate who connected this app is not active.',
+      };
+    }
+    return { ok: true, actor: { userId: grant.userId, via: 'oauth', tokenId: grant.id } };
   }
   if (!looksLikeApiToken(token)) return { ok: false, status: 401, message: 'Invalid API token.' };
 

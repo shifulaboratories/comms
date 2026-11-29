@@ -7,9 +7,21 @@ import { LoginForm } from './login-form';
 
 export const dynamic = 'force-dynamic';
 
-export default async function LoginPage() {
+/** Only same-site paths, so `next` can't bounce someone to another origin. */
+function safeNext(v: string | string[] | undefined): string {
+  return typeof v === 'string' && v.startsWith('/') && !v.startsWith('//') && !v.startsWith('/\\')
+    ? v
+    : '/inbox';
+}
+
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const next = safeNext((await searchParams).next);
   if (!(await isSetupCompleted())) redirect('/setup');
-  if (await getCurrentUser()) redirect('/inbox');
+  if (await getCurrentUser()) redirect(next);
 
   const cfg = loadConfig();
   const providers = {
@@ -20,7 +32,7 @@ export default async function LoginPage() {
 
   return (
     <AuthShell title="Sign in to Comms" subtitle="Welcome back to your shared inbox.">
-      <LoginForm providers={providers} />
+      <LoginForm providers={providers} next={next} />
     </AuthShell>
   );
 }

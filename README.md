@@ -35,7 +35,7 @@ iMessage is the first channel. The architecture is channel-agnostic, with WhatsA
 - 👥 **Multi-agent safe** — per-conversation send serialization + echo reconciliation so two agents
   on one number never collide
 - 🔌 **BlueBubbles bridge** — auto webhook registration, Private API feature detection, history backfill
-- 🤖 **MCP server built in** — connect Claude, Cursor or any MCP client and let it triage, reply,
+- 🤖 **MCP server built in** — connect Claude, ChatGPT, Cursor or any MCP client in a click and let it triage, reply,
   note, tag, assign and close conversations as a teammate ([setup](#connect-claude-or-any-agent-mcp))
 - 🔐 **Flexible auth** — local email + password (zero config), magic-link email, and Google/GitHub SSO
 - 🎨 **Clean, enterprise UI** — black & white, shadcn/ui + Framer Motion
@@ -204,16 +204,22 @@ Full guide: [`deploy/cloudflare/README.md`](deploy/cloudflare/README.md).
 Comms is an [MCP](https://modelcontextprotocol.io) server out of the box, at `/api/mcp` on your
 own deployment. Nothing to install or configure on the server.
 
-1. In Comms, open **Settings → API & MCP** and create a token. It acts as you: same permissions,
-   and anything it sends carries your name and signature.
-2. Paste the snippet shown on that page into your client. For Claude Code:
+Open **Settings → API & MCP** and pick your app. There are no keys to copy: the app signs in to
+Comms with OAuth, you click **Allow**, and it acts as you (same permissions, your name and
+signature on anything it sends).
 
-   ```bash
-   claude mcp add --transport http comms https://your-comms.example.com/api/mcp \
-     --header "Authorization: Bearer comms_pat_…"
-   ```
+| App                   | How                                                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Claude (web, desktop) | **Connect Claude** copies your URL and opens Claude's connectors page: Add custom connector, paste, Connect |
+| ChatGPT               | **Connect ChatGPT** copies the URL and opens ChatGPT's connector settings: create, paste, Connect           |
+| Cursor · VS Code      | One click: **Add to Cursor** / **Add to VS Code** installs it, then sign in when it asks                    |
+| Claude Code           | `claude mcp add --transport http comms https://your-comms.example.com/api/mcp`                              |
+| Anything else         | Give it `https://your-comms.example.com/api/mcp`; clients that support MCP auth sign in on their own        |
 
-   Claude Desktop, Cursor and other clients take the same URL and header in their MCP config.
+Claude and ChatGPT reach your instance from the internet, so it needs a public **https** URL (on a
+Mac Mini, a Cloudflare Tunnel does it). Connected apps are listed on the same page, with a
+Disconnect button. Scripts and clients without OAuth support can use a personal access token from
+the **Advanced** section there instead (`Authorization: Bearer comms_pat_…`).
 
 | Tool                                                                       | What it does                                                                      |
 | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
@@ -229,7 +235,8 @@ own deployment. Nothing to install or configure on the server.
 | `list_inboxes` · `list_tags` · `list_teammates` · `list_macros` · `whoami` | Lookups                                                                           |
 
 The endpoint is stateless Streamable HTTP (plain JSON responses), so it works the same on Railway,
-Cloudflare and a Mac Mini. Revoke a token from the same settings page at any time.
+Cloudflare and a Mac Mini. Under the hood it is a standard OAuth 2.1 authorization server (discovery,
+dynamic client registration, client ID metadata documents, PKCE, rotating refresh tokens).
 
 ## How the iMessage bridge works
 

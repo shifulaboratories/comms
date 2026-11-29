@@ -1,6 +1,8 @@
 import { logger } from '@comms/core';
 import { runAsUser } from '@/lib/acting-user';
 import { authenticateApiRequest } from '@/server/api-auth';
+import { publicBaseUrlFromRequest } from '@/server/public-url';
+import { CORS, resourceMetadataUrl } from '@/server/oauth/http';
 import { handleBody, RPC } from '@/server/mcp/protocol';
 import { TOOLS } from '@/server/mcp/tools';
 import { version } from '../../../../package.json';
@@ -28,7 +30,7 @@ send_reply messages a real customer by iMessage; draft carefully and prefer add_
 function json(body: unknown, status = 200, extra?: Record<string, string>) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json', ...extra },
+    headers: { 'content-type': 'application/json', ...CORS, ...extra },
   });
 }
 
@@ -39,8 +41,11 @@ function rpcError(status: number, code: number, message: string, extra?: Record<
 export async function POST(req: Request) {
   const auth = await authenticateApiRequest(req);
   if (!auth.ok) {
+    // The resource_metadata pointer is what lets Claude/ChatGPT discover our
+    // OAuth server from nothing but this URL.
+    const meta = resourceMetadataUrl(publicBaseUrlFromRequest(req));
     return rpcError(auth.status, RPC.INVALID_REQUEST, auth.message, {
-      'www-authenticate': 'Bearer realm="comms"',
+      'www-authenticate': `Bearer resource_metadata="${meta}", scope="comms"`,
     });
   }
 
@@ -72,6 +77,10 @@ export async function POST(req: Request) {
   // Only notifications (or responses) in the body: nothing to answer.
   if (result === null) return new Response(null, { status: 202 });
   return json(result);
+}
+
+export async function OPTIONS() {
+  return new Response(null, { status: 204, headers: CORS });
 }
 
 export async function GET() {
