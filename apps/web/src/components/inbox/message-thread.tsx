@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 import { clockTime, dayLabel } from '@/lib/format';
 import { markRead } from '@/server/actions/inbox';
 import { MessageActions } from '@/components/inbox/message-actions';
+import { AutopilotPending } from '@/components/inbox/autopilot-pending';
 import {
   Highlighted,
   ThreadFindBar,
@@ -49,6 +50,8 @@ export type ThreadMessage = {
   authorName: string | null;
   /** For approved shared drafts: whose words these were ("drafted by X"). */
   draftedByName?: string | null;
+  /** Set when autopilot wrote this reply: its topic, and when it is due if scheduled. */
+  autopilot?: { topic: string; scheduledFor: string | null } | null;
   reactionType: string | null;
   /** For a tapback: the provider guid of the message it decorates. */
   associatedMessageGuid?: string | null;
@@ -445,6 +448,12 @@ export function MessageThread({
                           · drafted by {m.draftedByName}
                         </span>
                       )}
+                      {m.autopilot?.topic && (
+                        <span className="text-muted-foreground/70 font-normal">
+                          {' '}
+                          · {m.autopilot.topic}
+                        </span>
+                      )}
                     </span>
                   )}
 
@@ -568,6 +577,10 @@ export function MessageThread({
                       <span className="tabular">{clockTime(stamp)}</span>
                       {isOutbound && <StatusTick message={m} />}
                     </div>
+                  )}
+
+                  {m.autopilot?.scheduledFor && m.status === 'queued' && (
+                    <AutopilotPending messageId={m.id} scheduledFor={m.autopilot.scheduledFor} />
                   )}
 
                   {m.id === readReceiptId && (

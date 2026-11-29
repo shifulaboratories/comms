@@ -16,6 +16,11 @@ import { getDb, eq, getRuntimeOverrides } from '@comms/db';
 import { messages, conversations, contacts, channelConnections } from '@comms/db';
 import { clientFor, routeConversation } from '../lib/connection.js';
 import { withChatLock } from '../lib/lock.js';
+import {
+  autopilotHoldReason,
+  onAutopilotSent,
+  withdrawAutopilotMessage,
+} from '../lib/autopilot.js';
 
 const log = logger.child({ module: 'outbound' });
 
@@ -68,6 +73,15 @@ export async function processOutbound(job: Job<OutboundJob>, token?: string): Pr
     where: eq(conversations.id, msg.conversationId),
   });
   if (!conv) throw new Error(`conversation ${msg.conversationId} missing for outbound message`);
+
+  // Autopilot answers get a last look: dropped if a person or the customer
+  // has written since, or autopilot was switched off. Not on retries of a
+  // message that was already attempted.
+  const isAutopilot = Boolean(msg.metadata && 'autopilot' in msg.metadata);
+  if (isAutopilot && msg.status === 'queued' && !msg.error) {
+    const hold = await autopilotHoldReason(msg);
+    if (hold) return withdrawAutopilotMessage(msg, hold);
+  }
 
   // TCPA guard: a contact who replied STOP is never messaged again until they
   // reply START. Enforced here (not only in the UI) so no code path bypasses it.
@@ -164,7 +178,10 @@ export async function processOutbound(job: Job<OutboundJob>, token?: string): Pr
     }
   });
 
-  if (result.sent) return;
+  if (result.sent) {
+    if (isAutopilot) await onAutopilotSent(conv.id).catch(() => {});
+    return;
+  }
   const { lastTransient, quotaRetryInMs } = result;
   if (lastTransient === null && quotaRetryInMs !== null) {
     log.warn(
