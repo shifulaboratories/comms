@@ -20,6 +20,7 @@ import {
 } from '@comms/core';
 import { db } from '@/server/db';
 import { requirePermission } from '@/lib/session';
+import { readLocalBlueBubbles } from '@/server/local-bluebubbles';
 import { testBridgedConnection } from './channels';
 
 const log = logger.child({ action: 'connections' });
@@ -34,6 +35,26 @@ export type ConnectResult =
       adopted: boolean;
     }
   | { ok: false; error: string };
+
+/**
+ * One-click connect for BlueBubbles on the same Mac, when Comms runs inside the
+ * Mac app. The address and password come from the file the app maintains, read
+ * here on the server so the password never reaches the browser.
+ */
+export async function connectLocalBlueBubbles(
+  input: { name?: string } = {},
+): Promise<ConnectResult> {
+  await requirePermission('inboxes.manage');
+  const local = readLocalBlueBubbles();
+  if (!local) {
+    return {
+      ok: false,
+      error:
+        "Comms can't see BlueBubbles on this Mac right now. Open the Comms menu bar app and check that BlueBubbles shows as ready.",
+    };
+  }
+  return connectBlueBubbles({ name: input.name ?? 'iMessage', ...local });
+}
 
 /**
  * Connect a BlueBubbles server: validate credentials, persist an encrypted
@@ -166,7 +187,7 @@ export async function connectBlueBubbles(input: {
   // 4. Register the inbound webhook (best-effort: a localhost APP_URL can't be reached).
   let webhookRegistered = false;
   try {
-    const webhookUrl = `${cfg.appUrl}/api/webhooks/bluebubbles/${connection.id}?secret=${webhookSecret}`;
+    const webhookUrl = `${cfg.webhookBaseUrl}/api/webhooks/bluebubbles/${connection.id}?secret=${webhookSecret}`;
     const hook = await probe.registerWebhook(webhookUrl, COMMS_WEBHOOK_EVENTS);
     await db
       .update(channelConnections)
@@ -263,7 +284,7 @@ export async function updateConnectionServerUrl(input: {
         await probe.deleteWebhook(hook.id).catch(() => {});
       }
     }
-    const url = `${cfg.appUrl}/api/webhooks/bluebubbles/${conn.id}?secret=${conn.webhookSecret}`;
+    const url = `${cfg.webhookBaseUrl}/api/webhooks/bluebubbles/${conn.id}?secret=${conn.webhookSecret}`;
     const hook = await probe.registerWebhook(url, COMMS_WEBHOOK_EVENTS);
     await db
       .update(channelConnections)
@@ -421,7 +442,7 @@ export async function reRegisterWebhook(
     if (conn.providerWebhookId) {
       await client.deleteWebhook(conn.providerWebhookId).catch(() => {});
     }
-    const url = `${cfg.appUrl}/api/webhooks/bluebubbles/${conn.id}?secret=${conn.webhookSecret}`;
+    const url = `${cfg.webhookBaseUrl}/api/webhooks/bluebubbles/${conn.id}?secret=${conn.webhookSecret}`;
     const hook = await client.registerWebhook(url, COMMS_WEBHOOK_EVENTS);
     await db
       .update(channelConnections)

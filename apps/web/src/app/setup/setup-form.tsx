@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
 import { createFirstAdmin } from '@/server/actions/auth';
 
-export function SetupForm() {
+export function SetupForm({ next = '/inbox' }: { next?: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [form, setForm] = useState({ orgName: '', name: '', email: '', password: '' });
@@ -39,7 +39,7 @@ export function SetupForm() {
         router.push('/login');
         return;
       }
-      router.push('/inbox');
+      router.push(next);
       router.refresh();
     });
   }
