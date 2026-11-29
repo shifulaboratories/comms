@@ -41,7 +41,9 @@ export type ConnectResult =
  * Mac app. The address and password come from the file the app maintains, read
  * here on the server so the password never reaches the browser.
  */
-export async function connectLocalBlueBubbles(input: { name?: string } = {}): Promise<ConnectResult> {
+export async function connectLocalBlueBubbles(
+  input: { name?: string } = {},
+): Promise<ConnectResult> {
   await requirePermission('inboxes.manage');
   const local = readLocalBlueBubbles();
   if (!local) {
