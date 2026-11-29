@@ -6,8 +6,19 @@ import { loadConfig } from '@comms/core';
 import { auth } from '@/auth';
 import { db } from '@/server/db';
 import { IMPERSONATION_COOKIE, decodeTicket } from '@/lib/impersonation';
+import { getActingUser } from '@/lib/acting-user';
 
 export async function getCurrentUser() {
+  // A token-authenticated request (MCP / API) carries no cookie session.
+  const acting = getActingUser();
+  if (acting) {
+    const row = await db.query.users.findFirst({
+      where: eq(users.id, acting.userId),
+      columns: { id: true, name: true, email: true, image: true, status: true },
+    });
+    if (!row || row.status !== 'active') return null;
+    return { id: row.id, name: row.name, email: row.email, image: row.image };
+  }
   const session = await auth();
   return session?.user ?? null;
 }
@@ -73,6 +84,9 @@ export async function getCurrentDbUser() {
     };
   };
 
+  // View-as is a browser-session feature; a token always acts as its owner.
+  if (getActingUser()) return shape(actor, null);
+
   const jar = await cookies();
   const ticket = decodeTicket(jar.get(IMPERSONATION_COOKIE)?.value, loadConfig().appSecret);
   // The ticket is bound to the session that minted it.
@@ -110,8 +124,7 @@ export async function requireDbUser(): Promise<CurrentDbUser> {
  * someone is for seeing what they see; acting as them would put words in their
  * mouth and their name on the audit trail.
  */
-const READ_ONLY_MESSAGE =
-  'You are viewing as another user. Stop viewing to make changes.';
+const READ_ONLY_MESSAGE = 'You are viewing as another user. Stop viewing to make changes.';
 
 function assertWritable(user: CurrentDbUser) {
   if (user.impersonatedBy) throw new Error(READ_ONLY_MESSAGE);
@@ -142,9 +155,7 @@ export async function requirePermission(permission: PermissionKey): Promise<Curr
 }
 
 /** Permission check for a READ-ONLY action — allowed while viewing as someone. */
-export async function requirePermissionForRead(
-  permission: PermissionKey,
-): Promise<CurrentDbUser> {
+export async function requirePermissionForRead(permission: PermissionKey): Promise<CurrentDbUser> {
   const user = await requireDbUser();
   if (!can(user, permission)) {
     throw new Error(`Forbidden: the "${permission}" permission is required`);

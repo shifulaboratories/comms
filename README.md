@@ -35,6 +35,8 @@ iMessage is the first channel. The architecture is channel-agnostic, with WhatsA
 - 👥 **Multi-agent safe** — per-conversation send serialization + echo reconciliation so two agents
   on one number never collide
 - 🔌 **BlueBubbles bridge** — auto webhook registration, Private API feature detection, history backfill
+- 🤖 **MCP server built in** — connect Claude, ChatGPT, Cursor or any MCP client in a click and let it triage, reply,
+  note, tag, assign and close conversations as a teammate ([setup](#connect-claude-or-any-agent-mcp))
 - 🔐 **Flexible auth** — local email + password (zero config), magic-link email, and Google/GitHub SSO
 - 🎨 **Clean, enterprise UI** — black & white, shadcn/ui + Framer Motion
 - 🚀 **One-click Railway deploy** — almost zero environment variables to set
@@ -53,7 +55,7 @@ and you **don't type a single value yourself**.
 > REDIS_URL=${{ Redis.REDIS_URL }}
 > ```
 >
-> Both are one-click *references*, not values you invent. Everything else is automatic:
+> Both are one-click _references_, not values you invent. Everything else is automatic:
 > Comms generates and stores its own app secret on first boot, derives its public URL,
 > and runs database migrations for you. Email, AI, file attachments, and OAuth are
 > **optional** and added later from inside the app or as extra variables — never required
@@ -135,17 +137,17 @@ That's it — you're live. 🎉
 
 ### The minimal variables, explained
 
-| Variable | Required? | What to set | Why |
-| --- | --- | --- | --- |
-| `DATABASE_URL` | ✅ Yes | `${{ Postgres.DATABASE_URL }}` | Connects to Postgres. A reference — no value to type. |
-| `REDIS_URL` | ✅ Yes | `${{ Redis.REDIS_URL }}` | Queues + realtime. A reference — no value to type. |
-| *(app secret)* | ⚙️ Auto | — | Generated and stored in the database on first boot. Nothing to set. |
-| *(public URL)* | ⚙️ Auto | — | Derived from Railway's generated domain. Nothing to set. |
-| `APP_SECRET` | ⬜ Optional | `${{ secret(48) }}` (a **shared** variable) | Override the auto-generated secret. Recommended for production hardening — keeps the encryption key out of the database. If you set it, set it on **both** services with the same value. |
-| `ANTHROPIC_API_KEY` | ⬜ Optional | your Claude API key | Enables AI summaries, draft replies, and auto-triage. |
-| `S3_*` | ⬜ Optional | from a Storage Bucket / S3 | Enables file attachments (see below). |
-| `SMTP_*` | ⬜ Optional | your mail provider | Enables magic-link sign-in, invites, notifications. |
-| `GOOGLE_*` / `GITHUB_*` | ⬜ Optional | OAuth app creds | Enables Google / GitHub sign-in. |
+| Variable                | Required?   | What to set                                 | Why                                                                                                                                                                                      |
+| ----------------------- | ----------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`          | ✅ Yes      | `${{ Postgres.DATABASE_URL }}`              | Connects to Postgres. A reference — no value to type.                                                                                                                                    |
+| `REDIS_URL`             | ✅ Yes      | `${{ Redis.REDIS_URL }}`                    | Queues + realtime. A reference — no value to type.                                                                                                                                       |
+| _(app secret)_          | ⚙️ Auto     | —                                           | Generated and stored in the database on first boot. Nothing to set.                                                                                                                      |
+| _(public URL)_          | ⚙️ Auto     | —                                           | Derived from Railway's generated domain. Nothing to set.                                                                                                                                 |
+| `APP_SECRET`            | ⬜ Optional | `${{ secret(48) }}` (a **shared** variable) | Override the auto-generated secret. Recommended for production hardening — keeps the encryption key out of the database. If you set it, set it on **both** services with the same value. |
+| `ANTHROPIC_API_KEY`     | ⬜ Optional | your Claude API key                         | Enables AI summaries, draft replies, and auto-triage.                                                                                                                                    |
+| `S3_*`                  | ⬜ Optional | from a Storage Bucket / S3                  | Enables file attachments (see below).                                                                                                                                                    |
+| `SMTP_*`                | ⬜ Optional | your mail provider                          | Enables magic-link sign-in, invites, notifications.                                                                                                                                      |
+| `GOOGLE_*` / `GITHUB_*` | ⬜ Optional | OAuth app creds                             | Enables Google / GitHub sign-in.                                                                                                                                                         |
 
 See [`.env.example`](./.env.example) for the full list with descriptions.
 
@@ -172,10 +174,10 @@ app needs it — skip this entirely if you're just self-hosting.
 
 To deploy it, add a fifth service from the same repo and point it at its own config file:
 
-| Setting | Value |
-| --- | --- |
-| Config file path | `apps/www/railway.json` |
-| Build variable | `NEXT_PUBLIC_SITE_URL=https://your-domain` |
+| Setting          | Value                                      |
+| ---------------- | ------------------------------------------ |
+| Config file path | `apps/www/railway.json`                    |
+| Build variable   | `NEXT_PUBLIC_SITE_URL=https://your-domain` |
 
 It builds from `apps/www/Dockerfile`, not the root one, so a copy change ships without
 rebuilding the inbox. It needs no database, no Redis, and none of the app's variables.
@@ -196,6 +198,45 @@ Redis come from an outside provider such as Neon and Upstash, and attachments ca
 marketing site deploys as static assets with no containers.
 
 Full guide: [`deploy/cloudflare/README.md`](deploy/cloudflare/README.md).
+
+## Connect Claude or any agent (MCP)
+
+Comms is an [MCP](https://modelcontextprotocol.io) server out of the box, at `/api/mcp` on your
+own deployment. Nothing to install or configure on the server.
+
+Open **Settings → API & MCP** and pick your app. There are no keys to copy: the app signs in to
+Comms with OAuth, you click **Allow**, and it acts as you (same permissions, your name and
+signature on anything it sends).
+
+| App                   | How                                                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Claude (web, desktop) | **Connect Claude** copies your URL and opens Claude's connectors page: Add custom connector, paste, Connect |
+| ChatGPT               | **Connect ChatGPT** copies the URL and opens ChatGPT's connector settings: create, paste, Connect           |
+| Cursor · VS Code      | One click: **Add to Cursor** / **Add to VS Code** installs it, then sign in when it asks                    |
+| Claude Code           | `claude mcp add --transport http comms https://your-comms.example.com/api/mcp`                              |
+| Anything else         | Give it `https://your-comms.example.com/api/mcp`; clients that support MCP auth sign in on their own        |
+
+Claude and ChatGPT reach your instance from the internet, so it needs a public **https** URL (on a
+Mac Mini, a Cloudflare Tunnel does it). Connected apps are listed on the same page, with a
+Disconnect button. Scripts and clients without OAuth support can use a personal access token from
+the **Advanced** section there instead (`Authorization: Bearer comms_pat_…`).
+
+| Tool                                                                       | What it does                                                                      |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `list_conversations`                                                       | The inbox, filtered by status, assignee, inbox, priority, tag, unread, SLA breach |
+| `search_conversations`                                                     | Full-text search over messages, contacts and titles                               |
+| `get_conversation`                                                         | Ticket state, contact, tags and recent messages (internal notes flagged)          |
+| `send_reply`                                                               | Message the customer over iMessage (respects STOP, the undo window, scheduling)   |
+| `add_internal_note`                                                        | Private note for teammates, with @mention notifications                           |
+| `update_conversation`                                                      | Status, priority, assignee, snooze                                                |
+| `tag_conversation`                                                         | Add or remove tags by name                                                        |
+| `apply_macro`                                                              | Run a macro's actions and send its rendered text                                  |
+| `start_conversation`                                                       | Text a new number or email                                                        |
+| `list_inboxes` · `list_tags` · `list_teammates` · `list_macros` · `whoami` | Lookups                                                                           |
+
+The endpoint is stateless Streamable HTTP (plain JSON responses), so it works the same on Railway,
+Cloudflare and a Mac Mini. Under the hood it is a standard OAuth 2.1 authorization server (discovery,
+dynamic client registration, client ID metadata documents, PKCE, rotating refresh tokens).
 
 ## How the iMessage bridge works
 
@@ -262,15 +303,15 @@ Open http://localhost:3000 and complete the setup wizard to create your admin ac
 
 ### Useful scripts
 
-| Command | Description |
-| --- | --- |
-| `pnpm build` | Build all packages and apps |
-| `pnpm dev` | Run web + worker in watch mode |
-| `pnpm db:generate` | Generate a Drizzle migration from schema changes |
-| `pnpm db:migrate` | Apply pending migrations |
-| `pnpm db:studio` | Open Drizzle Studio |
-| `pnpm typecheck` | Type-check the whole repo |
-| `pnpm test` | Run the unit test suite (Vitest) |
+| Command                   | Description                                               |
+| ------------------------- | --------------------------------------------------------- |
+| `pnpm build`              | Build all packages and apps                               |
+| `pnpm dev`                | Run web + worker in watch mode                            |
+| `pnpm db:generate`        | Generate a Drizzle migration from schema changes          |
+| `pnpm db:migrate`         | Apply pending migrations                                  |
+| `pnpm db:studio`          | Open Drizzle Studio                                       |
+| `pnpm typecheck`          | Type-check the whole repo                                 |
+| `pnpm test`               | Run the unit test suite (Vitest)                          |
 | `./scripts/smoke-test.sh` | Boot the full Docker stack and verify it comes up healthy |
 
 ## Roadmap
@@ -289,7 +330,7 @@ Comms is **AGPLv3** — see [LICENSE](./LICENSE).
 In practice, for almost everyone: run it for your team, free, forever, including
 commercially, with no seat limit and no license key. Fork it, modify it, deploy it
 anywhere. The one obligation the AGPL adds over the GPL only applies if you modify
-Comms *and* offer the modified version to other people over a network — then you owe
+Comms _and_ offer the modified version to other people over a network — then you owe
 those users your changes. Running it unmodified, or keeping your changes internal to
 your own company, requires nothing of you.
 
@@ -301,15 +342,15 @@ modify, and run in development, but production use needs a subscription.
 
 It contains three things, and nothing else:
 
-| Feature | What it is |
-| --- | --- |
-| `billing` | Metered seats, plans, invoices, payment webhooks. Powers the hosted version. |
-| `sso` | SAML 2.0 / OIDC against a corporate IdP, SCIM provisioning, domain auto-join. |
-| `audit-log` | Retention windows and CSV / SIEM export over the audit trail. |
+| Feature     | What it is                                                                    |
+| ----------- | ----------------------------------------------------------------------------- |
+| `billing`   | Metered seats, plans, invoices, payment webhooks. Powers the hosted version.  |
+| `sso`       | SAML 2.0 / OIDC against a corporate IdP, SCIM provisioning, domain auto-join. |
+| `audit-log` | Retention windows and CSV / SIEM export over the audit trail.                 |
 
 **Everything else stays free, permanently.** The shared inbox, ticketing, macros,
 automations, RBAC, AI features and the BlueBubbles bridge are all AGPLv3. So are
-email + password, magic links, and Google/GitHub sign-in — only *enterprise IdP* SSO
+email + password, magic links, and Google/GitHub sign-in — only _enterprise IdP_ SSO
 is paid. So is the `audit_logs` table and every write to it — only the retention and
 export surface on top is paid.
 
