@@ -7,6 +7,15 @@ export {
   resetRuntimeOverridesCache,
   type RuntimeOverrides,
 } from './runtime.js';
+export {
+  OPTIONAL_FEATURES,
+  FEATURES_SETTING_KEY,
+  resolveFeatures,
+  getOptionalFeatures,
+  type OptionalFeatureKey,
+  type OptionalFeatures,
+} from './features.js';
+export { recordConsent } from './consent.js';
 export { EXPECTED_MIGRATION_COUNT } from './migrations-meta.js';
 export * as tables from './schema/index.js';
 export * from './schema/index.js';

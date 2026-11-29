@@ -20,6 +20,7 @@ import { linkParticipants, resolveContact, resolveConversationContact } from './
 import { maybeAutoAssign } from './assign.js';
 import { onInboundSlaCsat } from './sla.js';
 import { runAutomations } from './automations.js';
+import { handleCampaignInbound, revokeConsentOnStop } from './campaigns.js';
 
 const log = logger.child({ module: 'ingest' });
 
@@ -47,6 +48,7 @@ async function handleOptKeywords(
   conversationId: string,
   contactId: string,
   bodyText: string,
+  messageId?: string,
 ): Promise<void> {
   const db = getDb();
   const isOut = OPT_OUT_RE.test(bodyText);
@@ -67,6 +69,7 @@ async function handleOptKeywords(
     status: 'sent',
     sentAt: new Date(),
   });
+  if (isOut && messageId) await revokeConsentOnStop(contactId, messageId).catch(() => {});
   log.info({ contactId, optedOut: isOut }, 'opt keyword processed');
 }
 
@@ -517,7 +520,18 @@ export async function finishIngest(p: {
       log.warn({ err: (err as Error).message }, 'kind classification failed'),
     );
     if (authorContactId && text) {
-      await handleOptKeywords(conversation.id, authorContactId, text).catch(() => {});
+      await handleOptKeywords(conversation.id, authorContactId, text, p.messageId).catch(() => {});
+    }
+    // Campaign keywords (JOIN / YES / HELP) and reply tracking — only while
+    // the optional Campaigns feature is on, and never in group chats.
+    if (authorContactId && !conversation.isGroup) {
+      await handleCampaignInbound({
+        conversationId: conversation.id,
+        connectionId,
+        contactId: authorContactId,
+        messageId: p.messageId,
+        text: text ?? null,
+      }).catch((err) => log.warn({ err: (err as Error).message }, 'campaign inbound failed'));
     }
     await onInboundSlaCsat(conversation.id, conversation, text).catch(() => {});
     await runAutomations('message_received', conversation.id, { bodyText: text }).catch(() => {});

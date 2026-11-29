@@ -97,6 +97,8 @@ async function main() {
     try {
       await enqueueMaintenance({ type: 'unsnooze' });
       await enqueueMaintenance({ type: 'sla' });
+      // Scheduled campaigns. A no-op unless the optional feature is on.
+      await enqueueMaintenance({ type: 'campaignsDue' });
       // Promises age slowly; checking them hourly is plenty.
       if (await due('nudges', 60 * 60)) {
         await enqueueMaintenance({ type: 'nudges' });

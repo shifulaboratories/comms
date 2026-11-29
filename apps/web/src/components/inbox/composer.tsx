@@ -72,7 +72,12 @@ export function Composer({
    * Owns the actual send (optimistic append + server action + undo toast).
    * Returns false on failure so the composer can restore the draft.
    */
-  onSubmit: (body: string, isNote: boolean, scheduledFor?: Date) => Promise<boolean>;
+  onSubmit: (
+    body: string,
+    isNote: boolean,
+    scheduledFor?: Date,
+    ai?: { kind: 'draft' | 'improve' | 'complete'; text: string },
+  ) => Promise<boolean>;
   /** Workspace business hours — enables the "Offer times" picker. */
   businessHours?: BusinessHours | null;
   /** The signature that will be appended at send time, when one applies. */
@@ -99,6 +104,11 @@ export function Composer({
   /** Inline completion shown after the caret; Tab accepts it. */
   const [completion, setCompletion] = useState('');
   const ghostRef = useRef<HTMLDivElement>(null);
+  /**
+   * The AI text this reply started from, if any. Sent along with the reply so
+   * the server can measure how much of what went out was the AI's words.
+   */
+  const aiAssist = useRef<{ kind: 'draft' | 'improve' | 'complete'; text: string } | null>(null);
   const picker = useMacroPickerState(macros, body);
 
   // Shared-draft state for the caller's own draft. Editing a shared draft
@@ -164,6 +174,7 @@ export function Composer({
     if (loadedFor.current === conversationId) return;
     loadedFor.current = conversationId;
     setBody(initialDraft?.body ?? '');
+    aiAssist.current = null;
     setIsNote(initialDraft?.isPrivateNote ?? false);
     setShared(Boolean(initialDraft?.shared));
     // Acknowledging a collision in one conversation must not disarm the
@@ -291,8 +302,10 @@ export function Composer({
     // Optimistic: clear the field immediately — the shell shows the bubble.
     setBody('');
     savedBody.current = '';
+    const ai = aiAssist.current ?? undefined;
+    aiAssist.current = null;
     start(async () => {
-      const ok = await onSubmit(trimmed, isNote, scheduledFor);
+      const ok = await onSubmit(trimmed, isNote, scheduledFor, ai);
       if (ok) {
         void clearDraft(conversationId).catch(() => {});
       } else {
@@ -395,6 +408,13 @@ export function Composer({
     if (e.key === 'Tab' && !e.shiftKey && completion) {
       e.preventDefault();
       setBody((b) => b + completion);
+      // A suggested draft stays the reference; otherwise accumulate what Tab accepted.
+      if (!aiAssist.current || aiAssist.current.kind === 'complete') {
+        aiAssist.current = {
+          kind: 'complete',
+          text: `${aiAssist.current?.text ?? ''} ${completion}`.trim(),
+        };
+      }
       setCompletion('');
       return;
     }
@@ -408,6 +428,7 @@ export function Composer({
     if (e.key === 'Tab' && !e.shiftKey && aiDraft && !body.trim()) {
       e.preventDefault();
       setBody(aiDraft);
+      aiAssist.current = { kind: 'draft', text: aiDraft };
       return;
     }
 
@@ -599,7 +620,14 @@ export function Composer({
               />
             )}
             {aiEnabled && (
-              <AiAssist conversationId={conversationId} draft={body} onDraft={setBody} />
+              <AiAssist
+                conversationId={conversationId}
+                draft={body}
+                onDraft={(text, kind) => {
+                  setBody(text);
+                  aiAssist.current = kind ? { kind, text } : null;
+                }}
+              />
             )}
             {macros.length > 0 && (
               <Popover>

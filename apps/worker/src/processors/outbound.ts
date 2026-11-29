@@ -19,6 +19,7 @@ import { getDb, eq, getRuntimeOverrides } from '@comms/db';
 import { messages, conversations, contacts, channelConnections } from '@comms/db';
 import { clientFor, routeConversation } from '../lib/connection.js';
 import { withChatLock } from '../lib/lock.js';
+import { campaignSendAllowed } from '../lib/campaigns.js';
 import { connectionProvider, loadMatrixConnection } from '../lib/matrix.js';
 import {
   autopilotHoldReason,
@@ -108,6 +109,22 @@ export async function processOutbound(job: Job<OutboundJob>, token?: string): Pr
       log.warn({ messageId: msg.id }, 'send blocked: contact opted out');
       return;
     }
+  }
+
+  // A campaign message only goes to someone still subscribed when it leaves —
+  // an unsubscribe that landed after the campaign was queued wins.
+  if (!(await campaignSendAllowed(msg.metadata, conv.contactId))) {
+    await db
+      .update(messages)
+      .set({ status: 'failed', error: 'Unsubscribed from campaigns before this was sent.' })
+      .where(eq(messages.id, msg.id));
+    await publishEvent({
+      type: 'message.updated',
+      conversationId: conv.id,
+      inboxId: conv.inboxId,
+      messageId: msg.id,
+    });
+    return;
   }
 
   // Bridged networks (WhatsApp, Signal, …) send through Matrix instead.
