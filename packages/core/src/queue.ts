@@ -8,6 +8,7 @@ export const QUEUE_NAMES = {
   attachments: 'comms-attachments',
   maintenance: 'comms-maintenance',
   ai: 'comms-ai',
+  integrations: 'comms-integrations',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -56,7 +57,15 @@ export type MaintenanceJob =
   /** One-time: classify conversations that predate the correspondent detector. */
   | { type: 'classifyExisting' }
   /** One-time: create the default split-inbox folders. */
-  | { type: 'seedDefaultFolders' };
+  | { type: 'seedDefaultFolders' }
+  /** Transcribe one stored voice memo now (the "Transcribe" button). */
+  | { type: 'transcribe'; attachmentId: string }
+  /** Transcribe recent voice memos that have no text yet. */
+  | { type: 'transcribeBackfill' }
+  /** Expand a campaign into recipients and queue its sends. */
+  | { type: 'campaignSend'; campaignId: string }
+  /** Start campaigns whose scheduled time has come. */
+  | { type: 'campaignsDue' };
 
 /**
  * Background AI work. `precompute` prepares the draft reply and catch-up
@@ -81,6 +90,25 @@ export type AiJob =
 
 /** The AI jobs that are about one conversation, and so can be collapsed per thread. */
 export type ConversationAiJob = Extract<AiJob, { conversationId: string }>;
+
+/**
+ * Apps and webhooks. Only ever queued when an admin has enabled an app or a
+ * webhook endpoint (see `publishEvent`), so a default install never sees one.
+ * Event payloads are typed in `@comms/plugin-sdk`; core keeps them opaque.
+ */
+export type IntegrationJob =
+  /** A realtime event to turn into public events and fan out. */
+  | { type: 'realtime'; event: unknown; at: number }
+  /** Deliver one event to one webhook endpoint (retried with backoff). */
+  | { type: 'deliver'; endpointId: string; event: unknown }
+  /** Hand one event to one app's onEvent hook. */
+  | { type: 'pluginEvent'; installationId: string; event: unknown }
+  /** Upsert the contact in a CRM and log the conversation there. */
+  | { type: 'crmLog'; installationId: string; conversationId: string }
+  /** Pull changed contacts from every enabled CRM. */
+  | { type: 'crmPull'; installationId?: string }
+  /** Trim old delivery logs and expired app storage. */
+  | { type: 'prune' };
 
 // ---- Queue singletons -------------------------------------------------------
 
@@ -107,6 +135,7 @@ export const outboundQueue = () => getQueue<OutboundJob>(QUEUE_NAMES.outbound);
 export const attachmentsQueue = () => getQueue<AttachmentJob>(QUEUE_NAMES.attachments);
 export const maintenanceQueue = () => getQueue<MaintenanceJob>(QUEUE_NAMES.maintenance);
 export const aiQueue = () => getQueue<AiJob>(QUEUE_NAMES.ai);
+export const integrationsQueue = () => getQueue<IntegrationJob>(QUEUE_NAMES.integrations);
 
 export async function enqueueInbound(job: InboundJob, opts?: JobsOptions) {
   return inboundQueue().add('inbound', job, opts);
@@ -128,6 +157,10 @@ export async function enqueueMaintenance(job: MaintenanceJob, opts?: JobsOptions
 
 export async function enqueueAi(job: AiJob, opts?: JobsOptions) {
   return aiQueue().add('ai', job, opts);
+}
+
+export async function enqueueIntegration(job: IntegrationJob, opts?: JobsOptions) {
+  return integrationsQueue().add(job.type, job, opts);
 }
 
 /**

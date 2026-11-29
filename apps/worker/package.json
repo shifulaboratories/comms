@@ -13,6 +13,7 @@
     "@comms/ai": "workspace:*",
     "@comms/core": "workspace:*",
     "@comms/db": "workspace:*",
+    "@comms/plugins": "workspace:*",
     "bullmq": "^5.34.5",
     "ioredis": "^5.4.2"
   },

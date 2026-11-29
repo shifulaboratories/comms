@@ -15,6 +15,8 @@ COPY packages/db/package.json ./packages/db/
 COPY packages/core/package.json ./packages/core/
 COPY packages/enterprise/package.json ./packages/enterprise/
 COPY packages/ai/package.json ./packages/ai/
+COPY packages/plugin-sdk/package.json ./packages/plugin-sdk/
+COPY packages/plugins/package.json ./packages/plugins/
 COPY apps/web/package.json ./apps/web/
 COPY apps/worker/package.json ./apps/worker/
 # The marketing site never ships in this image — `pnpm build` does not include it
@@ -31,6 +33,8 @@ COPY --from=deps /app/packages/db/node_modules ./packages/db/node_modules
 COPY --from=deps /app/packages/core/node_modules ./packages/core/node_modules
 COPY --from=deps /app/packages/enterprise/node_modules ./packages/enterprise/node_modules
 COPY --from=deps /app/packages/ai/node_modules ./packages/ai/node_modules
+COPY --from=deps /app/packages/plugin-sdk/node_modules ./packages/plugin-sdk/node_modules
+COPY --from=deps /app/packages/plugins/node_modules ./packages/plugins/node_modules
 COPY --from=deps /app/apps/web/node_modules ./apps/web/node_modules
 COPY --from=deps /app/apps/worker/node_modules ./apps/worker/node_modules
 COPY . .

@@ -2,7 +2,9 @@ import type { Job } from 'bullmq';
 import {
   type InboundJob,
   type BBMessage,
+  type MatrixRoomBatch,
   BB_EVENTS,
+  MATRIX_ROOM_BATCH,
   extractChatGuid,
   enqueueMaintenance,
   publishEvent,
@@ -11,6 +13,7 @@ import {
 import { getDb, eq, and, inArray } from '@comms/db';
 import { channelConnections, conversations, messages } from '@comms/db';
 import { ingestNewMessage, ingestUpdatedMessage } from '../lib/ingest.js';
+import { ingestMatrixBatch } from '../lib/ingest-bridged.js';
 
 const log = logger.child({ module: 'inbound' });
 
@@ -85,6 +88,11 @@ export async function processInbound(job: Job<InboundJob>): Promise<void> {
   const payload = (data ?? {}) as Record<string, unknown>;
 
   switch (type) {
+    // Bridged networks (WhatsApp, Signal, …) via the Matrix sync loop.
+    case MATRIX_ROOM_BATCH:
+      await ingestMatrixBatch(connectionId, data as MatrixRoomBatch);
+      return;
+
     case BB_EVENTS.newMessage:
       await ingestNewMessage(connectionId, data as BBMessage);
       return;

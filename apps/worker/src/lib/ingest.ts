@@ -1,11 +1,5 @@
-import { getDb, eq, and, desc, isNull, isNotNull, ne } from '@comms/db';
-import {
-  conversations,
-  messages,
-  attachments,
-  contacts,
-  channelConnections,
-} from '@comms/db';
+import { getDb, eq, and, desc, gte, inArray, isNull, isNotNull, ne } from '@comms/db';
+import { conversations, messages, attachments, contacts, channelConnections } from '@comms/db';
 import {
   type BBMessage,
   bbDate,
@@ -22,14 +16,11 @@ import {
   logger,
 } from '@comms/core';
 import { isAiConfigured } from '@comms/ai';
-import {
-  linkParticipants,
-  resolveContact,
-  resolveConversationContact,
-} from './participants.js';
+import { linkParticipants, resolveContact, resolveConversationContact } from './participants.js';
 import { maybeAutoAssign } from './assign.js';
 import { onInboundSlaCsat } from './sla.js';
 import { runAutomations } from './automations.js';
+import { handleCampaignInbound, revokeConsentOnStop } from './campaigns.js';
 
 const log = logger.child({ module: 'ingest' });
 
@@ -57,6 +48,7 @@ async function handleOptKeywords(
   conversationId: string,
   contactId: string,
   bodyText: string,
+  messageId?: string,
 ): Promise<void> {
   const db = getDb();
   const isOut = OPT_OUT_RE.test(bodyText);
@@ -77,24 +69,32 @@ async function handleOptKeywords(
     status: 'sent',
     sentAt: new Date(),
   });
+  if (isOut && messageId) await revokeConsentOnStop(contactId, messageId).catch(() => {});
   log.info({ contactId, optedOut: isOut }, 'opt keyword processed');
 }
 
-/** Upsert the conversation for a chat GUID within an inbox. */
-async function ensureConversation(
+/**
+ * Upsert the conversation for a chat GUID within an inbox.
+ *
+ * `chatGuid` is whatever the provider uses to address a chat: a BlueBubbles
+ * chat GUID, or a Matrix room id for bridged networks. Bridged callers pass
+ * `isGroup` and `channelType` explicitly, since a room id encodes neither.
+ */
+export async function ensureConversation(
   inboxId: string,
   chatGuid: string,
   contactId: string | null,
-  meta: { title?: string | null },
+  meta: {
+    title?: string | null;
+    isGroup?: boolean;
+    channelType?: typeof conversations.$inferInsert.channelType;
+  },
 ): Promise<{ conversation: typeof conversations.$inferSelect; created: boolean }> {
   const db = getDb();
-  const parsed = parseChatGuid(chatGuid);
+  const parsed = meta.isGroup === undefined ? parseChatGuid(chatGuid) : { isGroup: meta.isGroup };
 
   const found = await db.query.conversations.findFirst({
-    where: and(
-      eq(conversations.inboxId, inboxId),
-      eq(conversations.providerChatGuid, chatGuid),
-    ),
+    where: and(eq(conversations.inboxId, inboxId), eq(conversations.providerChatGuid, chatGuid)),
   });
   if (found) return { conversation: found, created: false };
 
@@ -104,6 +104,7 @@ async function ensureConversation(
       inboxId,
       providerChatGuid: chatGuid,
       contactId,
+      ...(meta.channelType ? { channelType: meta.channelType } : {}),
       isGroup: parsed.isGroup,
       // A brand-new one-to-one thread is by definition from someone we don't
       // know yet; the classifier refines this as soon as messages land.
@@ -127,10 +128,7 @@ async function ensureConversation(
 
   // Lost a race — fetch the row the other worker created.
   const existing = await db.query.conversations.findFirst({
-    where: and(
-      eq(conversations.inboxId, inboxId),
-      eq(conversations.providerChatGuid, chatGuid),
-    ),
+    where: and(eq(conversations.inboxId, inboxId), eq(conversations.providerChatGuid, chatGuid)),
   });
   if (!existing) throw new Error(`Failed to upsert conversation for ${chatGuid}`);
   return { conversation: existing, created: false };
@@ -306,6 +304,27 @@ export async function ingestNewMessage(connectionId: string, bb: BBMessage): Pro
     }
   }
 
+  // Case 2b: the same send, echoed by a SIBLING Mac on the same Apple ID.
+  // Only the Mac that sent a message reports its tempGuid; a backup Mac on the
+  // same number sees the same message as "sent from another device". Without
+  // this it would land a second time as an external message.
+  if (bb.isFromMe && bb.guid && (await inboxHasSiblings(conn.inboxId))) {
+    const twin = await findUnreconciledSend(conn.inboxId, chatGuid, bb.text ?? null);
+    if (twin) {
+      await db
+        .update(messages)
+        .set({ providerMessageGuid: bb.guid, status: 'sent', sentAt })
+        .where(and(eq(messages.id, twin.id), isNull(messages.providerMessageGuid)));
+      await publishEvent({
+        type: 'message.updated',
+        conversationId: twin.conversationId,
+        inboxId: conn.inboxId,
+        messageId: twin.id,
+      });
+      return;
+    }
+  }
+
   const chat = bb.chats?.[0];
 
   // Who the CONVERSATION belongs to, derived from the chat — never from this
@@ -401,7 +420,47 @@ export async function ingestNewMessage(connectionId: string, bb: BBMessage): Pro
         ? '🎤 Voice message'
         : '📎 Attachment'
       : '');
-  const isInbound = !bb.isFromMe;
+
+  await finishIngest({
+    inboxId: conn.inboxId,
+    connectionId: conn.id,
+    conversation,
+    created,
+    messageId: msg.id,
+    isInbound: !bb.isFromMe,
+    isReaction: Boolean(reaction),
+    text: bb.text ?? null,
+    preview,
+    sentAt,
+    authorContactId,
+  });
+}
+
+/**
+ * Everything that happens after a message row exists, shared by every
+ * channel: bump the conversation, notify the UI, and run the inbound side
+ * effects (SLA, opt-out keywords, automations, AI, auto-assign).
+ */
+export async function finishIngest(p: {
+  inboxId: string;
+  /** The connection the message came through; inbound replies route back out of it. */
+  connectionId: string;
+  conversation: typeof conversations.$inferSelect;
+  created: boolean;
+  messageId: string;
+  isInbound: boolean;
+  isReaction: boolean;
+  text: string | null;
+  preview: string;
+  sentAt: Date;
+  authorContactId: string | null;
+}): Promise<void> {
+  const db = getDb();
+  const { conversation, created, sentAt, authorContactId, connectionId } = p;
+  const isInbound = p.isInbound;
+  const reaction = p.isReaction;
+  const preview = p.preview;
+  const text = p.text ?? undefined;
 
   /**
    * A tapback is an acknowledgement, not a message.
@@ -419,7 +478,9 @@ export async function ingestNewMessage(connectionId: string, bb: BBMessage): Pro
       .set({
         lastMessageAt: sentAt,
         lastMessagePreview: preview,
-        ...(isInbound ? { lastInboundAt: sentAt } : {}),
+        // Remember which Mac the customer reached us on, so the reply goes
+        // back out of the same number (see core/routing).
+        ...(isInbound ? { lastInboundAt: sentAt, connectionId } : {}),
         // A muted thread keeps receiving messages but never counts them as
         // unread — no badge, no bold row, no sound. That's the whole feature.
         ...(isInbound && !conversation.mutedAt
@@ -440,13 +501,13 @@ export async function ingestNewMessage(connectionId: string, bb: BBMessage): Pro
   await publishEvent({
     type: 'message.created',
     conversationId: conversation.id,
-    inboxId: conn.inboxId,
-    messageId: msg.id,
+    inboxId: p.inboxId,
+    messageId: p.messageId,
   });
   await publishEvent({
     type: 'conversation.updated',
     conversationId: conversation.id,
-    inboxId: conn.inboxId,
+    inboxId: p.inboxId,
   });
 
   // SLA clock / CSAT capture + per-message automations on every inbound
@@ -458,11 +519,22 @@ export async function ingestNewMessage(connectionId: string, bb: BBMessage): Pro
     await reclassifyKind(conversation.id, conversation).catch((err) =>
       log.warn({ err: (err as Error).message }, 'kind classification failed'),
     );
-    if (authorContactId && bb.text) {
-      await handleOptKeywords(conversation.id, authorContactId, bb.text).catch(() => {});
+    if (authorContactId && text) {
+      await handleOptKeywords(conversation.id, authorContactId, text, p.messageId).catch(() => {});
     }
-    await onInboundSlaCsat(conversation.id, conversation, bb.text).catch(() => {});
-    await runAutomations('message_received', conversation.id, { bodyText: bb.text }).catch(() => {});
+    // Campaign keywords (JOIN / YES / HELP) and reply tracking — only while
+    // the optional Campaigns feature is on, and never in group chats.
+    if (authorContactId && !conversation.isGroup) {
+      await handleCampaignInbound({
+        conversationId: conversation.id,
+        connectionId,
+        contactId: authorContactId,
+        messageId: p.messageId,
+        text: text ?? null,
+      }).catch((err) => log.warn({ err: (err as Error).message }, 'campaign inbound failed'));
+    }
+    await onInboundSlaCsat(conversation.id, conversation, text).catch(() => {});
+    await runAutomations('message_received', conversation.id, { bodyText: text }).catch(() => {});
     if (await isAiConfigured()) {
       // Have a draft + summary waiting before an agent ever opens this, and
       // keep the thread's topic/sentiment/tags describing where it stands now
@@ -487,10 +559,10 @@ export async function ingestNewMessage(connectionId: string, bb: BBMessage): Pro
   // is the first thing we ingest for a chat, a heart must not be what runs
   // the new-conversation automations and assigns someone to it.
   if (created && isInbound && !reaction) {
-    await runAutomations('conversation_created', conversation.id, { bodyText: bb.text }).catch(
+    await runAutomations('conversation_created', conversation.id, { bodyText: text }).catch(
       () => {},
     );
-    await maybeAutoAssign(conversation.id, conn.inboxId).catch(() => {});
+    await maybeAutoAssign(conversation.id, p.inboxId).catch(() => {});
   }
 }
 
@@ -539,4 +611,39 @@ export async function ingestUpdatedMessage(connectionId: string, bb: BBMessage):
       messageId: existing.id,
     });
   }
+}
+
+/** True when more than one Mac feeds this inbox (backups or a number pool). */
+async function inboxHasSiblings(inboxId: string): Promise<boolean> {
+  const rows = await getDb()
+    .select({ id: channelConnections.id })
+    .from(channelConnections)
+    .where(eq(channelConnections.inboxId, inboxId))
+    .limit(2);
+  return rows.length > 1;
+}
+
+/**
+ * A reply we sent in the last few minutes that no Mac has confirmed yet, with
+ * the same text. That's the message a sibling Mac is echoing.
+ */
+async function findUnreconciledSend(inboxId: string, chatGuid: string, body: string | null) {
+  const db = getDb();
+  const conv = await db.query.conversations.findFirst({
+    where: and(eq(conversations.inboxId, inboxId), eq(conversations.providerChatGuid, chatGuid)),
+    columns: { id: true },
+  });
+  if (!conv) return undefined;
+  return db.query.messages.findFirst({
+    where: and(
+      eq(messages.conversationId, conv.id),
+      eq(messages.direction, 'outbound'),
+      isNull(messages.providerMessageGuid),
+      inArray(messages.status, ['sending', 'sent']),
+      body === null ? isNull(messages.body) : eq(messages.body, body),
+      gte(messages.createdAt, new Date(Date.now() - 10 * 60_000)),
+    ),
+    orderBy: [desc(messages.createdAt)],
+    columns: { id: true, conversationId: true },
+  });
 }

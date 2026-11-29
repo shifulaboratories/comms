@@ -3,17 +3,19 @@ import {
   type AttachmentJob,
   isStorageEnabled,
   putObject,
+  getObjectBytes,
   publishEvent,
   sniffFormat,
   isVoiceMemoAttachment,
   extractAudioTranscript,
-  isTranscriptionEnabled,
   transcribeAudio,
   logger,
 } from '@comms/core';
-import { getDb, eq, and, inArray } from '@comms/db';
+import { getDb, eq, and, inArray, isNull, isNotNull, desc } from '@comms/db';
 import { attachments, messages, conversations } from '@comms/db';
 import { loadConnection } from '../lib/connection.js';
+import { resolveTranscriptionConfig } from '../lib/transcription.js';
+import { connectionProvider, loadMatrixConnection } from '../lib/matrix.js';
 
 const log = logger.child({ module: 'attachments' });
 
@@ -46,6 +48,13 @@ export async function processAttachment(job: Job<AttachmentJob>): Promise<void> 
      * somewhere to put them.
      */
     log.warn({ attachmentId }, 'object storage disabled; leaving attachment pending');
+    return;
+  }
+
+  // Bridged networks: the file lives in the Matrix media repo, already in a
+  // browser-friendly format, so one download is all there is to it.
+  if ((await connectionProvider(connectionId)) === 'matrix') {
+    await storeMatrixAttachment(att, attachmentId, connectionId, providerAttachmentGuid);
     return;
   }
 
@@ -135,6 +144,61 @@ export async function processAttachment(job: Job<AttachmentJob>): Promise<void> 
   }
 }
 
+/** Store a bridged (Matrix) attachment: one download, sniffed, then the usual follow-ups. */
+async function storeMatrixAttachment(
+  att: typeof attachments.$inferSelect,
+  attachmentId: string,
+  connectionId: string,
+  mxc: string,
+): Promise<void> {
+  const db = getDb();
+  const { client } = await loadMatrixConnection(connectionId);
+  const file = await client.download(mxc);
+  const format = sniffFormat(file.bytes);
+  const storageKey = `attachments/${att.messageId}/${attachmentId}.${format.ext}`;
+  await putObject(storageKey, file.bytes, format.mime);
+
+  await db
+    .update(attachments)
+    .set({
+      status: 'stored',
+      storageKey,
+      playableStorageKey: format.playable ? storageKey : null,
+      playableMimeType: format.playable ? format.mime : null,
+      sizeBytes: att.sizeBytes ?? file.bytes.byteLength,
+    })
+    .where(eq(attachments.id, attachmentId));
+
+  if (att.isVoiceMemo) {
+    await transcribeVoiceMemo({
+      attachmentId,
+      messageId: att.messageId,
+      connectionId,
+      playableBytes: format.playable ? file.bytes : null,
+      playableMimeType: format.playable ? format.mime : null,
+    }).catch((err) => log.warn({ err: (err as Error).message }, 'transcription failed'));
+  }
+
+  const msg = await db.query.messages.findFirst({
+    columns: { id: true, conversationId: true },
+    where: eq(messages.id, att.messageId),
+  });
+  const conv = msg
+    ? await db.query.conversations.findFirst({
+        columns: { inboxId: true },
+        where: (c, { eq: e }) => e(c.id, msg.conversationId),
+      })
+    : null;
+  if (msg && conv) {
+    await publishEvent({
+      type: 'message.updated',
+      conversationId: msg.conversationId,
+      inboxId: conv.inboxId,
+      messageId: msg.id,
+    });
+  }
+}
+
 /**
  * Two tiers, cheapest first.
  *
@@ -157,7 +221,11 @@ async function transcribeVoiceMemo(input: {
   });
 
   // ---- Tier 1: Apple's transcript, carried in the message's attributedBody.
-  if (msg?.providerMessageGuid) {
+  // iMessage only — a bridged voice note has no Apple transcript to find.
+  if (
+    msg?.providerMessageGuid &&
+    (await connectionProvider(input.connectionId)) === 'bluebubbles'
+  ) {
     try {
       const { client } = await loadConnection(input.connectionId);
       const full = await client.getMessage(msg.providerMessageGuid, {
@@ -176,13 +244,17 @@ async function transcribeVoiceMemo(input: {
     }
   }
 
-  // ---- Tier 2: a speech provider, only if the operator configured one.
-  if (!isTranscriptionEnabled() || !input.playableBytes) return;
+  // ---- Tier 2: a speech provider, only if the workspace switched the
+  // optional feature on and connected one (Settings → Workspace).
+  if (!input.playableBytes) return;
+  const config = await resolveTranscriptionConfig();
+  if (!config) return;
 
   const result = await transcribeAudio({
     bytes: input.playableBytes,
     fileName: `voice-memo.${input.playableMimeType?.includes('mp4') ? 'm4a' : 'mp3'}`,
     mimeType: input.playableMimeType ?? 'audio/mpeg',
+    config,
   });
   if (result && msg) {
     await saveTranscript(input.attachmentId, msg, result.text, result.provider);
@@ -220,4 +292,75 @@ async function saveTranscript(
         ),
       );
   }
+}
+
+/**
+ * Transcribe one stored voice memo now, from the copy already in object
+ * storage. Used by the "Transcribe" button and the backfill; Apple's
+ * on-device transcript was already tried when the memo arrived.
+ */
+export async function transcribeStoredVoiceMemo(attachmentId: string): Promise<boolean> {
+  const db = getDb();
+  const att = await db.query.attachments.findFirst({ where: eq(attachments.id, attachmentId) });
+  if (!att || !att.isVoiceMemo || att.transcript || !att.playableStorageKey) return false;
+
+  const config = await resolveTranscriptionConfig();
+  if (!config) return false;
+
+  const bytes = await getObjectBytes(att.playableStorageKey);
+  const result = await transcribeAudio({
+    bytes,
+    fileName: `voice-memo.${att.playableMimeType?.includes('mp4') ? 'm4a' : 'mp3'}`,
+    mimeType: att.playableMimeType ?? 'audio/mpeg',
+    config,
+  });
+  if (!result) return false;
+
+  const msg = await db.query.messages.findFirst({
+    columns: { id: true, body: true, conversationId: true },
+    where: eq(messages.id, att.messageId),
+  });
+  if (!msg) return false;
+  await saveTranscript(att.id, msg, result.text, result.provider);
+
+  const conv = await db.query.conversations.findFirst({
+    columns: { inboxId: true },
+    where: eq(conversations.id, msg.conversationId),
+  });
+  if (conv) {
+    await publishEvent({
+      type: 'message.updated',
+      conversationId: msg.conversationId,
+      inboxId: conv.inboxId,
+      messageId: msg.id,
+    });
+  }
+  return true;
+}
+
+/**
+ * Transcribe the most recent voice memos that have no text yet — what an
+ * admin wants right after switching the feature on. Bounded so one click
+ * can't turn into an unbounded provider bill.
+ */
+export async function backfillVoiceTranscripts(limit = 200): Promise<number> {
+  const db = getDb();
+  const rows = await db
+    .select({ id: attachments.id })
+    .from(attachments)
+    .where(
+      and(
+        eq(attachments.isVoiceMemo, true),
+        isNull(attachments.transcript),
+        isNotNull(attachments.playableStorageKey),
+      ),
+    )
+    .orderBy(desc(attachments.createdAt))
+    .limit(limit);
+  let done = 0;
+  for (const r of rows) {
+    if (await transcribeStoredVoiceMemo(r.id).catch(() => false)) done += 1;
+  }
+  log.info({ done, candidates: rows.length }, 'voice transcript backfill finished');
+  return done;
 }

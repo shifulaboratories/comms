@@ -42,15 +42,20 @@ trustworthy. Both are mostly backend and shippable without new infra.
   - ✅ Bundles — AI groups similar active threads into named sections in the list
   - ✅ Nudges — broken outbound promises ("I'll send it Friday") detected from
     your own words and resurfaced when overdue
-  - ⬜ Auto-resolve tier-1 with confidence threshold + human handoff
+  - ✅ Autopilot — answers routine questions per topic (draft / send after delay / send now),
+    confidence threshold demotes unsure answers to drafts, everything else stays with humans
   - ⬜ Real-time translation (inbound + outbound)
-  - ⬜ Voice-memo transcription + image understanding
+  - ✅ Voice-memo transcripts (optional): Apple's free on-device text, plus any
+    OpenAI-compatible speech-to-text connected in Settings → Workspace, with a
+    Transcribe button and a backfill
+  - ⬜ Image understanding
 - 🚧 **Reliability / deliverability**
   - 🚧 Adaptive send pacing (per-number token bucket to avoid Apple throttling)
   - 🚧 Self-healing ingestion (periodic reconcile/backfill to fill missed-webhook gaps)
   - ⬜ Transport failover (Socket.IO when webhooks unreachable; auto re-register on URL change)
   - ⬜ Per-recipient backoff + deliverability monitoring/alerts
-  - ⬜ Liveness alerting when the Mac sleeps / tunnel rotates
+  - ✅ Liveness alerting when the Mac sleeps / tunnel rotates (in-app + Slack/Discord webhook)
+  - ✅ Backup Macs per inbox with automatic failover; optional cross-number failover for pools
 
 ## Wave 2 — Multi-agent collaboration ✅ (core)
 
@@ -95,6 +100,13 @@ What makes Comms enterprise rather than a personal bridge.
 - ✅ Automations can mute a thread and condition on the correspondent kind
 - ⬜ Merge/split/link conversations; cross-handle entity resolution
 - ⬜ Full business-hours-aware SLA windows
+- ✅ **Optional features** switchboard (Settings → Workspace), everything off by default
+- ✅ **Reports** (optional): first-response and reply times (median / p90), volume,
+  SLA, CSAT, per-teammate table, and how much the AI did — every reply records
+  whether it started from an AI draft, rewrite, autocomplete or an MCP agent
+- ✅ **Campaigns** (optional): opt-in only. Consent records with evidence and
+  history, JOIN / double opt-in YES / HELP keywords, STOP always wins (checked
+  at audience, queue and send time), 8am–9pm quiet hours, paced sends, reply tracking
 
 ## Wave 4 — Performance & UX excellence 🚧
 
@@ -117,10 +129,15 @@ What makes Comms enterprise rather than a personal bridge.
 - ✅ **MCP server** at `/api/mcp` with personal API tokens (Settings → API & MCP):
   list, search, read, reply, note, tag, assign, close, macros, new conversations
 - ⬜ MCP client side: the in-app AI assistant calls the team's own MCP servers
-- ⬜ CRM apps in the contact sidebar (HubSpot first, then Attio, Pipedrive, Salesforce)
+- ✅ **Apps (plugins)** — installable, off by default. Built-in Shopify, Stripe,
+  HubSpot, Salesforce and Pipedrive; third parties build with `@comms/plugin-sdk`
+  and install by URL (remote) or `COMMS_PLUGINS` (self-hosted). See docs/plugins.md
+- ✅ CRM sync — HubSpot, Salesforce, Pipedrive: contacts both ways, closed conversations
+  logged to the timeline. ⬜ Attio, Twenty
 - ⬜ Channel driver abstraction (WhatsApp, SMS/Twilio, Instagram, Telegram, email)
-- ⬜ Sidebar apps framework (Stripe/Shopify/CRM in the contact panel)
-- ⬜ REST API + outbound webhooks (same tokens as MCP) + CLI; reply-from-Slack
+- ✅ Sidebar apps framework (Stripe/Shopify/CRM cards in the contact panel, AI context)
+- ✅ REST API (`/api/v1`, OpenAPI) + signed outbound webhooks (same tokens as MCP)
+- ⬜ CLI; reply-from-Slack
 - ⬜ Marketplace for macros / automations / apps
 
 ## Wave 6 — Trust, security, compliance (enterprise)

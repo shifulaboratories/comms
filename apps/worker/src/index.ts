@@ -6,16 +6,19 @@ import {
   loadConfig,
   enqueueAi,
   enqueueMaintenance,
+  enqueueIntegration,
   logger,
 } from '@comms/core';
-import { getDb, closeDb, ensureAppSecret } from '@comms/db';
+import { getDb, closeDb, ensureAppSecret, eq } from '@comms/db';
 import { channelConnections } from '@comms/db';
 import { isAiConfigured, isEmbeddingsConfigured } from '@comms/ai';
+import { processIntegrationJob, refreshActiveFlag } from '@comms/plugins';
 import { processInbound } from './processors/inbound.js';
 import { processOutbound } from './processors/outbound.js';
 import { processAttachment } from './processors/attachments.js';
 import { processMaintenance } from './processors/maintenance.js';
 import { processAiJob } from './processors/ai.js';
+import { MatrixSyncSupervisor } from './lib/matrix-sync.js';
 
 const log = logger.child({ service: 'worker' });
 
@@ -48,6 +51,12 @@ async function main() {
     new Worker(QUEUE_NAMES.ai, processAiJob, {
       connection: createRedis(),
       concurrency: 3,
+    }),
+    // Apps and webhooks. Idle unless an admin installed an app or added an
+    // endpoint — the event bus only queues work here when something listens.
+    new Worker(QUEUE_NAMES.integrations, processIntegrationJob, {
+      connection: createRedis(),
+      concurrency: 5,
     }),
   ];
 
@@ -88,6 +97,8 @@ async function main() {
     try {
       await enqueueMaintenance({ type: 'unsnooze' });
       await enqueueMaintenance({ type: 'sla' });
+      // Scheduled campaigns. A no-op unless the optional feature is on.
+      await enqueueMaintenance({ type: 'campaignsDue' });
       // Promises age slowly; checking them hourly is plenty.
       if (await due('nudges', 60 * 60)) {
         await enqueueMaintenance({ type: 'nudges' });
@@ -113,7 +124,22 @@ async function main() {
       if (isEmbeddingsConfigured() && (await due('embed', 5 * 60))) {
         await enqueueAi({ type: 'embed' });
       }
-      const conns = await getDb().select({ id: channelConnections.id }).from(channelConnections);
+      // Apps: CRM → Comms contact changes every 15 minutes, log pruning daily.
+      // `refreshActiveFlag` also re-arms the event-bus gate if Redis was flushed.
+      if (await due('integrations', 15 * 60)) {
+        if (await refreshActiveFlag()) {
+          await enqueueIntegration({ type: 'crmPull' });
+          if (await due('integrationsPrune', 24 * 60 * 60)) {
+            await enqueueIntegration({ type: 'prune' });
+          }
+        }
+      }
+      // Bridged (Matrix) connections keep themselves fresh through their sync
+      // loop; heartbeat/backfill/contacts here are BlueBubbles-only.
+      const conns = await getDb()
+        .select({ id: channelConnections.id })
+        .from(channelConnections)
+        .where(eq(channelConnections.provider, 'bluebubbles'));
       for (const c of conns) {
         await enqueueMaintenance({ type: 'heartbeat', connectionId: c.id });
         // Webhooks are the primary path; this is only a safety net for events
@@ -153,9 +179,19 @@ async function main() {
   await sweep();
   const interval = setInterval(() => void sweep(), 60_000);
 
+  // Optional bridged networks (WhatsApp, Signal, …). Does nothing at all
+  // unless an admin has connected a Matrix/Beeper account.
+  const matrix = new MatrixSyncSupervisor();
+  const matrixTick = () =>
+    matrix.tick().catch((err) => log.warn({ err: (err as Error).message }, 'matrix tick failed'));
+  await matrixTick();
+  const matrixInterval = setInterval(() => void matrixTick(), 15_000);
+
   const shutdown = async (signal: string) => {
     log.info({ signal }, 'shutting down worker');
     clearInterval(interval);
+    clearInterval(matrixInterval);
+    await matrix.stopAll();
     await Promise.allSettled(workers.map((w) => w.close()));
     await closeDb();
     process.exit(0);

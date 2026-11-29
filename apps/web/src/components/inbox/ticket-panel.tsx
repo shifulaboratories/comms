@@ -16,6 +16,7 @@ import {
   UsersRound,
   X,
   Brain,
+  Blocks,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
@@ -35,6 +36,7 @@ import { formatAddress } from '@/lib/naming';
 import { PersonCard, type PersonCardProps } from '@/components/inbox/person-card';
 import { cn, initials } from '@/lib/utils';
 import { MemoryPanel, type MemoryData } from '@/components/inbox/memory-panel';
+import { AppsPanel } from '@/components/inbox/apps-panel';
 
 const UNASSIGNED = '__unassigned__';
 
@@ -469,6 +471,18 @@ export function TicketPanel({
         <Section label="Notes" icon={Pencil}>
           <ContactNotes contactId={contact.id} initial={contact.notes} />
         </Section>
+      )}
+
+      {contact && !conversation.isGroup && (
+        <AppsPanel
+          contactId={contact.id}
+          conversationId={conversation.id}
+          renderSection={(children) => (
+            <Section label="Apps" icon={Blocks}>
+              {children}
+            </Section>
+          )}
+        />
       )}
 
       {memory && (

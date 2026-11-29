@@ -8,6 +8,13 @@ messages never leave the building and there's no hosting bill.
  Customers ⇄ iMessage ⇄ BlueBubbles (this Mac) ⇄ Comms (this Mac) ⇄ your team, in the browser
 ```
 
+> **The easy way:** download the **Comms for Mac** app from the
+> [latest release](https://github.com/shifulaboratories/comms/releases/latest), drag it to
+> Applications and open it. It runs everything below for you (database, queue, Comms, BlueBubbles
+> install, start at login) with no Terminal. See [apps/mac](../../apps/mac/README.md).
+>
+> The rest of this guide is the manual route, for people who want Homebrew-managed services.
+
 It takes about 20 minutes. You'll type commands into **Terminal** (Applications → Utilities).
 
 ## 1. Get the Mac ready
