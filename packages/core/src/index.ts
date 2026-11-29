@@ -15,3 +15,4 @@ export * from './transcribe.js';
 export * from './ai-attribution.js';
 export * from './campaigns.js';
 export * from './bluebubbles/index.js';
+export * from './routing.js';

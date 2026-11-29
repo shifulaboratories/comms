@@ -131,8 +131,15 @@
     {
       "idx": 18,
       "version": "7",
-      "when": 1795985586836,
-      "tag": "0018_campaigns",
+      "when": 1795985531660,
+      "tag": "0018_connection_failover",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795987661115,
+      "tag": "0019_campaigns",
       "breakpoints": true
     }
   ]

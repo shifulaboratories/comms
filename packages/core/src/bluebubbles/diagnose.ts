@@ -41,11 +41,29 @@ const PRIVATE_HOST_PATTERNS = [
 ];
 
 /**
+ * Is this instance running on a cloud platform, where a Mac's private address
+ * can never be reached? On a self-hosted Mac Mini, BlueBubbles usually runs on
+ * the same machine, and `http://localhost:1234` is exactly the right address.
+ */
+export function isCloudHosted(env: Record<string, string | undefined> = process.env): boolean {
+  return Boolean(
+    env.RAILWAY_ENVIRONMENT ||
+    env.RAILWAY_PUBLIC_DOMAIN ||
+    env.RAILWAY_PROJECT_ID ||
+    env.COMMS_PLATFORM === 'cloudflare',
+  );
+}
+
+/**
  * Reject addresses that can never work from a hosted deployment, before we
  * waste a request on them. This is the check that turns "fetch failed" into
- * an explanation.
+ * an explanation. Self-hosted instances may use private addresses.
  */
-export function checkServerUrl(rawUrl: string): ConnectionDiagnosis | null {
+export function checkServerUrl(
+  rawUrl: string,
+  opts: { allowPrivate?: boolean } = {},
+): ConnectionDiagnosis | null {
+  const allowPrivate = opts.allowPrivate ?? !isCloudHosted();
   const url = rawUrl.trim();
   if (!url) {
     return {
@@ -74,11 +92,11 @@ export function checkServerUrl(rawUrl: string): ConnectionDiagnosis | null {
     };
   }
 
-  if (PRIVATE_HOST_PATTERNS.some((p) => p.test(parsed.hostname))) {
+  if (!allowPrivate && PRIVATE_HOST_PATTERNS.some((p) => p.test(parsed.hostname))) {
     return {
       problem: 'local-address',
       message: `"${parsed.hostname}" is an address that only works on your own network.`,
-      hint: 'Comms runs in the cloud, so it can\'t reach your Mac directly. In BlueBubbles, turn on a proxy service (Cloudflare is the default) — it gives you a public https:// address that works from anywhere. Paste that one instead.',
+      hint: "Comms runs in the cloud, so it can't reach your Mac directly. In BlueBubbles, turn on a proxy service (Cloudflare is the default) — it gives you a public https:// address that works from anywhere. Paste that one instead.",
     };
   }
 
@@ -126,7 +144,7 @@ export function diagnoseConnectionError(err: unknown, serverUrl?: string): Conne
     return {
       problem: 'dns',
       message: "That web address doesn't exist any more.",
-      hint: "Cloudflare gives BlueBubbles a new address every time it restarts. Open BlueBubbles, copy the current address, and update it here — your inbox and history stay exactly as they are.",
+      hint: 'Cloudflare gives BlueBubbles a new address every time it restarts. Open BlueBubbles, copy the current address, and update it here — your inbox and history stay exactly as they are.',
     };
   }
 
