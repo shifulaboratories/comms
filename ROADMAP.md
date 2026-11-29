@@ -14,7 +14,9 @@ Turning breadth into something trustworthy — this cuts across all waves.
 
 - ✅ Vitest unit suite for correctness-critical primitives (credential crypto,
   handle normalization, reaction mapping, temp-guid)
-- ✅ One-command local stack (`docker compose up`) — Postgres + Redis + MinIO + web + worker
+- ✅ One-command local stack (`docker compose up`) — Postgres + Redis + MinIO + Comms
+- ✅ Single-process mode — the web server runs the worker, so one service (Railway, Docker, a Mac Mini) runs all of Comms
+- ✅ Mac Mini self-hosting guide with a launch agent (`deploy/mac-mini`)
 - ✅ Boot smoke test (`scripts/smoke-test.sh`)
 - ✅ GitHub Actions CI (build + typecheck + test + Docker image build)
 - ⬜ Integration tests for the ingest pipeline (echo reconciliation, automations, SLA) against a Postgres service

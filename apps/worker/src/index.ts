@@ -180,6 +180,9 @@ async function main() {
   process.on('SIGINT', () => void shutdown('SIGINT'));
 }
 
+// Started by the web server in single-process mode: go when it goes.
+if (process.send) process.on('disconnect', () => process.exit(0));
+
 main().catch((err) => {
   log.error({ err: err.message }, 'worker failed to start');
   process.exit(1);

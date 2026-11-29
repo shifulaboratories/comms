@@ -45,14 +45,15 @@ join the same inbox through Beeper's open-source bridges — optional and off by
 - 🎨 **Clean, enterprise UI** — black & white, shadcn/ui + Framer Motion
 - 🚀 **One-click Railway deploy** — almost zero environment variables to set
 - ☁️ **Cloudflare too** — runs on Cloudflare Containers ([guide](deploy/cloudflare/README.md))
+- 🖥️ **Or your own Mac Mini** — one machine, no hosting bill ([guide](deploy/mac-mini/README.md))
 
 ## Deploy to Railway (step by step)
 
-You'll create **one Railway project with four services** — Postgres, Redis, a **web**
-service, and a **worker** service — all from this one repo. It takes about 10 minutes,
-and you **don't type a single value yourself**.
+You'll create **one Railway project with three services**: Postgres, Redis, and **Comms**
+itself (the web server also runs the background worker). It takes about 5 minutes, and you
+**don't type a single value yourself**.
 
-> **The whole config in one glance — just 2 variables, the same on both the web and worker services:**
+> **The whole config in one glance — just 2 variables:**
 >
 > ```bash
 > DATABASE_URL=${{ Postgres.DATABASE_URL }}
@@ -113,27 +114,9 @@ REDIS_URL=${{ Redis.REDIS_URL }}
 
 **c. Give it a public URL.** Settings → **Networking** → **Generate Domain**.
 
-### 5. Add the worker service
+### 5. Deploy & finish setup
 
-- Click **New** → **GitHub Repo** → pick the **same** `comms` repo again.
-- Settings → **Config File** → set the path to:
-
-```
-apps/worker/railway.json
-```
-
-- **Variables** → **Raw Editor** → paste the **same two lines** as the web service:
-
-```bash
-DATABASE_URL=${{ Postgres.DATABASE_URL }}
-REDIS_URL=${{ Redis.REDIS_URL }}
-```
-
-- The worker has **no public port** — do **not** generate a domain for it.
-
-### 6. Deploy & finish setup
-
-- Railway builds and deploys all four services. The web service runs migrations automatically on its first deploy.
+- Railway builds and deploys all three services. The web service runs migrations automatically on its first deploy.
 - Open the web service's domain (e.g. `https://your-app.up.railway.app`). You'll see the **first-run setup wizard** — create your admin account.
 - Go to **Settings → Inboxes → Connect BlueBubbles** and paste your BlueBubbles server URL + password (see the next section).
 
@@ -141,24 +124,24 @@ That's it — you're live. 🎉
 
 ### The minimal variables, explained
 
-| Variable                | Required?   | What to set                                 | Why                                                                                                                                                                                      |
-| ----------------------- | ----------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`          | ✅ Yes      | `${{ Postgres.DATABASE_URL }}`              | Connects to Postgres. A reference — no value to type.                                                                                                                                    |
-| `REDIS_URL`             | ✅ Yes      | `${{ Redis.REDIS_URL }}`                    | Queues + realtime. A reference — no value to type.                                                                                                                                       |
-| _(app secret)_          | ⚙️ Auto     | —                                           | Generated and stored in the database on first boot. Nothing to set.                                                                                                                      |
-| _(public URL)_          | ⚙️ Auto     | —                                           | Derived from Railway's generated domain. Nothing to set.                                                                                                                                 |
-| `APP_SECRET`            | ⬜ Optional | `${{ secret(48) }}` (a **shared** variable) | Override the auto-generated secret. Recommended for production hardening — keeps the encryption key out of the database. If you set it, set it on **both** services with the same value. |
-| `ANTHROPIC_API_KEY`     | ⬜ Optional | your Claude API key                         | Enables AI summaries, draft replies, and auto-triage.                                                                                                                                    |
-| `S3_*`                  | ⬜ Optional | from a Storage Bucket / S3                  | Enables file attachments (see below).                                                                                                                                                    |
-| `SMTP_*`                | ⬜ Optional | your mail provider                          | Enables magic-link sign-in, invites, notifications.                                                                                                                                      |
-| `GOOGLE_*` / `GITHUB_*` | ⬜ Optional | OAuth app creds                             | Enables Google / GitHub sign-in.                                                                                                                                                         |
+| Variable                | Required?   | What to set                                 | Why                                                                                                                      |
+| ----------------------- | ----------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`          | ✅ Yes      | `${{ Postgres.DATABASE_URL }}`              | Connects to Postgres. A reference — no value to type.                                                                    |
+| `REDIS_URL`             | ✅ Yes      | `${{ Redis.REDIS_URL }}`                    | Queues + realtime. A reference — no value to type.                                                                       |
+| _(app secret)_          | ⚙️ Auto     | —                                           | Generated and stored in the database on first boot. Nothing to set.                                                      |
+| _(public URL)_          | ⚙️ Auto     | —                                           | Derived from Railway's generated domain. Nothing to set.                                                                 |
+| `APP_SECRET`            | ⬜ Optional | `${{ secret(48) }}` (a **shared** variable) | Override the auto-generated secret. Recommended for production hardening — keeps the encryption key out of the database. |
+| `ANTHROPIC_API_KEY`     | ⬜ Optional | your Claude API key                         | Enables AI summaries, draft replies, and auto-triage.                                                                    |
+| `S3_*`                  | ⬜ Optional | from a Storage Bucket / S3                  | Enables file attachments (see below).                                                                                    |
+| `SMTP_*`                | ⬜ Optional | your mail provider                          | Enables magic-link sign-in, invites, notifications.                                                                      |
+| `GOOGLE_*` / `GITHUB_*` | ⬜ Optional | OAuth app creds                             | Enables Google / GitHub sign-in.                                                                                         |
 
 See [`.env.example`](./.env.example) for the full list with descriptions.
 
 ### Optional: file attachments
 
 Attachments need S3-compatible storage. The easiest on Railway is a native **Storage Bucket**
-(**New → Storage Bucket**). Then add these to **both** the web and worker services, mapping the
+(**New → Storage Bucket**). Then add these to the Comms service, mapping the
 bucket's variables:
 
 ```bash
@@ -173,10 +156,10 @@ S3_REGION=auto
 
 ### Optional: the marketing site
 
-`apps/www` is a separate site and is not part of the four services above. Nothing in the
+`apps/www` is a separate site and is not part of the services above. Nothing in the
 app needs it — skip this entirely if you're just self-hosting.
 
-To deploy it, add a fifth service from the same repo and point it at its own config file:
+To deploy it, add another service from the same repo and point it at its own config file:
 
 | Setting          | Value                                      |
 | ---------------- | ------------------------------------------ |
@@ -192,7 +175,13 @@ resolve against), so changing it requires a redeploy, not just a restart.
 
 - **Web crashes on boot with a DB/Redis error** → the variable references didn't resolve. Confirm `Postgres` and `Redis` are the exact service names, and that the three variables are set on the service.
 - **Webhook didn't register when connecting BlueBubbles** → your app needs a public URL BlueBubbles can reach. Make sure you generated a domain (step 4d); then in **Settings → Inboxes** click **Re-register webhook**.
-- **Messages don't arrive / send** → check the **worker** service logs; it must be running with the same three variables as web.
+- **Messages don't arrive / send** → check the Comms service logs for `[comms] background worker`. The worker starts with the web server; Settings → Admin → Health shows whether it is alive.
+
+#### Scaling out: a separate worker service
+
+One service is plenty for a team inbox. If you want the queues on their own machine, add a
+second service from the same repo with config file `apps/worker/railway.json` and the same two
+variables, and set `COMMS_WORKER=separate` on the web service so it stops running its own.
 
 ## Deploy to Cloudflare
 
@@ -242,10 +231,18 @@ The endpoint is stateless Streamable HTTP (plain JSON responses), so it works th
 Cloudflare and a Mac Mini. Under the hood it is a standard OAuth 2.1 authorization server (discovery,
 dynamic client registration, client ID metadata documents, PKCE, rotating refresh tokens).
 
+## Run it on a Mac Mini
+
+No cloud at all: one Mac in the office runs BlueBubbles, Postgres, Redis and Comms together, and
+`pnpm start` brings up everything (migrations, web server and worker). Connect BlueBubbles at
+`http://localhost:1234`; add a Cloudflare Tunnel when you want access from outside the building.
+
+Full guide: [`deploy/mac-mini/README.md`](deploy/mac-mini/README.md).
+
 ## How the iMessage bridge works
 
 ```
- iPhone/Mac  ⇄  iMessage  ⇄  BlueBubbles server (your Mac)  ⇄  Comms (web + worker)  ⇄  your team
+ iPhone/Mac  ⇄  iMessage  ⇄  BlueBubbles server (your Mac)  ⇄  Comms  ⇄  your team
 ```
 
 1. You run [BlueBubbles](https://docs.bluebubbles.app) on a Mac signed into iMessage and expose it
@@ -262,7 +259,9 @@ available.
 
 ## Architecture
 
-A pnpm monorepo, one Docker image, two runtime roles:
+A pnpm monorepo, one Docker image, two runtime roles. In production the web server starts the
+worker as a child process, so one service runs everything; set `COMMS_WORKER=separate` to run
+the worker as its own service instead.
 
 ```
 apps/
@@ -284,7 +283,7 @@ packages/
 
 ## Local development
 
-The fastest way — the whole stack (Postgres + Redis + MinIO + web + worker) in one command:
+The fastest way — the whole stack (Postgres + Redis + MinIO + Comms) in one command:
 
 ```bash
 docker compose up --build       # then open http://localhost:3000
