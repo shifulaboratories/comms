@@ -131,8 +131,15 @@
     {
       "idx": 18,
       "version": "7",
-      "when": 1795985660751,
-      "tag": "0018_plugins",
+      "when": 1795985531660,
+      "tag": "0018_connection_failover",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795987611880,
+      "tag": "0019_plugins",
       "breakpoints": true
     }
   ]

@@ -12,6 +12,8 @@ import {
 } from '@/components/settings/connection-card';
 import { getSetting } from '@/server/settings';
 import { InboxSettings } from '@/components/settings/inbox-settings';
+import { FailoverSettings } from '@/components/settings/failover-settings';
+import { connectionAddressKey } from '@comms/core';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,7 +36,8 @@ export default async function InboxesSettingsPage() {
           <h2 className="text-lg font-semibold">Inboxes & Channels</h2>
           <p className="text-sm text-muted-foreground">
             Connect one or more iMessage numbers. Each number becomes its own channel you can
-            filter by in the inbox.
+            filter by in the inbox. Add a backup Mac to an inbox and replies keep flowing when
+            one goes offline.
           </p>
         </div>
         <Button asChild>
@@ -105,21 +108,42 @@ export default async function InboxesSettingsPage() {
                   </p>
                 </div>
               ) : (
-                inbox.connections.map((c) => (
-                  <ConnectionCard
-                    key={c.id}
-                    connection={{
-                      id: c.id,
-                      serverUrl: c.serverUrl,
-                      status: c.status,
-                      privateApi: Boolean(c.capabilities?.privateApi),
-                      serverVersion: c.capabilities?.serverVersion,
-                      lastError: c.lastError,
-                      webhookRegistered: Boolean(c.providerWebhookId),
-                    }}
-                    lastContactSync={lastContactSync ?? null}
-                  />
-                ))
+                [...inbox.connections]
+                  .sort((a, b) => a.priority - b.priority || +a.createdAt - +b.createdAt)
+                  .map((c, i) => (
+                    <ConnectionCard
+                      key={c.id}
+                      failover={inbox.connections.length > 1 ? { isPrimary: i === 0 } : undefined}
+                      connection={{
+                        id: c.id,
+                        serverUrl: c.serverUrl,
+                        status: c.status,
+                        privateApi: Boolean(c.capabilities?.privateApi),
+                        serverVersion: c.capabilities?.serverVersion,
+                        lastError: c.lastError,
+                        webhookRegistered: Boolean(c.providerWebhookId),
+                        label: c.label,
+                        address: c.address,
+                        paused: c.paused,
+                        downSince: c.downSince?.toISOString() ?? null,
+                      }}
+                      lastContactSync={lastContactSync ?? null}
+                    />
+                  ))
+              )}
+              {inbox.connections.length > 0 && (
+                <FailoverSettings
+                  inbox={{ id: inbox.id, name: inbox.name }}
+                  connectionCount={inbox.connections.length}
+                  hasMultipleNumbers={
+                    // Unknown addresses count as distinct: better to offer the
+                    // switch than to hide it when we can't tell.
+                    new Set(inbox.connections.map((c) => connectionAddressKey(c.address) ?? c.id))
+                      .size > 1
+                  }
+                  failoverAcrossNumbers={Boolean(inbox.settings?.failoverAcrossNumbers)}
+                  hasAlertWebhook={Boolean(inbox.settings?.alertWebhookUrlEncrypted)}
+                />
               )}
             </div>
           ))}

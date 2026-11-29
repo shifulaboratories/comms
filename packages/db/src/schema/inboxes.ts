@@ -21,6 +21,20 @@ export const inboxes = pgTable('inboxes', {
       sendTypingIndicators?: boolean;
       csatEnabled?: boolean;
       csatMessage?: string;
+      /**
+       * Only matters when an inbox has connections on DIFFERENT numbers. When
+       * the number a conversation lives on is offline, reply from another
+       * number in the inbox instead of waiting. Off by default, because the
+       * customer sees the reply come from a number they didn't text. Backup
+       * Macs on the SAME number always fail over; that needs no setting.
+       */
+      failoverAcrossNumbers?: boolean;
+      /**
+       * Optional Slack / Discord / generic incoming-webhook URL that gets a
+       * message when a Mac behind this inbox goes offline or comes back, on
+       * top of the in-app notification. Encrypted with APP_SECRET.
+       */
+      alertWebhookUrlEncrypted?: string;
     }>()
     .notNull()
     .default({}),
@@ -63,6 +77,23 @@ export const channelConnections = pgTable('channel_connections', {
     }>()
     .notNull()
     .default({}),
+  /**
+   * Failover order within the inbox: lower goes first, 0 is the primary.
+   * A single-Mac inbox never looks at this.
+   */
+  priority: integer('priority').notNull().default(0),
+  /** Operator-given name, e.g. "Office Mac mini". Shown in alerts. */
+  label: text('label'),
+  /**
+   * The iMessage address this Mac is signed in as (phone or email). Detected
+   * from BlueBubbles on each heartbeat when the server reports it. Two
+   * connections with the same address are backups of each other.
+   */
+  address: text('address'),
+  /** Paused by an operator: kept connected, but only used if nothing else is up. */
+  paused: boolean('paused').notNull().default(false),
+  /** When the current outage began; null while healthy. Drives "down for 12 min". */
+  downSince: timestamp('down_since', { withTimezone: true }),
   lastHeartbeatAt: timestamp('last_heartbeat_at', { withTimezone: true }),
   lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
   lastError: text('last_error'),
