@@ -118,7 +118,7 @@ final class Service: ObservableObject, Identifiable {
         if let onOutputLine {
             // Tee through a pipe so we can watch for lines as they arrive.
             let pipe = Pipe()
-            var buffer = Data()
+            let buffer = LockedData()
             pipe.fileHandleForReading.readabilityHandler = { handle in
                 let chunk = handle.availableData
                 guard !chunk.isEmpty else {
@@ -126,10 +126,7 @@ final class Service: ObservableObject, Identifiable {
                     return
                 }
                 log.write(chunk)
-                buffer.append(chunk)
-                while let nl = buffer.firstIndex(of: 0x0A) {
-                    let line = String(decoding: buffer[buffer.startIndex..<nl], as: UTF8.self)
-                    buffer.removeSubrange(buffer.startIndex...nl)
+                for line in buffer.appendAndTakeLines(chunk) {
                     Task { @MainActor in onOutputLine(line) }
                 }
             }
@@ -220,17 +217,17 @@ final class Service: ObservableObject, Identifiable {
         try? FileManager.default.removeItem(at: pidFile)
     }
 
-    static func executablePath(of pid: pid_t) -> String? {
+    nonisolated static func executablePath(of pid: pid_t) -> String? {
         var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
         let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
         return length > 0 ? String(cString: buffer) : nil
     }
 
-    static func isAlive(_ pid: pid_t) -> Bool {
+    nonisolated static func isAlive(_ pid: pid_t) -> Bool {
         kill(pid, 0) == 0 || errno == EPERM
     }
 
-    static func waitForExit(pid: pid_t, timeout: TimeInterval) async -> Bool {
+    nonisolated static func waitForExit(pid: pid_t, timeout: TimeInterval) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if !isAlive(pid) { return true }
@@ -240,7 +237,7 @@ final class Service: ObservableObject, Identifiable {
     }
 
     /// Append-only log handle; rolls the file over at 10 MB.
-    static func openLog(_ url: URL) throws -> FileHandle {
+    nonisolated static func openLog(_ url: URL) throws -> FileHandle {
         let fm = FileManager.default
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let size = (try? fm.attributesOfItem(atPath: url.path))?[.size] as? UInt64, size > 10_000_000 {
@@ -298,20 +295,20 @@ enum Command {
             let stdin = Pipe()
             proc.standardInput = input == nil ? FileHandle.nullDevice : stdin
 
-            var collected = Data()
-            let lock = NSLock()
+            let collected = LockedData()
             out.fileHandleForReading.readabilityHandler = { handle in
                 let chunk = handle.availableData
                 if chunk.isEmpty {
                     handle.readabilityHandler = nil
                 } else {
-                    lock.lock(); collected.append(chunk); lock.unlock()
+                    collected.append(chunk)
                 }
             }
             proc.terminationHandler = { p in
                 out.fileHandleForReading.readabilityHandler = nil
                 let rest = out.fileHandleForReading.readDataToEndOfFile()
-                lock.lock(); collected.append(rest); let all = collected; lock.unlock()
+                collected.append(rest)
+                let all = collected.data
                 if let log, let handle = try? Service.openLog(log) {
                     handle.write(all)
                     try? handle.close()
@@ -371,5 +368,33 @@ enum Probe {
               let http = response as? HTTPURLResponse
         else { return false }
         return (200..<300).contains(http.statusCode)
+    }
+}
+
+/// Bytes shared between a pipe's reader thread and whoever reads them.
+final class LockedData: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage = Data()
+
+    var data: Data {
+        lock.lock(); defer { lock.unlock() }
+        return storage
+    }
+
+    func append(_ chunk: Data) {
+        lock.lock(); defer { lock.unlock() }
+        storage.append(chunk)
+    }
+
+    /// Append, then remove and return every complete line.
+    func appendAndTakeLines(_ chunk: Data) -> [String] {
+        lock.lock(); defer { lock.unlock() }
+        storage.append(chunk)
+        var lines: [String] = []
+        while let nl = storage.firstIndex(of: 0x0A) {
+            lines.append(String(decoding: storage[storage.startIndex..<nl], as: UTF8.self))
+            storage.removeSubrange(storage.startIndex...nl)
+        }
+        return lines
     }
 }
