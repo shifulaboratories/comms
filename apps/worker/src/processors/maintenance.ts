@@ -602,7 +602,7 @@ async function reregisterWebhook(connectionId: string) {
     }
   }
 
-  const url = `${cfg.appUrl}/api/webhooks/bluebubbles/${connectionId}?secret=${connection.webhookSecret}`;
+  const url = `${cfg.webhookBaseUrl}/api/webhooks/bluebubbles/${connectionId}?secret=${connection.webhookSecret}`;
   const hook = await client.registerWebhook(url, COMMS_WEBHOOK_EVENTS);
   await db
     .update(channelConnections)
