@@ -131,9 +131,7 @@ async function main() {
           }
         }
       }
-      const conns = await getDb()
-        .select({ id: channelConnections.id })
-        .from(channelConnections);
+      const conns = await getDb().select({ id: channelConnections.id }).from(channelConnections);
       for (const c of conns) {
         await enqueueMaintenance({ type: 'heartbeat', connectionId: c.id });
         // Webhooks are the primary path; this is only a safety net for events
@@ -183,6 +181,9 @@ async function main() {
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
   process.on('SIGINT', () => void shutdown('SIGINT'));
 }
+
+// Started by the web server in single-process mode: go when it goes.
+if (process.send) process.on('disconnect', () => process.exit(0));
 
 main().catch((err) => {
   log.error({ err: err.message }, 'worker failed to start');

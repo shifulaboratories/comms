@@ -5,6 +5,7 @@ import {
   QUEUE_NAMES,
   attachmentsQueue,
   aiQueue,
+  integrationsQueue,
   inboundQueue,
   maintenanceQueue,
   outboundQueue,
@@ -177,6 +178,7 @@ export async function getSystemHealth(): Promise<SystemHealth> {
     { name: QUEUE_NAMES.attachments, q: attachmentsQueue() },
     { name: QUEUE_NAMES.maintenance, q: maintenanceQueue() },
     { name: QUEUE_NAMES.ai, q: aiQueue() },
+    { name: QUEUE_NAMES.integrations, q: integrationsQueue() },
   ];
   const queues: SystemHealth['queues'] = [];
   for (const { name, q } of queueHandles) {
