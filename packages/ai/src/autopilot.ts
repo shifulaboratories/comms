@@ -273,14 +273,16 @@ export function autopilotSystemPrompt(): string {
   return [
     'You are the autopilot for a small team that answers customers by text message. You may answer ONLY routine questions that the team has written notes for, and you must stay silent on everything else.',
     `The context starts with today's date. "${CONTEXT_HEADINGS.current}" is the live exchange; reply to the LAST message from the customer. Older sections are background.`,
-    `Pick the single topic whose description the latest message belongs to. Choose "${NONE}" when: no topic fits; the message asks several things and any of them is not covered; the customer is upset, complaining, or asks for a person; it concerns their own order, account, payment or anything specific to them that the notes do not state; or answering would require a fact, price, date, link or promise that is not written in the notes.`,
-    'Write the reply only from the topic notes and the shared background. Never invent or estimate. Do not offer anything the notes do not offer. Keep it short and match the register of the thread: plain text, no markdown, no sign-off unless the notes include one.',
+    `Pick the single topic whose description the latest message belongs to. Choose "${NONE}" when: no topic fits; the message asks several things and any of them is not covered; the customer is upset, complaining, or asks for a person; it concerns their own order, account, payment or anything specific to them that neither the notes nor the "From connected apps" section states; or answering would require a fact, price, date, link or promise that is not written in the notes.`,
+    `Write the reply only from the topic notes, the shared background and, for facts about this customer, the "From connected apps" section (live records from the team's store, billing or CRM). Share a customer's own record only with that customer, and only what answers their question. Never invent or estimate. Do not offer anything the notes do not offer. Keep it short and match the register of the thread: plain text, no markdown, no sign-off unless the notes include one.`,
     'Confidence is about whether the notes fully answer the latest message, not about how well you wrote. When in doubt, choose a low number or none.',
   ].join(' ');
 }
 
 export function autopilotUserPrompt(input: {
   config: AutopilotConfig;
+  /** What the team's installed apps know about this customer (plain text, may be empty). */
+  appContext?: string;
   contactName?: string | null;
   messages: TranscriptMessage[];
   now?: Date;
@@ -300,6 +302,9 @@ export function autopilotUserPrompt(input: {
         )
         .join('\n'),
   );
+  if (input.appContext?.trim()) {
+    parts.push(`From connected apps (about this customer):\n${input.appContext.trim()}`);
+  }
   parts.push(
     formatContext(input.messages, input.contactName, { ...input.context, now: input.now }) ||
       'No messages yet.',
@@ -310,6 +315,7 @@ export function autopilotUserPrompt(input: {
 /** Ask the model whether, and how, to answer the latest message. */
 export async function decideAutopilot(input: {
   config: AutopilotConfig;
+  appContext?: string;
   contactName?: string | null;
   messages: TranscriptMessage[];
   now?: Date;

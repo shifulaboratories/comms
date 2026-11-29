@@ -13,6 +13,7 @@ import {
   type ContextInput,
   type TranscriptMessage,
 } from '@comms/ai';
+import { appContextForContact } from '@comms/plugins';
 import { getBusinessHours, isWithinBusinessHours } from './automations.js';
 
 const log = logger.child({ module: 'autopilot' });
@@ -107,8 +108,14 @@ export async function runAutopilot(input: {
 
   let action: AutopilotAction;
   try {
+    // Order status, plan, deal stage… from whatever apps the team installed.
+    // Empty when none are, and never allowed to block an answer.
+    const appContext = conv.contactId
+      ? await appContextForContact(conv.contactId).catch(() => '')
+      : '';
     const decision = await decideAutopilot({
       config,
+      appContext,
       contactName: input.contactName,
       messages: input.transcript,
       context: input.context,

@@ -192,3 +192,25 @@ describe('autopilotUserPrompt', () => {
     expect(prompt).toContain('open sunday?');
   });
 });
+
+describe('autopilotUserPrompt with app context', () => {
+  const messages = [
+    { id: '1', role: 'contact' as const, author: null, text: 'where is my order?', at: new Date() },
+  ];
+
+  it('includes what connected apps know about the customer', () => {
+    const prompt = autopilotUserPrompt({
+      config,
+      appContext: 'Shopify: order #1042 shipped Nov 27',
+      messages,
+    });
+    expect(prompt).toContain('From connected apps');
+    expect(prompt).toContain('order #1042 shipped');
+  });
+
+  it('leaves the section out when there is nothing', () => {
+    expect(autopilotUserPrompt({ config, appContext: '  ', messages })).not.toContain(
+      'From connected apps',
+    );
+  });
+});
