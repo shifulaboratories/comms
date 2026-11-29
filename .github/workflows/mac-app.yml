@@ -1,0 +1,107 @@
+name: Mac app
+
+# Builds the double-clickable Comms.app + .dmg on real Macs, then launches the
+# app headless (--self-test) to prove the bundled database, queue and server
+# start. Signing and notarization switch on when the secrets below exist;
+# without them the build is signed ad hoc (fine for testing, but macOS will
+# make people right-click → Open the first time).
+#
+# Secrets (all optional):
+#   MACOS_CERTIFICATE_P12       base64 of a "Developer ID Application" .p12
+#   MACOS_CERTIFICATE_PASSWORD  its password
+#   MACOS_CODESIGN_IDENTITY     e.g. "Developer ID Application: Shifu Laboratories (TEAMID)"
+#   NOTARY_APPLE_ID, NOTARY_TEAM_ID, NOTARY_PASSWORD (an app-specific password)
+
+on:
+  pull_request:
+    paths:
+      - 'apps/mac/**'
+      - '.github/workflows/mac-app.yml'
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: mac-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    env:
+      MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Cache downloads
+        uses: actions/cache@v4
+        with:
+          path: apps/mac/build/cache/*.tar.gz
+          key: mac-downloads-${{ matrix.arch }}-${{ hashFiles('apps/mac/scripts/build.sh') }}
+
+      - name: Import signing certificate
+        if: env.MACOS_CERTIFICATE_P12 != ''
+        env:
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+          echo "$MACOS_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+          security set-keychain-settings -t 3600 build.keychain
+          security import "$RUNNER_TEMP/cert.p12" -k build.keychain -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" build.keychain
+          rm "$RUNNER_TEMP/cert.p12"
+
+      - name: Build Comms.app and disk image
+        env:
+          ARCH: ${{ matrix.arch }}
+          BUILD_NUMBER: ${{ github.run_number }}
+          CODESIGN_IDENTITY: ${{ secrets.MACOS_CODESIGN_IDENTITY }}
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+        run: apps/mac/scripts/build.sh
+
+      - name: Self-test (start everything, check Comms answers, stop)
+        timeout-minutes: 10
+        run: apps/mac/build/Comms.app/Contents/MacOS/Comms --self-test
+
+      - name: Show logs
+        if: always()
+        run: |
+          for f in "$HOME"/Library/Logs/Comms/*.log; do
+            [ -f "$f" ] || continue
+            echo "::group::$(basename "$f")"; tail -200 "$f"; echo "::endgroup::"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Comms-${{ matrix.arch }}
+          path: apps/mac/build/Comms-*.dmg
+          if-no-files-found: error
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: apps/mac/build/Comms-*.dmg

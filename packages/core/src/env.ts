@@ -21,6 +21,11 @@ const schema = z.object({
   // Public URL handling. Prefer an explicit APP_URL; otherwise derive from Railway.
   APP_URL: z.string().url().optional(),
   RAILWAY_PUBLIC_DOMAIN: z.string().optional(),
+  // Where BlueBubbles should send its webhooks, when that differs from the
+  // public URL. The Mac app sets it to http://localhost:<port> so messages from
+  // BlueBubbles on the same Mac never leave the machine, even when APP_URL is
+  // a public https address behind a tunnel. Defaults to the public URL.
+  WEBHOOK_BASE_URL: z.string().url().optional(),
   PORT: z.coerce.number().default(3000),
 
   // S3-compatible object storage (Railway Storage Bucket, R2, MinIO, AWS, …).
@@ -82,6 +87,8 @@ let cached: AppConfig | undefined;
 
 export interface AppConfig extends RawEnv {
   appUrl: string;
+  /** Base URL for webhooks BlueBubbles calls (WEBHOOK_BASE_URL, else appUrl). */
+  webhookBaseUrl: string;
   appSecret: string;
   authSecret: string;
   storageEnabled: boolean;
@@ -135,6 +142,7 @@ export function loadConfig(requireRuntime = false): AppConfig {
   cached = {
     ...env,
     appUrl: resolveAppUrl(env),
+    webhookBaseUrl: (env.WEBHOOK_BASE_URL ?? resolveAppUrl(env)).replace(/\/$/, ''),
     appSecret: appSecret ?? 'insecure-dev-secret-change-me',
     authSecret: authSecret ?? 'insecure-dev-secret-change-me',
     storageEnabled: Boolean(
