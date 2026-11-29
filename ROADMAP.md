@@ -45,7 +45,10 @@ trustworthy. Both are mostly backend and shippable without new infra.
   - ✅ Autopilot — answers routine questions per topic (draft / send after delay / send now),
     confidence threshold demotes unsure answers to drafts, everything else stays with humans
   - ⬜ Real-time translation (inbound + outbound)
-  - ⬜ Voice-memo transcription + image understanding
+  - ✅ Voice-memo transcripts (optional): Apple's free on-device text, plus any
+    OpenAI-compatible speech-to-text connected in Settings → Workspace, with a
+    Transcribe button and a backfill
+  - ⬜ Image understanding
 - 🚧 **Reliability / deliverability**
   - 🚧 Adaptive send pacing (per-number token bucket to avoid Apple throttling)
   - 🚧 Self-healing ingestion (periodic reconcile/backfill to fill missed-webhook gaps)
@@ -97,6 +100,13 @@ What makes Comms enterprise rather than a personal bridge.
 - ✅ Automations can mute a thread and condition on the correspondent kind
 - ⬜ Merge/split/link conversations; cross-handle entity resolution
 - ⬜ Full business-hours-aware SLA windows
+- ✅ **Optional features** switchboard (Settings → Workspace), everything off by default
+- ✅ **Reports** (optional): first-response and reply times (median / p90), volume,
+  SLA, CSAT, per-teammate table, and how much the AI did — every reply records
+  whether it started from an AI draft, rewrite, autocomplete or an MCP agent
+- ✅ **Campaigns** (optional): opt-in only. Consent records with evidence and
+  history, JOIN / double opt-in YES / HELP keywords, STOP always wins (checked
+  at audience, queue and send time), 8am–9pm quiet hours, paced sends, reply tracking
 
 ## Wave 4 — Performance & UX excellence 🚧
 

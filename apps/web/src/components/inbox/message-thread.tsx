@@ -16,6 +16,9 @@ import { cn } from '@/lib/utils';
 import { clockTime, dayLabel } from '@/lib/format';
 import { markRead } from '@/server/actions/inbox';
 import { MessageActions } from '@/components/inbox/message-actions';
+import { useFeatures } from '@/components/app/features-provider';
+import { transcribeVoiceMemo } from '@/server/actions/features';
+import { toast } from 'sonner';
 import { AutopilotPending } from '@/components/inbox/autopilot-pending';
 import {
   Highlighted,
@@ -71,6 +74,14 @@ const REACTION_EMOJI: Record<string, string> = {
   question: '❓',
 };
 
+/**
+ * Bridged networks (WhatsApp, Telegram, …) allow any emoji as a reaction,
+ * stored verbatim; iMessage tapbacks are stored by name.
+ */
+function reactionGlyph(name: string): string {
+  return REACTION_EMOJI[name] ?? (/\p{Extended_Pictographic}/u.test(name) ? name : '👍');
+}
+
 function StatusTick({ message }: { message: ThreadMessage }) {
   if (message.isPrivateNote) return null;
   switch (message.status) {
@@ -96,6 +107,41 @@ function StatusTick({ message }: { message: ThreadMessage }) {
     default:
       return <Check className="h-3 w-3" />;
   }
+}
+
+/**
+ * On-demand transcription for a memo that arrived without text. Only shown
+ * while the optional feature is on; the transcript arrives over realtime.
+ */
+function TranscribeButton({ attachmentId, onBubble }: { attachmentId: string; onBubble: boolean }) {
+  const { voiceTranscription } = useFeatures();
+  const [state, setState] = useState<'idle' | 'working'>('idle');
+  if (!voiceTranscription) return null;
+  return (
+    <button
+      type="button"
+      disabled={state === 'working'}
+      onClick={async () => {
+        setState('working');
+        const res = await transcribeVoiceMemo(attachmentId);
+        if (!res.ok) {
+          toast.error(res.error);
+          setState('idle');
+        }
+      }}
+      className={cn(
+        'flex items-center gap-1.5 text-xs underline-offset-2 hover:underline disabled:no-underline',
+        onBubble ? 'opacity-90' : 'text-muted-foreground',
+      )}
+    >
+      {state === 'working' ? (
+        <Loader2 className="h-3 w-3 animate-spin" />
+      ) : (
+        <Mic className="h-3 w-3" />
+      )}
+      {state === 'working' ? 'Transcribing…' : 'Transcribe'}
+    </button>
+  );
 }
 
 function AttachmentView({ att, onBubble }: { att: Attachment; onBubble: boolean }) {
@@ -152,6 +198,7 @@ function AttachmentView({ att, onBubble }: { att: Attachment; onBubble: boolean 
             <span className="not-italic">{att.transcript}</span>
           </p>
         )}
+        {!att.transcript && <TranscribeButton attachmentId={att.id} onBubble={onBubble} />}
       </div>
     );
   }
@@ -397,7 +444,7 @@ export function MessageThread({
                     {/* `||`, not `??` — an unnamed handle arrives as '' and would
                       render this line starting with a space. */}
                     {m.authorName || (m.direction === 'inbound' ? 'Contact' : 'You')}{' '}
-                    {removed ? 'removed a' : 'reacted'} {REACTION_EMOJI[base] ?? '👍'}
+                    {removed ? 'removed a' : 'reacted'} {reactionGlyph(base)}
                   </TimelineNote>
                 </div>
               );
@@ -560,7 +607,7 @@ export function MessageThread({
                           title={`${r.authorName || (r.direction === 'inbound' ? 'They' : 'You')} reacted`}
                           className="bg-surface shadow-xs rounded-full border px-1.5 py-0.5 text-[11px] leading-none"
                         >
-                          {REACTION_EMOJI[r.reactionType!.replace('-', '')] ?? '👍'}
+                          {reactionGlyph(r.reactionType!.replace('-', ''))}
                         </span>
                       ))}
                     </div>
