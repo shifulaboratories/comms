@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import {
   Activity,
   Bell,
+  Bot,
   Building2,
   Inbox,
   Keyboard,
@@ -72,6 +73,12 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
         href: '/settings/automations',
         label: 'Automations',
         icon: Zap,
+        permission: 'automations.manage',
+      },
+      {
+        href: '/settings/autopilot',
+        label: 'Autopilot',
+        icon: Bot,
         permission: 'automations.manage',
       },
     ],

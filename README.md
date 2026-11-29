@@ -37,6 +37,9 @@ iMessage is the first channel. The architecture is channel-agnostic, with WhatsA
 - 🔌 **BlueBubbles bridge** — auto webhook registration, Private API feature detection, history backfill
 - 🤖 **MCP server built in** — connect Claude, ChatGPT, Cursor or any MCP client in a click and let it triage, reply,
   note, tag, assign and close conversations as a teammate ([setup](#connect-claude-or-any-agent-mcp))
+- 🛫 **AI autopilot (optional, off by default)** — the AI answers routine questions from notes you write,
+  with a rule per topic: draft only, send after a delay (cancel anytime), or send immediately
+  (Settings → Autopilot)
 - 🔐 **Flexible auth** — local email + password (zero config), magic-link email, and Google/GitHub SSO
 - 🎨 **Clean, enterprise UI** — black & white, shadcn/ui + Framer Motion
 - 🚀 **One-click Railway deploy** — almost zero environment variables to set

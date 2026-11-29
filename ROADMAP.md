@@ -40,7 +40,8 @@ trustworthy. Both are mostly backend and shippable without new infra.
   - ✅ Bundles — AI groups similar active threads into named sections in the list
   - ✅ Nudges — broken outbound promises ("I'll send it Friday") detected from
     your own words and resurfaced when overdue
-  - ⬜ Auto-resolve tier-1 with confidence threshold + human handoff
+  - ✅ Autopilot — answers routine questions per topic (draft / send after delay / send now),
+    confidence threshold demotes unsure answers to drafts, everything else stays with humans
   - ⬜ Real-time translation (inbound + outbound)
   - ⬜ Voice-memo transcription + image understanding
 - 🚧 **Reliability / deliverability**
