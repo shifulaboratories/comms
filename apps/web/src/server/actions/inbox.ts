@@ -19,6 +19,8 @@ import {
   outboundQueue,
   publishEvent,
   loadConfig,
+  attributeAi,
+  type AiAssistKind,
 } from '@comms/core';
 import { desc } from '@comms/db';
 import { db } from '@/server/db';
@@ -83,9 +85,19 @@ export async function sendMessage(input: {
    * Display metadata only — the sender of record is always the caller.
    */
   draftedByUserId?: string;
+  /**
+   * The AI text this reply started from, if any — measured against what is
+   * actually sent so Reports can say how much of the work the AI did.
+   */
+  ai?: { kind: AiAssistKind; text: string; via?: string };
 }): Promise<SendResult> {
   const user = await requireWriter();
   let body = input.body.trim();
+  // Measured before the signature is appended: the signature is nobody's words.
+  const aiAttribution =
+    input.ai && !input.isPrivateNote
+      ? attributeAi({ kind: input.ai.kind, aiText: input.ai.text, sentText: body, via: input.ai.via })
+      : null;
   if (!body) return { ok: false, error: 'Message is empty.' };
 
   const conv = await db.query.conversations.findFirst({
@@ -148,7 +160,14 @@ export async function sendMessage(input: {
       replyToMessageGuid: input.replyToMessageGuid ?? null,
       sentAt: input.isPrivateNote ? new Date() : null,
       scheduledFor: scheduledAt,
-      ...(draftedBy ? { metadata: { draftedBy } } : {}),
+      ...(draftedBy || aiAttribution
+        ? {
+            metadata: {
+              ...(draftedBy ? { draftedBy } : {}),
+              ...(aiAttribution ? { ai: aiAttribution } : {}),
+            },
+          }
+        : {}),
     })
     .returning();
 

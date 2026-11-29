@@ -26,7 +26,8 @@ export function AiAssist({
   conversationId: string;
   /** What's currently in the composer. Decides whether AI writes or edits. */
   draft?: string;
-  onDraft: (text: string) => void;
+  /** `kind` is set when the text came from the AI; absent when restoring the agent's own. */
+  onDraft: (text: string, kind?: 'draft' | 'improve') => void;
 }) {
   const [pending, start] = useTransition();
   const [summary, setSummary] = useState<string | null>(null);
@@ -45,7 +46,7 @@ export function AiAssist({
         const previous = draft ?? '';
         const res = await improveDraftAction({ conversationId, draft: previous });
         if (res.ok) {
-          onDraft(res.text);
+          onDraft(res.text, 'improve');
           // Their words were on screen a moment ago and are now gone. One
           // click has to be enough to get them back.
           toast.success('Draft rewritten — review before sending.', {
@@ -57,7 +58,7 @@ export function AiAssist({
       } else {
         const res = await suggestReplyAction(conversationId);
         if (res.ok) {
-          onDraft(res.text);
+          onDraft(res.text, 'draft');
           toast.success('Draft inserted — review before sending.');
         } else {
           toast.error(res.error);

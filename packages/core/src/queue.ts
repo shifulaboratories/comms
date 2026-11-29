@@ -56,7 +56,15 @@ export type MaintenanceJob =
   /** One-time: classify conversations that predate the correspondent detector. */
   | { type: 'classifyExisting' }
   /** One-time: create the default split-inbox folders. */
-  | { type: 'seedDefaultFolders' };
+  | { type: 'seedDefaultFolders' }
+  /** Transcribe one stored voice memo now (the "Transcribe" button). */
+  | { type: 'transcribe'; attachmentId: string }
+  /** Transcribe recent voice memos that have no text yet. */
+  | { type: 'transcribeBackfill' }
+  /** Expand a campaign into recipients and queue its sends. */
+  | { type: 'campaignSend'; campaignId: string }
+  /** Start campaigns whose scheduled time has come. */
+  | { type: 'campaignsDue' };
 
 /**
  * Background AI work. `precompute` prepares the draft reply and catch-up

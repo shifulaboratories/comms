@@ -354,6 +354,9 @@ export const TOOLS: ToolDefinition[] = [
           conversationId: input.conversationId,
           body: input.body,
           scheduledFor: input.scheduledFor,
+          // Written by an AI agent with no human edit in between — Reports
+          // counts it as work the AI handled.
+          ai: { kind: 'agent', text: input.body, via: 'mcp' },
         }),
       );
       return {

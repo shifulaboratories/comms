@@ -16,6 +16,9 @@ import { KeymapProvider } from '@/components/app/keymap-provider';
 import { KeyboardShortcuts } from '@/components/app/keyboard-shortcuts';
 import { NewConversation } from '@/components/inbox/new-conversation';
 import { MobileTopBar, SidebarShell } from '@/components/app/mobile-shell';
+import { FeaturesProvider } from '@/components/app/features-provider';
+import { getOptionalFeatures } from '@comms/db';
+import { db } from '@/server/db';
 import type { KeymapPreference } from '@/lib/keymap';
 
 export const dynamic = 'force-dynamic';
@@ -24,13 +27,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Read the row rather than the JWT: the token snapshots name/image/role at
   // sign-in, so a profile edit would otherwise not show up until the next login.
   const user = await requireDbUser();
-  const [counts, inboxRows, unhealthy, viewRows, tagRows, pending] = await Promise.all([
+  const [counts, inboxRows, unhealthy, viewRows, tagRows, pending, features] = await Promise.all([
     inboxCounts(user.id),
     listInboxes(),
     listUnhealthyConnections(),
     listSavedViews(user.id),
     listTags(),
     pendingCount(),
+    getOptionalFeatures(db),
   ]);
 
   /**
@@ -78,6 +82,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       currentUser={{ id: user.id, name: user.name ?? null, image: user.image ?? null }}
     >
       <KeymapProvider preference={user.preferences?.keymap as KeymapPreference | undefined}>
+      <FeaturesProvider value={features}>
       <div className="flex h-dvh flex-col overflow-hidden">
         {user.impersonatedBy && (
           <ImpersonationBanner
@@ -102,6 +107,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 href: viewHref(v.id, v.filters as Record<string, unknown>),
                 count: v.count,
               }))}
+              features={{
+                reports: features.reports && can(user, 'reports.view'),
+                campaigns: features.campaigns && can(user, 'campaigns.manage'),
+              }}
             />
           </SidebarShell>
           <main className="flex min-w-0 flex-1 flex-col overflow-hidden">{children}</main>
@@ -119,6 +128,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {/* One listener for the whole app: `c`, ⌘K and the jump keys should work
           from settings too, not only inside the inbox. */}
       <KeyboardShortcuts />
+      </FeaturesProvider>
       </KeymapProvider>
     </RealtimeProvider>
   );

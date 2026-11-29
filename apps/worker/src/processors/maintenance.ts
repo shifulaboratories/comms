@@ -47,6 +47,8 @@ import {
   type ViewFilters,
 } from '@comms/db';
 import { loadConnection } from '../lib/connection.js';
+import { sendCampaign, startDueCampaigns } from '../lib/campaigns.js';
+import { backfillVoiceTranscripts, transcribeStoredVoiceMemo } from './attachments.js';
 import { ingestNewMessage } from '../lib/ingest.js';
 import { checkSlaBreaches } from '../lib/sla.js';
 
@@ -897,5 +899,15 @@ export async function processMaintenance(job: Job<MaintenanceJob>): Promise<void
       return seedDefaultFolders();
     case 'retryAttachments':
       return retryPendingAttachments();
+    case 'transcribe':
+      await transcribeStoredVoiceMemo(data.attachmentId);
+      return;
+    case 'transcribeBackfill':
+      await backfillVoiceTranscripts();
+      return;
+    case 'campaignSend':
+      return sendCampaign(data.campaignId);
+    case 'campaignsDue':
+      return startDueCampaigns();
   }
 }
