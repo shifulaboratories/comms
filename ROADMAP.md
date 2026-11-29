@@ -115,10 +115,15 @@ What makes Comms enterprise rather than a personal bridge.
 - ✅ **MCP server** at `/api/mcp` with personal API tokens (Settings → API & MCP):
   list, search, read, reply, note, tag, assign, close, macros, new conversations
 - ⬜ MCP client side: the in-app AI assistant calls the team's own MCP servers
-- ⬜ CRM apps in the contact sidebar (HubSpot first, then Attio, Pipedrive, Salesforce)
+- ✅ **Apps (plugins)** — installable, off by default. Built-in Shopify, Stripe,
+  HubSpot, Salesforce and Pipedrive; third parties build with `@comms/plugin-sdk`
+  and install by URL (remote) or `COMMS_PLUGINS` (self-hosted). See docs/plugins.md
+- ✅ CRM sync — HubSpot, Salesforce, Pipedrive: contacts both ways, closed conversations
+  logged to the timeline. ⬜ Attio, Twenty
 - ⬜ Channel driver abstraction (WhatsApp, SMS/Twilio, Instagram, Telegram, email)
-- ⬜ Sidebar apps framework (Stripe/Shopify/CRM in the contact panel)
-- ⬜ REST API + outbound webhooks (same tokens as MCP) + CLI; reply-from-Slack
+- ✅ Sidebar apps framework (Stripe/Shopify/CRM cards in the contact panel, AI context)
+- ✅ REST API (`/api/v1`, OpenAPI) + signed outbound webhooks (same tokens as MCP)
+- ⬜ CLI; reply-from-Slack
 - ⬜ Marketplace for macros / automations / apps
 
 ## Wave 6 — Trust, security, compliance (enterprise)
