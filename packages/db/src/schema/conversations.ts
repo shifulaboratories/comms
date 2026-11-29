@@ -11,7 +11,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { genId, timestamps } from './_helpers.js';
 import { channelType, conversationKind, conversationStatus, priority } from './enums.js';
-import { inboxes } from './inboxes.js';
+import { inboxes, channelConnections } from './inboxes.js';
 import { contacts, contactIdentities } from './contacts.js';
 import { users } from './auth.js';
 
@@ -45,6 +45,16 @@ export const conversations = pgTable(
     /** The BlueBubbles chat GUID, e.g. `iMessage;-;+15551234567`. Reused verbatim for sends. */
     providerChatGuid: text('provider_chat_guid').notNull(),
     isGroup: boolean('is_group').notNull().default(false),
+    /**
+     * The Mac (connection) this conversation lives on: the one its last
+     * inbound message arrived through, or the one a reply last went out of.
+     * Replies prefer it, so a customer keeps hearing from the number they
+     * texted. Null for older rows and single-Mac inboxes, which route to the
+     * inbox's primary connection.
+     */
+    connectionId: text('connection_id').references(() => channelConnections.id, {
+      onDelete: 'set null',
+    }),
     title: text('title'),
 
     // Ticket attributes

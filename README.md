@@ -253,6 +253,23 @@ For the richest feature set (reactions, typing indicators, edit/unsend, read rec
 BlueBubbles **Private API** on the Mac. Comms automatically falls back to basic mode if it isn't
 available.
 
+### Optional: backup Macs and failover
+
+One Mac per number is all you need. If you can't afford replies stalling when that Mac sleeps, loses
+wifi or restarts, add a second one under **Settings → Inboxes → Add a backup Mac**:
+
+- **Same number (seamless).** Sign the second Mac in to the same Apple ID and run BlueBubbles on it.
+  Comms heartbeats every Mac each minute; when the primary misses three, replies go out through the
+  backup and the customer sees the same number. Once the primary is back it takes over again.
+- **Different numbers (a pool).** Add a Mac on another number to the same inbox. Each conversation
+  stays on the number the customer texted. If that number is offline, replies wait for it, unless you
+  turn on **Reply from another number when one is offline**, which sends one-to-one replies from a
+  number that's up. Group chats never move.
+
+Each Mac can be named, paused, or made primary from its card. Admins get an in-app notification when
+a Mac goes offline or recovers, saying what happens to replies meanwhile. Paste a Slack or Discord
+incoming-webhook URL under **Outage alerts** to get the same message in a channel.
+
 ## Architecture
 
 A pnpm monorepo, one Docker image, two runtime roles. In production the web server starts the

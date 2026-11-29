@@ -16,6 +16,8 @@ import {
   loadConfig,
   publishEvent,
   logger,
+  connectionDisplayName,
+  describeFailover,
 } from '@comms/core';
 import { repairBlankNames, repairChatNamedContacts, syncContacts } from '../lib/contacts.js';
 import { backfillParticipants, repairContactlessConversations } from '../lib/participants.js';
@@ -46,7 +48,8 @@ import {
   users,
   type ViewFilters,
 } from '@comms/db';
-import { loadConnection } from '../lib/connection.js';
+import { loadConnection, loadInboxConnections } from '../lib/connection.js';
+import { postAlertWebhook } from '../lib/alerts.js';
 import { ingestNewMessage } from '../lib/ingest.js';
 import { checkSlaBreaches } from '../lib/sla.js';
 
@@ -149,6 +152,12 @@ async function notifyAdminsOfTransition(connectionId: string, inboxId: string, b
     });
     await publishEvent({ type: 'notification', userId: a.id });
   }
+  // Off-app too, when the inbox has an alert webhook: an outage at 2am is
+  // exactly when nobody is looking at the bell icon.
+  await postAlertWebhook(
+    inbox?.settings?.alertWebhookUrlEncrypted,
+    `Comms · ${inbox?.name ?? 'iMessage'}: ${body}`,
+  );
   log.info({ connectionId, admins: admins.length, body }, 'channel transition alert sent');
 }
 
@@ -157,17 +166,32 @@ async function heartbeat(connectionId: string) {
   // Read the prior status first so we only alert on transitions.
   const prior = await db.query.channelConnections.findFirst({
     where: eq(channelConnections.id, connectionId),
-    columns: { status: true, inboxId: true, webhookVersion: true, contactsSyncedAt: true },
+    columns: {
+      status: true,
+      inboxId: true,
+      webhookVersion: true,
+      contactsSyncedAt: true,
+      address: true,
+      downSince: true,
+    },
   });
   try {
     const { client } = await loadConnection(connectionId);
     const info = await client.serverInfo();
+    // Which Apple ID this Mac is signed in as. Two Macs reporting the same one
+    // are backups of each other; an address an operator typed is never
+    // overwritten.
+    const detected = [info.detected_imessage, info.detected_icloud].find(
+      (v): v is string => typeof v === 'string' && v.trim().length > 0,
+    );
     await db
       .update(channelConnections)
       .set({
         status: 'connected',
         lastHeartbeatAt: new Date(),
         lastError: null,
+        downSince: null,
+        ...(!prior?.address && detected ? { address: detected.trim() } : {}),
         capabilities: {
           privateApi: Boolean(info.private_api),
           serverVersion: info.server_version,
@@ -180,15 +204,21 @@ async function heartbeat(connectionId: string) {
 
     if (prior && prior.status !== 'connected' && prior.status !== 'pending') {
       // Anything parked while the Mac was unreachable should go out NOW, not
-      // after the rest of its backoff — the laptop is awake again.
-      const flushed = await flushParkedSends(connectionId);
-      await notifyAdminsOfTransition(
-        connectionId,
-        prior.inboxId,
+      // after the rest of its backoff — the laptop is awake again. With
+      // several Macs in the inbox, a reply parked against any of them can now
+      // route through this one.
+      const siblings = await loadInboxConnections(prior.inboxId);
+      const flushed = await flushParkedSends(new Set(siblings.map((c) => c.id)));
+      const queued =
         flushed > 0
-          ? `bridge recovered — sending ${flushed} queued message${flushed === 1 ? '' : 's'}`
-          : 'bridge recovered — messages are flowing again',
-      ).catch(() => {});
+          ? `sending ${flushed} queued message${flushed === 1 ? '' : 's'}`
+          : 'messages are flowing again';
+      const self = siblings.find((c) => c.id === connectionId);
+      const body =
+        siblings.length > 1 && self
+          ? `${connectionDisplayName(self)} is back online${outageLength(prior.downSince)} — ${queued}`
+          : `bridge recovered — ${queued}`;
+      await notifyAdminsOfTransition(connectionId, prior.inboxId, body).catch(() => {});
     }
 
     // Self-heal a stale webhook subscription: an install created before an
@@ -207,19 +237,42 @@ async function heartbeat(connectionId: string) {
 
     await db
       .update(channelConnections)
-      .set({ status: 'error', lastError: explained })
+      .set({ status: 'error', lastError: explained, downSince: prior?.downSince ?? new Date() })
       .where(eq(channelConnections.id, connectionId));
     await publishEvent({ type: 'connection.status', connectionId, status: 'error' });
     log.warn({ connectionId, err: (err as Error).message }, 'heartbeat failed');
 
     if (prior && prior.status === 'connected') {
-      await notifyAdminsOfTransition(
-        connectionId,
-        prior.inboxId,
-        `bridge DOWN — messages are NOT being received. ${explained}`,
-      ).catch(() => {});
+      const siblings = await loadInboxConnections(prior.inboxId);
+      const self = siblings.find((c) => c.id === connectionId);
+      let body = `bridge DOWN — messages are NOT being received. ${explained}`;
+      if (siblings.length > 1 && self) {
+        // With backups, "messages are NOT being received" is usually wrong —
+        // say what actually happens to replies now.
+        const inbox = await db.query.inboxes.findFirst({
+          where: eq(inboxes.id, prior.inboxId),
+          columns: { settings: true },
+        });
+        const down = { ...self, status: 'error' };
+        const failover = describeFailover(
+          down,
+          siblings.map((c) => (c.id === connectionId ? down : c)),
+          { acrossNumbers: Boolean(inbox?.settings?.failoverAcrossNumbers) },
+        );
+        body = `${connectionDisplayName(self)} is offline. ${explained} ${failover}`;
+      }
+      await notifyAdminsOfTransition(connectionId, prior.inboxId, body).catch(() => {});
     }
   }
+}
+
+/** " after 12 min" for a recovery alert, or nothing when the start is unknown. */
+function outageLength(downSince: Date | null | undefined): string {
+  if (!downSince) return '';
+  const mins = Math.round((Date.now() - downSince.getTime()) / 60_000);
+  if (mins < 1) return '';
+  if (mins < 120) return ` after ${mins} min`;
+  return ` after ${Math.round(mins / 60)} h`;
 }
 
 /**
@@ -620,16 +673,20 @@ async function reregisterWebhook(connectionId: string) {
  * out the moment the bridge is back, rather than sitting out a 15-minute
  * backoff that was sized for an outage that just ended.
  */
-async function flushParkedSends(connectionId: string): Promise<number> {
+async function flushParkedSends(connectionIds: ReadonlySet<string>): Promise<number> {
   try {
     const delayed = await outboundQueue().getDelayed(0, 500);
     let promoted = 0;
     for (const job of delayed) {
-      if (job.data?.connectionId !== connectionId) continue;
+      if (!connectionIds.has(job.data?.connectionId)) continue;
+      // Undo-send windows and scheduled sends are delayed jobs too; only wake
+      // the ones that were actually parked waiting for a Mac.
+      if (job.attemptsMade === 0 && !job.processedOn) continue;
       await job.promote().catch(() => {});
       promoted += 1;
     }
-    if (promoted > 0) log.info({ connectionId, promoted }, 'flushed parked outbound sends');
+    if (promoted > 0)
+      log.info({ connections: [...connectionIds], promoted }, 'flushed parked outbound sends');
     return promoted;
   } catch (err) {
     log.warn({ err: (err as Error).message }, 'could not flush parked sends');
