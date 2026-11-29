@@ -19,6 +19,8 @@ import {
   outboundQueue,
   publishEvent,
   loadConfig,
+  attributeAi,
+  type AiAssistKind,
 } from '@comms/core';
 import { desc } from '@comms/db';
 import { db } from '@/server/db';
@@ -83,9 +85,19 @@ export async function sendMessage(input: {
    * Display metadata only — the sender of record is always the caller.
    */
   draftedByUserId?: string;
+  /**
+   * The AI text this reply started from, if any — measured against what is
+   * actually sent so Reports can say how much of the work the AI did.
+   */
+  ai?: { kind: AiAssistKind; text: string; via?: string };
 }): Promise<SendResult> {
   const user = await requireWriter();
   let body = input.body.trim();
+  // Measured before the signature is appended: the signature is nobody's words.
+  const aiAttribution =
+    input.ai && !input.isPrivateNote
+      ? attributeAi({ kind: input.ai.kind, aiText: input.ai.text, sentText: body, via: input.ai.via })
+      : null;
   if (!body) return { ok: false, error: 'Message is empty.' };
 
   const conv = await db.query.conversations.findFirst({
@@ -93,7 +105,7 @@ export async function sendMessage(input: {
   });
   if (!conv) return { ok: false, error: 'Conversation not found.' };
 
-  const connection = await getConnectionForInbox(conv.inboxId);
+  const connection = await getConnectionForInbox(conv.inboxId, conv);
   if (!input.isPrivateNote && !connection) {
     return { ok: false, error: 'This inbox has no connected channel.' };
   }
@@ -148,7 +160,14 @@ export async function sendMessage(input: {
       replyToMessageGuid: input.replyToMessageGuid ?? null,
       sentAt: input.isPrivateNote ? new Date() : null,
       scheduledFor: scheduledAt,
-      ...(draftedBy ? { metadata: { draftedBy } } : {}),
+      ...(draftedBy || aiAttribution
+        ? {
+            metadata: {
+              ...(draftedBy ? { draftedBy } : {}),
+              ...(aiAttribution ? { ai: aiAttribution } : {}),
+            },
+          }
+        : {}),
     })
     .returning();
 
@@ -222,7 +241,11 @@ export async function undoSend(messageId: string): Promise<ActionResult> {
 
   const msg = await db.query.messages.findFirst({ where: eq(messages.id, messageId) });
   if (!msg) return { ok: false, error: 'Message not found.' };
-  if (msg.authorUserId !== user.id) return { ok: false, error: 'Only the sender can undo.' };
+  // Autopilot replies have no sender; any teammate who can reply may stop one.
+  const isAutopilot = Boolean(msg.metadata && 'autopilot' in msg.metadata);
+  if (msg.authorUserId !== user.id && !isAutopilot) {
+    return { ok: false, error: 'Only the sender can undo.' };
+  }
   if (msg.status !== 'queued') return { ok: false, error: 'Too late — already sent.' };
 
   const removed = await outboundQueue()
@@ -318,7 +341,7 @@ export async function updateConversation(input: {
   // On close, optionally send a CSAT survey over the channel and await the rating.
   if (input.status === 'closed' && conv.status !== 'closed') {
     const inbox = await db.query.inboxes.findFirst({ where: eq(inboxes.id, conv.inboxId) });
-    const connection = await getConnectionForInbox(conv.inboxId);
+    const connection = await getConnectionForInbox(conv.inboxId, conv);
     if (inbox?.settings?.csatEnabled && connection) {
       const body =
         inbox.settings.csatMessage ||

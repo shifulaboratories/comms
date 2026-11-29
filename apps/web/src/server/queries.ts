@@ -24,6 +24,7 @@ import {
   conversationSessions,
 } from '@comms/db';
 import { db } from '@/server/db';
+import { rankConnections } from '@comms/core';
 import { INBOX_STATUSES } from '@/lib/conversation-folder';
 
 export type ConversationFilter = {
@@ -448,10 +449,34 @@ export async function getMessages(conversationId: string) {
   });
 }
 
-export async function getConnectionForInbox(inboxId: string) {
-  return db.query.channelConnections.findFirst({
-    where: eq(channelConnections.inboxId, inboxId),
+/**
+ * The Mac to use for an inbox, or for one conversation in it.
+ *
+ * With one Mac this is simply that Mac. With backups it's the best one that's
+ * online right now: the conversation's own Mac when healthy, else a backup on
+ * the same number, else (only if the inbox allows it, and not for groups) a
+ * different number. See `rankConnections` in @comms/core. The worker re-routes
+ * at send time anyway, so this mostly decides which Mac live actions like
+ * tapbacks and typing indicators go through.
+ */
+export async function getConnectionForInbox(
+  inboxId: string,
+  conversation?: { connectionId?: string | null; isGroup?: boolean },
+) {
+  const [connections, inbox] = await Promise.all([
+    db.query.channelConnections.findMany({
+      where: eq(channelConnections.inboxId, inboxId),
+      orderBy: [asc(channelConnections.priority), asc(channelConnections.createdAt)],
+    }),
+    db.query.inboxes.findFirst({ where: eq(inboxes.id, inboxId), columns: { settings: true } }),
+  ]);
+  if (connections.length <= 1) return connections[0];
+  const route = rankConnections(connections, {
+    preferredId: conversation?.connectionId,
+    isGroup: conversation?.isGroup,
+    acrossNumbers: Boolean(inbox?.settings?.failoverAcrossNumbers),
   });
+  return route.candidates[0];
 }
 
 export async function listInboxes() {

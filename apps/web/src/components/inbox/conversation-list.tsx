@@ -30,6 +30,7 @@ import { AnimatePresence, motion } from '@/components/ui/motion';
 // Subpath import, not the barrel: the barrel pulls BullMQ and ioredis, which
 // cannot be bundled for the browser.
 import { extractOtpCode } from '@comms/core/correspondent';
+import { networkInfo } from '@comms/core/channels';
 import type { FolderQuery } from '@comms/db/query';
 import { bulkUpdateConversations } from '@/server/actions/inbox';
 import { dissolveBundle, restoreBundle } from '@/server/actions/bundles';
@@ -1059,6 +1060,7 @@ export function ConversationListPane({
                                 unread ? 'text-foreground/75' : 'text-muted-foreground',
                               )}
                             >
+                              <NetworkTag channelType={c.channelType} />
                               {c.lastMessagePreview || 'No messages yet'}
                             </p>
                           )}
@@ -1163,5 +1165,24 @@ export function ConversationListPane({
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * Which app a bridged conversation is on (WhatsApp, Signal, …). Renders
+ * nothing for iMessage, so an iMessage-only inbox looks exactly as before.
+ */
+function NetworkTag({ channelType }: { channelType: string | null | undefined }) {
+  const net = networkInfo(channelType);
+  if (!net) return null;
+  return (
+    <span className="text-muted-foreground mr-1.5 inline-flex items-center gap-1 align-[1px] text-[11px] font-medium">
+      <span
+        aria-hidden
+        className="inline-block h-1.5 w-1.5 rounded-full"
+        style={{ backgroundColor: net.color }}
+      />
+      {net.label}
+    </span>
   );
 }

@@ -16,6 +16,8 @@ import {
   CalendarClock,
   Sparkles,
   Layers,
+  BarChart3,
+  Megaphone,
 } from 'lucide-react';
 import { Logo } from '@/components/brand';
 import { UserMenu } from '@/components/app/user-menu';
@@ -108,6 +110,7 @@ export function Sidebar({
   counts,
   inboxes,
   views = [],
+  features = {},
 }: {
   user: { name?: string | null; email?: string | null; image?: string | null };
   counts: {
@@ -121,6 +124,8 @@ export function Sidebar({
   };
   inboxes: { id: string; name: string; color: string; connected: boolean }[];
   views?: { id: string; name: string; href: string; count: number }[];
+  /** Optional features that are switched on AND that this person may open. */
+  features?: { reports?: boolean; campaigns?: boolean };
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -152,6 +157,9 @@ export function Sidebar({
     // "what happens next" and nothing else in the app does.
     { href: '/scheduled', label: 'Scheduled', icon: CalendarClock, count: counts.pending },
     { href: '/ask', label: 'Ask your messages', icon: Sparkles },
+    // Optional features: they only take up a row once someone switched them on.
+    ...(features.reports ? [{ href: '/reports', label: 'Reports', icon: BarChart3 }] : []),
+    ...(features.campaigns ? [{ href: '/campaigns', label: 'Campaigns', icon: Megaphone }] : []),
   ];
 
   return (
@@ -195,11 +203,9 @@ export function Sidebar({
           const isAll = item.href === '/inbox';
           // Without the status check the Inbox row stayed lit while standing
           // in Snoozed or Closed, so two rows looked selected at once.
-          const active = item.href.startsWith('/scheduled')
-            ? pathname.startsWith('/scheduled')
-            : item.href.startsWith('/ask')
-              ? pathname.startsWith('/ask')
-              : isAll
+          const active = !item.href.startsWith('/inbox')
+            ? pathname.startsWith(item.href)
+            : isAll
                 ? onInbox &&
                   !activeInbox &&
                   !searchParams.get('assignee') &&

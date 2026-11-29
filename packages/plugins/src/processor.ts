@@ -1,0 +1,89 @@
+import { enqueueIntegration, logger, type IntegrationJob } from '@comms/core';
+import { getDb, lt, pluginStorage } from '@comms/db';
+import type { CommsEvent } from '@comms/plugin-sdk';
+import { pullAllCrms, syncConversationToCrm } from './crm.js';
+import { toPublicEvents, wants, type ForwardedRealtime } from './events.js';
+import { getLoaded, loadEnabled } from './store.js';
+import { deliverWebhook, endpointsFor, pruneDeliveries } from './webhooks.js';
+
+const log = logger.child({ module: 'plugins.worker' });
+
+/** The slice of a BullMQ Job the processor needs (keeps bullmq out of this package). */
+export interface IntegrationJobLike {
+  data: IntegrationJob;
+  attemptsMade: number;
+  opts: { attempts?: number };
+}
+
+/** Webhooks retry for ~40 minutes: 10s, 20s, 40s … */
+const DELIVERY_OPTS = { attempts: 9, backoff: { type: 'exponential' as const, delay: 10_000 } };
+
+/** Fan one public event out to webhook endpoints, event apps and CRMs. */
+export async function fanOut(event: CommsEvent): Promise<void> {
+  for (const ep of await endpointsFor(event.type)) {
+    await enqueueIntegration({ type: 'deliver', endpointId: ep.id, event }, DELIVERY_OPTS);
+  }
+  for (const app of await loadEnabled('events')) {
+    if (wants(app.plugin.manifest.events, event.type)) {
+      await enqueueIntegration(
+        { type: 'pluginEvent', installationId: app.installation.id, event },
+        { attempts: 4, backoff: { type: 'exponential', delay: 5000 } },
+      );
+    }
+  }
+  if (event.type === 'conversation.closed' && event.data.conversation) {
+    for (const crm of await loadEnabled('crm')) {
+      // Keyed per thread and delayed, so close → reopen → close in quick
+      // succession logs once, after things settle.
+      await enqueueIntegration(
+        {
+          type: 'crmLog',
+          installationId: crm.installation.id,
+          conversationId: event.data.conversation.id,
+        },
+        {
+          jobId: `crmLog-${crm.installation.id}-${event.data.conversation.id}`,
+          delay: 30_000,
+          attempts: 5,
+          backoff: { type: 'exponential', delay: 30_000 },
+          removeOnComplete: true,
+          removeOnFail: true,
+        },
+      );
+    }
+  }
+}
+
+export async function processIntegrationJob(job: IntegrationJobLike): Promise<unknown> {
+  const data = job.data;
+  switch (data.type) {
+    case 'realtime': {
+      const events = await toPublicEvents(data.event as ForwardedRealtime, new Date(data.at));
+      for (const e of events) await fanOut(e);
+      return { events: events.map((e) => e.type) };
+    }
+    case 'deliver': {
+      const attempt = job.attemptsMade + 1;
+      const final = attempt >= (job.opts.attempts ?? 1);
+      return deliverWebhook(data.endpointId, data.event as CommsEvent, attempt, final);
+    }
+    case 'pluginEvent': {
+      const l = await getLoaded(data.installationId);
+      if (!l?.installation.enabled || !l.plugin.onEvent) return 'skipped';
+      await l.plugin.onEvent(l.ctx, data.event as CommsEvent);
+      return 'ok';
+    }
+    case 'crmLog':
+      return syncConversationToCrm(data.installationId, data.conversationId);
+    case 'crmPull':
+      await pullAllCrms(data.installationId);
+      return 'ok';
+    case 'prune':
+      await pruneDeliveries();
+      await getDb().delete(pluginStorage).where(lt(pluginStorage.expiresAt, new Date()));
+      return 'ok';
+    default:
+      log.warn({ job: data }, 'unknown integration job');
+      return 'unknown';
+  }
+}

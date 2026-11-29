@@ -84,6 +84,7 @@ export function ThreadShell({
     body: string,
     isNote: boolean,
     scheduledFor?: Date,
+    ai?: { kind: 'draft' | 'improve' | 'complete'; text: string },
   ): Promise<boolean> {
     counter.current += 1;
     const tempId = `optimistic-${counter.current}`;
@@ -112,6 +113,7 @@ export function ThreadShell({
       scheduledFor: scheduledFor?.toISOString(),
       // Inline reply — the outbound worker already forwards this to BlueBubbles.
       replyToMessageGuid: !isNote ? (replyTo?.guid ?? undefined) : undefined,
+      ai,
     });
     setReplyTo(null);
     if (!res.ok) {

@@ -35,6 +35,7 @@ import {
   shouldDraftReply,
   shouldTriage,
 } from '../lib/ai-gating.js';
+import { runAutopilot } from '../lib/autopilot.js';
 
 const log = logger.child({ module: 'ai' });
 
@@ -104,12 +105,24 @@ async function precompute(conversationId: string): Promise<void> {
   const { transcript, contactName, context } = await loadTranscript(conversationId);
   if (transcript.length === 0) return;
 
+  // Autopilot (off unless an admin turned it on) gets the first look. When it
+  // answered, there is nothing left to draft; when it wrote a draft, that
+  // draft replaces the generic one.
+  const auto = await runAutopilot({ conversationId, transcript, contactName, context }).catch(
+    (err) => {
+      log.warn({ conversationId, err: (err as Error).message }, 'autopilot failed');
+      return { kind: 'off' as const };
+    },
+  );
+
   // Brand voice: recent real agent replies, so drafts sound like the team.
   const recent = await db.query.messages.findMany({
     where: and(
       eq(messages.direction, 'outbound'),
       eq(messages.authorType, 'agent'),
       eq(messages.isPrivateNote, false),
+      // Autopilot's own answers are not the team's voice.
+      sql`${messages.metadata}->'autopilot' is null`,
     ),
     orderBy: [desc(messages.createdAt)],
     limit: 8,
@@ -125,17 +138,27 @@ async function precompute(conversationId: string): Promise<void> {
       log.warn({ conversationId, err: (err as Error).message }, 'summary precompute failed');
       return null;
     }),
-    suggestReply({ contactName, messages: transcript, brandVoiceExamples, context }).catch(
-      (err) => {
-        log.warn({ conversationId, err: (err as Error).message }, 'draft precompute failed');
-        return null;
-      },
-    ),
+    auto.kind === 'draft' || auto.kind === 'queued'
+      ? Promise.resolve(auto.kind === 'draft' ? auto.reply : null)
+      : suggestReply({ contactName, messages: transcript, brandVoiceExamples, context }).catch(
+          (err) => {
+            log.warn({ conversationId, err: (err as Error).message }, 'draft precompute failed');
+            return null;
+          },
+        ),
   ]);
 
   const patch: Record<string, unknown> = {};
   if (summary) patch.summary = summary;
   if (draft) patch.draft = draft;
+  // Lets the composer say where the draft came from; cleared when it didn't.
+  patch.autopilot =
+    auto.kind === 'draft'
+      ? { topic: auto.topicName, reason: auto.reason }
+      : auto.kind === 'skipped'
+        ? { skipped: auto.reason }
+        : null;
+  if (auto.kind === 'queued') patch.draft = null;
   if (Object.keys(patch).length === 0) return;
 
   await mergeAiMetadata(conversationId, patch);

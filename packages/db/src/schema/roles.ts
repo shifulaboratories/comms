@@ -40,6 +40,17 @@ export const PERMISSIONS = [
     description: 'Create, edit and delete the folders everyone sees.',
   },
   {
+    key: 'reports.view',
+    label: 'View reports',
+    description: 'Response times, volume, SLA, CSAT and AI share for the whole team (when Reports is on).',
+  },
+  {
+    key: 'campaigns.manage',
+    label: 'Manage campaigns',
+    description:
+      'Send campaigns to subscribed contacts and record opt-ins (when Campaigns is on).',
+  },
+  {
     key: 'system.admin',
     label: 'Admin panel access',
     description: 'The machine room: version, AI providers, runtime config, and service health.',

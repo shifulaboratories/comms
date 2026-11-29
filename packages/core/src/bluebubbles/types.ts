@@ -95,6 +95,8 @@ export interface BBServerInfo {
   private_api?: boolean;
   proxy_service?: string;
   detected_icloud?: string;
+  /** The iMessage account the Mac is signed in as (newer servers). */
+  detected_imessage?: string;
   [key: string]: unknown;
 }
 

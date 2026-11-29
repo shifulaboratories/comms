@@ -127,6 +127,34 @@
       "when": 1795924440697,
       "tag": "0017_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795985531660,
+      "tag": "0018_connection_failover",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795987611880,
+      "tag": "0019_plugins",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795987841659,
+      "tag": "0020_bridged_channels",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795987951055,
+      "tag": "0021_campaigns",
+      "breakpoints": true
     }
   ]
 }

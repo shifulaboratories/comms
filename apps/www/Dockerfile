@@ -21,6 +21,8 @@ COPY packages/db/package.json ./packages/db/
 COPY packages/core/package.json ./packages/core/
 COPY packages/enterprise/package.json ./packages/enterprise/
 COPY packages/ai/package.json ./packages/ai/
+COPY packages/plugin-sdk/package.json ./packages/plugin-sdk/
+COPY packages/plugins/package.json ./packages/plugins/
 COPY apps/web/package.json ./apps/web/
 COPY apps/worker/package.json ./apps/worker/
 COPY apps/www/package.json ./apps/www/

@@ -16,6 +16,8 @@
     "@comms/ai": "workspace:*",
     "@comms/core": "workspace:*",
     "@comms/db": "workspace:*",
+    "@comms/plugin-sdk": "workspace:*",
+    "@comms/plugins": "workspace:*",
     "@hookform/resolvers": "^3.10.0",
     "@radix-ui/react-avatar": "^1.1.2",
     "@radix-ui/react-dialog": "^1.1.4",

@@ -7,6 +7,10 @@ import { SlaForm } from '@/components/settings/sla-form';
 import { SignatureSettings } from '@/components/settings/signature-settings';
 import { SplitInboxSettings } from '@/components/settings/split-inbox-settings';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { OptionalFeaturesSettings } from '@/components/settings/optional-features';
+import { getTranscriptionSettings } from '@/server/actions/features';
+import { OPTIONAL_FEATURES, getOptionalFeatures } from '@comms/db';
+import { db } from '@/server/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +22,10 @@ export default async function WorkspaceSettingsPage() {
     {};
   const sigEnabled = await signaturesEnabled();
   const splitState = await getSplitInboxState();
+  const [features, transcription] = await Promise.all([
+    getOptionalFeatures(db),
+    getTranscriptionSettings(),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -34,6 +42,19 @@ export default async function WorkspaceSettingsPage() {
         </CardHeader>
         <CardContent>
           <GeneralForm orgName={org.orgName ?? 'Comms'} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Optional features</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <OptionalFeaturesSettings
+            catalogue={OPTIONAL_FEATURES}
+            state={features}
+            transcription={transcription}
+          />
         </CardContent>
       </Card>
 
