@@ -35,6 +35,7 @@
     "dev:web": "pnpm --filter @comms/web dev",
     "dev:worker": "pnpm --filter @comms/worker dev",
     "dev:www": "pnpm --filter @comms/www dev",
+    "start": "node packages/db/dist/migrate.js && pnpm --filter @comms/web start",
     "start:web": "pnpm --filter @comms/web start",
     "start:worker": "pnpm --filter @comms/worker start",
     "lint": "pnpm -r --no-bail lint",
