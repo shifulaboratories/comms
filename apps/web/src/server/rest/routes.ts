@@ -1,0 +1,364 @@
+/**
+ * The public REST API (`/api/v1`), described as data.
+ *
+ * Each route maps an HTTP method + path onto one of the MCP tools, so the
+ * REST API, the MCP server and the UI share one implementation and one
+ * permission model: a request runs as the token's owner, through the same
+ * server actions the app uses. Pure (no server imports) so it can be tested
+ * and turned into an OpenAPI document without a database.
+ */
+
+export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+
+export interface RestRoute {
+  method: HttpMethod;
+  /** Path below /api/v1 with `:params`. */
+  path: string;
+  summary: string;
+  tag: 'Conversations' | 'Messages' | 'Workspace' | 'Apps' | 'Webhooks';
+  /** The tool it calls; webhook routes are handled directly. */
+  tool?: string;
+  /** Webhook routes: which handler. */
+  webhook?: 'list' | 'create' | 'update' | 'delete' | 'test' | 'rotate' | 'deliveries';
+  status?: number;
+}
+
+export const ROUTES: RestRoute[] = [
+  {
+    method: 'GET',
+    path: '/me',
+    summary: 'The teammate this token acts as',
+    tag: 'Workspace',
+    tool: 'whoami',
+  },
+  {
+    method: 'GET',
+    path: '/inboxes',
+    summary: 'List inboxes (one per number)',
+    tag: 'Workspace',
+    tool: 'list_inboxes',
+  },
+  {
+    method: 'GET',
+    path: '/teammates',
+    summary: 'List active teammates',
+    tag: 'Workspace',
+    tool: 'list_teammates',
+  },
+  { method: 'GET', path: '/tags', summary: 'List tags', tag: 'Workspace', tool: 'list_tags' },
+  { method: 'GET', path: '/macros', summary: 'List macros', tag: 'Workspace', tool: 'list_macros' },
+
+  {
+    method: 'GET',
+    path: '/conversations',
+    summary: 'List conversations',
+    tag: 'Conversations',
+    tool: 'list_conversations',
+  },
+  {
+    method: 'GET',
+    path: '/conversations/search',
+    summary: 'Full-text search',
+    tag: 'Conversations',
+    tool: 'search_conversations',
+  },
+  {
+    method: 'POST',
+    path: '/conversations',
+    summary: 'Message someone new',
+    tag: 'Conversations',
+    tool: 'start_conversation',
+    status: 201,
+  },
+  {
+    method: 'GET',
+    path: '/conversations/:conversationId',
+    summary: 'Read a conversation and its recent messages',
+    tag: 'Conversations',
+    tool: 'get_conversation',
+  },
+  {
+    method: 'PATCH',
+    path: '/conversations/:conversationId',
+    summary: 'Change status, priority, assignee or snooze',
+    tag: 'Conversations',
+    tool: 'update_conversation',
+  },
+  {
+    method: 'POST',
+    path: '/conversations/:conversationId/tags',
+    summary: 'Add or remove tags',
+    tag: 'Conversations',
+    tool: 'tag_conversation',
+  },
+  {
+    method: 'POST',
+    path: '/conversations/:conversationId/messages',
+    summary: 'Send a reply',
+    tag: 'Messages',
+    tool: 'send_reply',
+    status: 201,
+  },
+  {
+    method: 'POST',
+    path: '/conversations/:conversationId/notes',
+    summary: 'Add an internal note',
+    tag: 'Messages',
+    tool: 'add_internal_note',
+    status: 201,
+  },
+  {
+    method: 'POST',
+    path: '/conversations/:conversationId/macros',
+    summary: 'Apply a macro',
+    tag: 'Messages',
+    tool: 'apply_macro',
+  },
+
+  {
+    method: 'GET',
+    path: '/conversations/:conversationId/apps',
+    summary: 'What connected apps know about the contact',
+    tag: 'Apps',
+    tool: 'lookup_customer',
+  },
+  {
+    method: 'GET',
+    path: '/contacts/:contactId/apps',
+    summary: 'What connected apps know about a contact',
+    tag: 'Apps',
+    tool: 'lookup_customer',
+  },
+
+  {
+    method: 'GET',
+    path: '/webhooks',
+    summary: 'List webhook endpoints (admin)',
+    tag: 'Webhooks',
+    webhook: 'list',
+  },
+  {
+    method: 'POST',
+    path: '/webhooks',
+    summary: 'Create a webhook endpoint (admin). The signing secret is returned once.',
+    tag: 'Webhooks',
+    webhook: 'create',
+    status: 201,
+  },
+  {
+    method: 'PATCH',
+    path: '/webhooks/:webhookId',
+    summary: 'Update a webhook endpoint (admin)',
+    tag: 'Webhooks',
+    webhook: 'update',
+  },
+  {
+    method: 'DELETE',
+    path: '/webhooks/:webhookId',
+    summary: 'Delete a webhook endpoint (admin)',
+    tag: 'Webhooks',
+    webhook: 'delete',
+  },
+  {
+    method: 'POST',
+    path: '/webhooks/:webhookId/test',
+    summary: 'Send a signed test event (admin)',
+    tag: 'Webhooks',
+    webhook: 'test',
+  },
+  {
+    method: 'POST',
+    path: '/webhooks/:webhookId/rotate-secret',
+    summary: 'Rotate the signing secret (admin)',
+    tag: 'Webhooks',
+    webhook: 'rotate',
+  },
+  {
+    method: 'GET',
+    path: '/webhooks/:webhookId/deliveries',
+    summary: 'Recent delivery attempts (admin)',
+    tag: 'Webhooks',
+    webhook: 'deliveries',
+  },
+];
+
+export interface MatchedRoute {
+  route: RestRoute;
+  params: Record<string, string>;
+}
+
+/** Literal segments beat params, so /conversations/search never reads as an id. */
+export function matchRoute(
+  method: string,
+  segments: string[],
+): MatchedRoute | { allowed: HttpMethod[] } | null {
+  const candidates: { route: RestRoute; params: Record<string, string>; score: number }[] = [];
+  for (const route of ROUTES) {
+    const parts = route.path.split('/').filter(Boolean);
+    if (parts.length !== segments.length) continue;
+    const params: Record<string, string> = {};
+    let score = 0;
+    let ok = true;
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i]!;
+      const s = segments[i]!;
+      if (p.startsWith(':')) params[p.slice(1)] = decodeURIComponent(s);
+      else if (p === s) score++;
+      else {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) candidates.push({ route, params, score });
+  }
+  if (!candidates.length) return null;
+  const best = Math.max(...candidates.map((c) => c.score));
+  const top = candidates.filter((c) => c.score === best);
+  const hit = top.find((c) => c.route.method === method);
+  if (hit) return { route: hit.route, params: hit.params };
+  return { allowed: [...new Set(top.map((c) => c.route.method))] };
+}
+
+/**
+ * Query-string values are strings; tools want booleans, numbers and arrays.
+ * Coerce using the tool's JSON schema so `?unreadOnly=true&limit=10&priority=high,urgent`
+ * means what it says.
+ */
+export function coerceQuery(
+  query: URLSearchParams,
+  schema: { properties?: Record<string, { type?: unknown }> } | undefined,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const props = schema?.properties ?? {};
+  for (const key of new Set(query.keys())) {
+    const all = query.getAll(key);
+    const raw = all[all.length - 1] ?? '';
+    const t = props[key]?.type;
+    const types = Array.isArray(t) ? t : [t];
+    if (types.includes('array'))
+      out[key] = all
+        .flatMap((v) => v.split(','))
+        .map((v) => v.trim())
+        .filter(Boolean);
+    else if (types.includes('boolean')) out[key] = raw === 'true' || raw === '1';
+    else if (types.includes('integer') || types.includes('number')) out[key] = Number(raw);
+    else if (types.includes('null') && raw === 'null') out[key] = null;
+    else out[key] = raw;
+  }
+  return out;
+}
+
+/** Map a tool error message to an HTTP status. */
+export function statusForError(message: string): number {
+  if (/^Forbidden|permission|not allowed|viewing as another user/i.test(message)) return 403;
+  if (/^No (conversation|contact|macro|tag|such)|not found/i.test(message)) return 404;
+  return 400;
+}
+
+/** OpenAPI 3.1 for the routes, built from the tools' own input schemas. */
+export function openApiDocument(
+  baseUrl: string,
+  version: string,
+  toolSchemas: Record<string, { description: string; inputSchema: Record<string, unknown> }>,
+) {
+  const paths: Record<string, Record<string, unknown>> = {};
+  for (const r of ROUTES) {
+    const oaPath = r.path.replace(/:([a-zA-Z]+)/g, '{$1}');
+    const pathParams = [...r.path.matchAll(/:([a-zA-Z]+)/g)].map((m) => m[1]!);
+    const tool = r.tool ? toolSchemas[r.tool] : undefined;
+    const props = { ...((tool?.inputSchema.properties as Record<string, unknown>) ?? {}) };
+    for (const p of pathParams) delete props[p];
+    const parameters: unknown[] = pathParams.map((name) => ({
+      name,
+      in: 'path',
+      required: true,
+      schema: { type: 'string' },
+    }));
+    let requestBody: unknown;
+    if (r.method === 'GET' || r.method === 'DELETE') {
+      for (const [name, schema] of Object.entries(props))
+        parameters.push({ name, in: 'query', schema });
+    } else if (r.webhook === 'create' || r.webhook === 'update') {
+      requestBody = {
+        required: r.webhook === 'create',
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: {
+                url: { type: 'string', format: 'uri' },
+                events: {
+                  type: 'array',
+                  items: { type: 'string' },
+                  description: 'Event types or ["*"]',
+                },
+                description: { type: 'string' },
+                ...(r.webhook === 'update' ? { enabled: { type: 'boolean' } } : {}),
+              },
+              ...(r.webhook === 'create' ? { required: ['url', 'events'] } : {}),
+            },
+          },
+        },
+      };
+    } else if (Object.keys(props).length) {
+      const required = ((tool?.inputSchema.required as string[]) ?? []).filter(
+        (k) => !pathParams.includes(k),
+      );
+      requestBody = {
+        required: required.length > 0,
+        content: {
+          'application/json': {
+            schema: { type: 'object', properties: props, ...(required.length ? { required } : {}) },
+          },
+        },
+      };
+    }
+    paths[oaPath] ??= {};
+    paths[oaPath][r.method.toLowerCase()] = {
+      summary: r.summary,
+      description: tool?.description,
+      tags: [r.tag],
+      parameters,
+      ...(requestBody ? { requestBody } : {}),
+      responses: {
+        [String(r.status ?? 200)]: {
+          description: 'OK',
+          content: { 'application/json': { schema: { type: 'object' } } },
+        },
+        '400': {
+          description: 'Invalid request',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
+        },
+        '401': { description: 'Missing or invalid token' },
+        '403': { description: 'The token’s owner lacks the permission' },
+        '404': { description: 'Not found' },
+      },
+    };
+  }
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'Comms API',
+      version,
+      description:
+        'The Comms REST API. Authenticate with a personal API token (Settings → API & MCP) as `Authorization: Bearer comms_pat_…`. Requests act as the token’s owner, with their permissions. Webhook deliveries are signed with `Comms-Signature: t=…,v1=…` (HMAC-SHA256 of "t.body"); verify them with `verifySignature` from @comms/plugin-sdk.',
+    },
+    servers: [{ url: `${baseUrl.replace(/\/$/, '')}/api/v1` }],
+    security: [{ bearer: [] }],
+    components: {
+      securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } },
+      schemas: {
+        Error: {
+          type: 'object',
+          properties: {
+            error: {
+              type: 'object',
+              properties: { message: { type: 'string' }, status: { type: 'integer' } },
+            },
+          },
+        },
+      },
+    },
+    paths,
+  };
+}

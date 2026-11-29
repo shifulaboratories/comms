@@ -1,0 +1,309 @@
+/**
+ * The public contract between Comms and an app (plugin).
+ *
+ * Everything here is plain data so the same plugin runs in two places:
+ *
+ *  - **in-process**: a self-hosted Comms loads the module and calls it directly;
+ *  - **remote**: the plugin runs on the author's own server (Cloudflare
+ *    Workers, Vercel, a Mac Mini…) and Comms calls it over signed HTTPS. Any
+ *    Comms deployment can install a remote plugin from its manifest URL.
+ *
+ * Nothing in this file may import from Comms internals: this package is what
+ * third parties depend on, and it has no runtime dependencies at all.
+ */
+
+// ---- Manifest -----------------------------------------------------------------
+
+/** What a plugin can do. Comms only calls the hooks a plugin declares. */
+export type PluginCapability =
+  /** Show cards about the person in the conversation sidebar (and give the AI context). */
+  | 'lookup'
+  /** Two-way contact sync with a CRM, plus logging conversations to it. */
+  | 'crm'
+  /** Receive Comms events (new messages, status changes…). */
+  | 'events';
+
+export type PluginCategory = 'commerce' | 'payments' | 'crm' | 'support' | 'productivity' | 'other';
+
+export type SettingFieldType = 'text' | 'secret' | 'url' | 'number' | 'boolean' | 'select';
+
+/** One field on the plugin's settings form. Secrets are encrypted at rest and never sent back to the browser. */
+export interface SettingField {
+  key: string;
+  label: string;
+  type: SettingFieldType;
+  required?: boolean;
+  placeholder?: string;
+  /** One line under the field: where to find the value. */
+  help?: string;
+  /** For `select`. */
+  options?: { value: string; label: string }[];
+  default?: string | number | boolean;
+}
+
+export interface PluginManifest {
+  /** Stable, unique id: lowercase letters, digits and dashes (e.g. "acme-orders"). */
+  id: string;
+  name: string;
+  /** Semver of the plugin itself. */
+  version: string;
+  /** One sentence, shown on the catalogue card. */
+  description: string;
+  author?: string;
+  homepage?: string;
+  /** The vendor's domain, used for the icon (favicon) on the catalogue card. */
+  domain?: string;
+  /** An explicit icon URL, preferred over `domain` when given. */
+  iconUrl?: string;
+  category: PluginCategory;
+  capabilities: PluginCapability[];
+  settings: SettingField[];
+  /** Events the plugin wants (only with the `events` capability). */
+  events?: CommsEventType[];
+  /**
+   * For remote plugins: the HTTPS endpoint Comms POSTs to. Omit for plugins
+   * that run inside Comms.
+   */
+  remote?: { url: string };
+}
+
+// ---- Who a lookup is about ------------------------------------------------------
+
+/** The person a lookup or sync is about, as Comms knows them. */
+export interface Subject {
+  contactId: string | null;
+  name: string | null;
+  company: string | null;
+  /** Lowercased email addresses. */
+  emails: string[];
+  /** Phone numbers in +E.164-ish form (`+15551234567`). */
+  phones: string[];
+  /** The conversation the agent is looking at, when there is one. */
+  conversationId?: string | null;
+}
+
+// ---- Lookup cards -----------------------------------------------------------------
+
+export type Tone = 'neutral' | 'success' | 'warning' | 'danger' | 'info';
+
+export interface CardField {
+  label: string;
+  value: string;
+  href?: string;
+}
+
+export interface CardItem {
+  title: string;
+  subtitle?: string;
+  /** Right-aligned detail, e.g. an amount. */
+  meta?: string;
+  href?: string;
+  badge?: { label: string; tone?: Tone };
+}
+
+/**
+ * A card in the conversation sidebar. Comms renders it with its own UI, so a
+ * plugin never ships HTML: titles, key/value fields and a short list cover
+ * customers, orders, subscriptions, deals and tickets alike.
+ */
+export interface Card {
+  title: string;
+  subtitle?: string;
+  /** "Open in <vendor>" link for the whole card. */
+  url?: string;
+  badge?: { label: string; tone?: Tone };
+  fields?: CardField[];
+  /** A heading for `items`, e.g. "Recent orders". */
+  itemsTitle?: string;
+  items?: CardItem[];
+}
+
+export interface LookupResult {
+  cards: Card[];
+  /**
+   * One or two plain sentences for the AI ("Customer since 2023, 14 orders,
+   * last order #1042 shipped Nov 3"). Drafts and autopilot read this; agents
+   * read the cards. Omit and Comms derives one from the cards.
+   */
+  summary?: string;
+}
+
+// ---- CRM sync ---------------------------------------------------------------------
+
+/** A person as the CRM knows them. */
+export interface CrmContact {
+  externalId: string;
+  url?: string;
+  name?: string | null;
+  company?: string | null;
+  emails: string[];
+  phones: string[];
+  /** ISO timestamp of the CRM's last change. */
+  updatedAt?: string;
+}
+
+/** A finished (or ongoing) conversation, flattened for a CRM timeline. */
+export interface ConversationLog {
+  conversationId: string;
+  /** Human-facing number (#123). */
+  number: number | null;
+  subject: string;
+  status: string;
+  /** Link back into Comms. */
+  url: string | null;
+  startedAt: string;
+  endedAt: string;
+  messages: {
+    at: string;
+    direction: 'inbound' | 'outbound' | 'note';
+    author: string;
+    text: string;
+  }[];
+}
+
+export interface CrmSync {
+  /** Find the person in the CRM by email/phone, creating them if missing. */
+  upsertContact(
+    ctx: PluginContext,
+    subject: Subject,
+  ): Promise<{ externalId: string; url?: string; created: boolean }>;
+  /** Record a conversation on the CRM contact's timeline (a note, task or activity). */
+  logConversation?(ctx: PluginContext, externalId: string, log: ConversationLog): Promise<void>;
+  /**
+   * Contacts changed in the CRM since `cursor` (null on the first run). Comms
+   * updates the matching people (by email/phone) and stores the new cursor.
+   */
+  pullContacts?(
+    ctx: PluginContext,
+    cursor: string | null,
+  ): Promise<{ contacts: CrmContact[]; cursor: string | null; hasMore?: boolean }>;
+}
+
+// ---- Events -------------------------------------------------------------------------
+
+export const COMMS_EVENT_TYPES = [
+  'message.received',
+  'message.sent',
+  'conversation.created',
+  'conversation.updated',
+  'conversation.closed',
+] as const;
+
+export type CommsEventType = (typeof COMMS_EVENT_TYPES)[number];
+
+export interface ContactPayload {
+  id: string;
+  name: string | null;
+  company: string | null;
+  emails: string[];
+  phones: string[];
+  attributes: Record<string, string>;
+}
+
+export interface ConversationPayload {
+  id: string;
+  number: number | null;
+  url: string | null;
+  status: string;
+  priority: string;
+  inboxId: string;
+  isGroup: boolean;
+  title: string | null;
+  assignee: { id: string; name: string | null; email: string } | null;
+  tags: string[];
+  contact: ContactPayload | null;
+  createdAt: string;
+  lastMessageAt: string | null;
+}
+
+export interface MessagePayload {
+  id: string;
+  conversationId: string;
+  direction: 'inbound' | 'outbound';
+  text: string | null;
+  /** The teammate who sent it (outbound only). */
+  sender: { id: string; name: string | null } | null;
+  attachments: { id: string; filename: string | null; mimeType: string | null }[];
+  createdAt: string;
+}
+
+/**
+ * An event as delivered to plugins and to webhook endpoints. Same shape in
+ * both places, so a webhook consumer can be promoted to a plugin unchanged.
+ */
+export interface CommsEvent {
+  /** Unique per event; use it to de-duplicate retries. */
+  id: string;
+  type: CommsEventType;
+  createdAt: string;
+  data: {
+    conversation?: ConversationPayload;
+    message?: MessagePayload;
+    contact?: ContactPayload;
+    /** For conversation.updated: the fields that changed, with their previous values. */
+    changes?: Record<string, { from: unknown; to: unknown }>;
+  };
+}
+
+// ---- Runtime context ---------------------------------------------------------------
+
+/** Small per-installation key/value store (tokens, cursors, caches). */
+export interface PluginStorage {
+  get<T = unknown>(key: string): Promise<T | undefined>;
+  /** `ttlSeconds` expires the value; omit to keep it. */
+  set(key: string, value: unknown, ttlSeconds?: number): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
+export interface PluginLogger {
+  info(msg: string, data?: Record<string, unknown>): void;
+  warn(msg: string, data?: Record<string, unknown>): void;
+  error(msg: string, data?: Record<string, unknown>): void;
+}
+
+export type SettingsValues = Record<string, string | number | boolean | undefined>;
+
+export interface PluginContext<S extends SettingsValues = SettingsValues> {
+  /** The admin's settings for this installation, secrets decrypted. */
+  settings: S;
+  /** `fetch` with a timeout applied. Use it rather than the global so calls can be cancelled. */
+  fetch: typeof fetch;
+  storage: PluginStorage;
+  log: PluginLogger;
+  /** Public URL of this Comms instance, for links back. */
+  appUrl: string | null;
+}
+
+// ---- The plugin itself --------------------------------------------------------------
+
+export interface CommsPlugin<S extends SettingsValues = SettingsValues> {
+  manifest: PluginManifest;
+  /** Called by "Test connection" in settings. Throw or return ok:false with a message. */
+  test?(ctx: PluginContext<S>): Promise<{ ok: boolean; message?: string }>;
+  /** `lookup` capability. Return `{ cards: [] }` when the person isn't found. */
+  lookup?(ctx: PluginContext<S>, subject: Subject): Promise<LookupResult>;
+  /** `crm` capability. */
+  crm?: CrmSync;
+  /** `events` capability. */
+  onEvent?(ctx: PluginContext<S>, event: CommsEvent): Promise<void>;
+}
+
+// ---- Remote protocol ---------------------------------------------------------------
+
+/**
+ * The body Comms POSTs to a remote plugin. Every request carries a
+ * `Comms-Signature` header (see `verifySignature`) made with the secret
+ * shown once when the plugin was installed.
+ */
+export type RemoteRequest =
+  | { type: 'test'; settings: SettingsValues }
+  | { type: 'lookup'; settings: SettingsValues; subject: Subject }
+  | { type: 'event'; settings: SettingsValues; event: CommsEvent }
+  | { type: 'crm.upsertContact'; settings: SettingsValues; subject: Subject }
+  | {
+      type: 'crm.logConversation';
+      settings: SettingsValues;
+      externalId: string;
+      log: ConversationLog;
+    }
+  | { type: 'crm.pullContacts'; settings: SettingsValues; cursor: string | null };
