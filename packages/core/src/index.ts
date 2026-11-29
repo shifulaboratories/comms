@@ -13,4 +13,6 @@ export * from './correspondent.js';
 export * from './media.js';
 export * from './transcribe.js';
 export * from './bluebubbles/index.js';
+export * from './channels/index.js';
+export * from './matrix/index.js';
 export * from './routing.js';

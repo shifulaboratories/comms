@@ -10,12 +10,16 @@ import {
   type ConnectionProblem,
   loadConfig,
   logger,
+  MatrixError,
+  describeMatrixError,
+  msgtypeForMime,
   sameNumber,
 } from '@comms/core';
 import { getDb, eq, getRuntimeOverrides } from '@comms/db';
 import { messages, conversations, contacts, channelConnections } from '@comms/db';
 import { clientFor, routeConversation } from '../lib/connection.js';
 import { withChatLock } from '../lib/lock.js';
+import { connectionProvider, loadMatrixConnection } from '../lib/matrix.js';
 import {
   autopilotHoldReason,
   onAutopilotSent,
@@ -104,6 +108,13 @@ export async function processOutbound(job: Job<OutboundJob>, token?: string): Pr
       log.warn({ messageId: msg.id }, 'send blocked: contact opted out');
       return;
     }
+  }
+
+  // Bridged networks (WhatsApp, Signal, …) send through Matrix instead.
+  if ((await connectionProvider(connectionId)) === 'matrix') {
+    await sendViaMatrix(job, token, msg, conv);
+    if (isAutopilot) await onAutopilotSent(conv.id).catch(() => {});
+    return;
   }
 
   // Which Mac(s) to try. A single-Mac inbox gets exactly one candidate (the
@@ -369,5 +380,134 @@ async function failMessage(messageId: string, conv: ConversationRow, error: stri
     conversationId: conv.id,
     inboxId: conv.inboxId,
     messageId,
+  });
+}
+
+type OutboundMessage = typeof messages.$inferSelect & {
+  attachments?: { storageKey: string | null; fileName: string | null; mimeType: string | null }[];
+};
+type OutboundConversation = typeof conversations.$inferSelect;
+
+/** Matrix failures worth waiting out rather than failing the message. */
+function isTransientMatrixError(err: unknown): boolean {
+  if (err instanceof MatrixError) {
+    return err.status === undefined || err.status === 429 || err.status >= 500;
+  }
+  return true; // network errors, timeouts
+}
+
+/**
+ * Send one queued message into a bridged chat. The Matrix transaction id is
+ * the message's tempGuid, so when our own event comes back through /sync the
+ * ingest path reconciles it instead of storing a duplicate — exactly like the
+ * BlueBubbles echo.
+ */
+async function sendViaMatrix(
+  job: Job<OutboundJob>,
+  token: string | undefined,
+  msg: OutboundMessage,
+  conv: OutboundConversation,
+): Promise<void> {
+  const db = getDb();
+  const { client, connection } = await loadMatrixConnection(job.data.connectionId);
+  const roomId = conv.providerChatGuid;
+  const txnBase = msg.tempGuid ?? msg.id;
+
+  await withChatLock(conv.id, async () => {
+    await db.update(messages).set({ status: 'sending' }).where(eq(messages.id, msg.id));
+    await publishEvent({
+      type: 'message.updated',
+      conversationId: conv.id,
+      inboxId: connection.inboxId,
+      messageId: msg.id,
+    });
+
+    try {
+      const replyTo = msg.replyToMessageGuid
+        ? { 'm.relates_to': { 'm.in_reply_to': { event_id: msg.replyToMessageGuid } } }
+        : {};
+      const attachment = msg.attachments?.find((a) => a.storageKey);
+      let eventId: string;
+
+      if (attachment?.storageKey) {
+        const bytes = await getObjectBytes(attachment.storageKey);
+        const fileName = attachment.fileName ?? 'attachment';
+        const mimeType = attachment.mimeType ?? 'application/octet-stream';
+        const mxc = await client.upload(bytes, fileName, mimeType);
+        const caption = msg.body?.trim();
+        // Caption in the same event (Matrix 1.10 `filename` + `body`); bridges
+        // that predate it still deliver the file, they just drop the caption.
+        const sent = await client.sendEvent(
+          roomId,
+          'm.room.message',
+          {
+            msgtype: msgtypeForMime(mimeType),
+            body: caption || fileName,
+            ...(caption ? { filename: fileName } : {}),
+            url: mxc,
+            info: { mimetype: mimeType, size: bytes.byteLength },
+            ...replyTo,
+          },
+          txnBase,
+        );
+        eventId = sent.event_id;
+      } else {
+        const sent = await client.sendEvent(
+          roomId,
+          'm.room.message',
+          { msgtype: 'm.text', body: msg.body ?? '', ...replyTo },
+          txnBase,
+        );
+        eventId = sent.event_id;
+      }
+
+      await db
+        .update(messages)
+        .set({ status: 'sent', sentAt: new Date(), providerMessageGuid: eventId, error: null })
+        .where(eq(messages.id, msg.id));
+
+      const inboxSettings = (
+        await db.query.inboxes.findFirst({ where: (i, { eq: e }) => e(i.id, conv.inboxId) })
+      )?.settings;
+      if (inboxSettings?.markReadOnReply) {
+        await client.markRead(roomId, eventId).catch(() => {});
+      }
+
+      await publishEvent({
+        type: 'message.updated',
+        conversationId: conv.id,
+        inboxId: connection.inboxId,
+        messageId: msg.id,
+      });
+    } catch (err) {
+      const elapsed = Date.now() - (job.timestamp ?? Date.now());
+      const explained = describeMatrixError(err, connection.serverUrl);
+      if (isTransientMatrixError(err) && elapsed < MAX_RETRY_WINDOW_MS) {
+        await db
+          .update(messages)
+          .set({ status: 'queued', error: `Waiting to send — ${explained}` })
+          .where(eq(messages.id, msg.id));
+        await publishEvent({
+          type: 'message.updated',
+          conversationId: conv.id,
+          inboxId: connection.inboxId,
+          messageId: msg.id,
+        });
+        await job.moveToDelayed(Date.now() + retryDelayFor(elapsed), token);
+        throw new DelayedError();
+      }
+      await db
+        .update(messages)
+        .set({ status: 'failed', error: explained })
+        .where(eq(messages.id, msg.id));
+      await publishEvent({
+        type: 'message.updated',
+        conversationId: conv.id,
+        inboxId: connection.inboxId,
+        messageId: msg.id,
+      });
+      log.error({ messageId: msg.id, err: (err as Error).message }, 'bridged send failed');
+      throw err;
+    }
   });
 }

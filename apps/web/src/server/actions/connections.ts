@@ -20,6 +20,7 @@ import {
 } from '@comms/core';
 import { db } from '@/server/db';
 import { requirePermission } from '@/lib/session';
+import { testBridgedConnection } from './channels';
 
 const log = logger.child({ action: 'connections' });
 
@@ -107,7 +108,11 @@ export async function connectBlueBubbles(input: {
     //    number produced a SECOND inbox and stranded the history in the first —
     //    the single most confusing thing this app could do.
     const allInboxes = await db.query.inboxes.findMany({ with: { connections: true } });
-    const orphan = allInboxes.find((i) => i.connections.length === 0);
+    // iMessage inboxes only — an emptied "Other apps" inbox must not be
+    // repurposed into an iMessage number.
+    const orphan = allInboxes.find(
+      (i) => i.connections.length === 0 && i.channelType === 'imessage',
+    );
 
     if (orphan) {
       const [updated] = await db
@@ -213,7 +218,8 @@ export async function updateConnectionServerUrl(input: {
   const serverUrl = input.serverUrl.trim().replace(/\/+$/, '');
   const urlProblem = checkServerUrl(serverUrl);
   if (urlProblem) return { ok: false, error: `${urlProblem.message} ${urlProblem.hint}` };
-  const password = input.password?.trim() || decryptSecret(conn.credentialsEncrypted, cfg.appSecret);
+  const password =
+    input.password?.trim() || decryptSecret(conn.credentialsEncrypted, cfg.appSecret);
 
   // 1. Verify the new address actually answers with these credentials before
   //    touching the stored row — a typo must not take a working channel down.
@@ -249,7 +255,9 @@ export async function updateConnectionServerUrl(input: {
   //    lives on the old (dead) server, so deleting it is best-effort only.
   let webhookRegistered = false;
   try {
-    const existing = await probe.listWebhooks().catch(() => [] as { id: number | string; url: string }[]);
+    const existing = await probe
+      .listWebhooks()
+      .catch(() => [] as { id: number | string; url: string }[]);
     for (const hook of existing) {
       if (hook.url?.includes(`/api/webhooks/bluebubbles/${conn.id}`)) {
         await probe.deleteWebhook(hook.id).catch(() => {});
@@ -299,7 +307,12 @@ export async function verifyBlueBubbles(input: {
 
   const urlProblem = checkServerUrl(serverUrl);
   if (urlProblem) {
-    return { ok: false, problem: urlProblem.problem, message: urlProblem.message, hint: urlProblem.hint };
+    return {
+      ok: false,
+      problem: urlProblem.problem,
+      message: urlProblem.message,
+      hint: urlProblem.hint,
+    };
   }
   if (!password) {
     return {
@@ -311,7 +324,11 @@ export async function verifyBlueBubbles(input: {
   }
 
   try {
-    const info = await new BlueBubblesClient({ serverUrl, password, timeoutMs: 12_000 }).serverInfo();
+    const info = await new BlueBubblesClient({
+      serverUrl,
+      password,
+      timeoutMs: 12_000,
+    }).serverInfo();
     return {
       ok: true,
       privateApi: Boolean(info.private_api),
@@ -334,6 +351,7 @@ export async function testConnection(
     where: eq(channelConnections.id, connectionId),
   });
   if (!conn) return { ok: false, error: 'Connection not found.' };
+  if (conn.provider === 'matrix') return testBridgedConnection(connectionId);
 
   try {
     const client = new BlueBubblesClient({
@@ -393,6 +411,7 @@ export async function reRegisterWebhook(
     where: eq(channelConnections.id, connectionId),
   });
   if (!conn) return { ok: false, error: 'Connection not found.' };
+  if (conn.provider !== 'bluebubbles') return { ok: true }; // no webhook to register
 
   try {
     const client = new BlueBubblesClient({
@@ -448,7 +467,7 @@ export async function disconnect(connectionId: string): Promise<{ ok: boolean }>
   });
   if (conn) {
     try {
-      if (conn.providerWebhookId) {
+      if (conn.provider === 'bluebubbles' && conn.providerWebhookId) {
         const client = new BlueBubblesClient({
           serverUrl: conn.serverUrl,
           password: decryptSecret(conn.credentialsEncrypted, cfg.appSecret),

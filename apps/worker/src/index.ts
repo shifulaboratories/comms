@@ -9,7 +9,7 @@ import {
   enqueueIntegration,
   logger,
 } from '@comms/core';
-import { getDb, closeDb, ensureAppSecret } from '@comms/db';
+import { getDb, closeDb, ensureAppSecret, eq } from '@comms/db';
 import { channelConnections } from '@comms/db';
 import { isAiConfigured, isEmbeddingsConfigured } from '@comms/ai';
 import { processIntegrationJob, refreshActiveFlag } from '@comms/plugins';
@@ -18,6 +18,7 @@ import { processOutbound } from './processors/outbound.js';
 import { processAttachment } from './processors/attachments.js';
 import { processMaintenance } from './processors/maintenance.js';
 import { processAiJob } from './processors/ai.js';
+import { MatrixSyncSupervisor } from './lib/matrix-sync.js';
 
 const log = logger.child({ service: 'worker' });
 
@@ -131,7 +132,12 @@ async function main() {
           }
         }
       }
-      const conns = await getDb().select({ id: channelConnections.id }).from(channelConnections);
+      // Bridged (Matrix) connections keep themselves fresh through their sync
+      // loop; heartbeat/backfill/contacts here are BlueBubbles-only.
+      const conns = await getDb()
+        .select({ id: channelConnections.id })
+        .from(channelConnections)
+        .where(eq(channelConnections.provider, 'bluebubbles'));
       for (const c of conns) {
         await enqueueMaintenance({ type: 'heartbeat', connectionId: c.id });
         // Webhooks are the primary path; this is only a safety net for events
@@ -171,9 +177,19 @@ async function main() {
   await sweep();
   const interval = setInterval(() => void sweep(), 60_000);
 
+  // Optional bridged networks (WhatsApp, Signal, …). Does nothing at all
+  // unless an admin has connected a Matrix/Beeper account.
+  const matrix = new MatrixSyncSupervisor();
+  const matrixTick = () =>
+    matrix.tick().catch((err) => log.warn({ err: (err as Error).message }, 'matrix tick failed'));
+  await matrixTick();
+  const matrixInterval = setInterval(() => void matrixTick(), 15_000);
+
   const shutdown = async (signal: string) => {
     log.info({ signal }, 'shutting down worker');
     clearInterval(interval);
+    clearInterval(matrixInterval);
+    await matrix.stopAll();
     await Promise.allSettled(workers.map((w) => w.close()));
     await closeDb();
     process.exit(0);

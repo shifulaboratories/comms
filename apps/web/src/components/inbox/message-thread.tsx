@@ -71,6 +71,14 @@ const REACTION_EMOJI: Record<string, string> = {
   question: '❓',
 };
 
+/**
+ * Bridged networks (WhatsApp, Telegram, …) allow any emoji as a reaction,
+ * stored verbatim; iMessage tapbacks are stored by name.
+ */
+function reactionGlyph(name: string): string {
+  return REACTION_EMOJI[name] ?? (/\p{Extended_Pictographic}/u.test(name) ? name : '👍');
+}
+
 function StatusTick({ message }: { message: ThreadMessage }) {
   if (message.isPrivateNote) return null;
   switch (message.status) {
@@ -397,7 +405,7 @@ export function MessageThread({
                     {/* `||`, not `??` — an unnamed handle arrives as '' and would
                       render this line starting with a space. */}
                     {m.authorName || (m.direction === 'inbound' ? 'Contact' : 'You')}{' '}
-                    {removed ? 'removed a' : 'reacted'} {REACTION_EMOJI[base] ?? '👍'}
+                    {removed ? 'removed a' : 'reacted'} {reactionGlyph(base)}
                   </TimelineNote>
                 </div>
               );
@@ -560,7 +568,7 @@ export function MessageThread({
                           title={`${r.authorName || (r.direction === 'inbound' ? 'They' : 'You')} reacted`}
                           className="bg-surface shadow-xs rounded-full border px-1.5 py-0.5 text-[11px] leading-none"
                         >
-                          {REACTION_EMOJI[r.reactionType!.replace('-', '')] ?? '👍'}
+                          {reactionGlyph(r.reactionType!.replace('-', ''))}
                         </span>
                       ))}
                     </div>
