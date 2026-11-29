@@ -67,7 +67,7 @@ export default async function ConversationPage({
     listTags(),
     listMacros(),
     listInboxes(),
-    getConnectionForInbox(conversation.inboxId),
+    getConnectionForInbox(conversation.inboxId, conversation),
     getMyDraft(conversationId),
     getPersonContext(conversationId, conversation.contactId),
     getThreadMedia(conversationId),

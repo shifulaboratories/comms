@@ -1,4 +1,4 @@
-import { getDb, eq, and, desc, isNull, isNotNull, ne } from '@comms/db';
+import { getDb, eq, and, desc, gte, inArray, isNull, isNotNull, ne } from '@comms/db';
 import {
   conversations,
   messages,
@@ -306,6 +306,27 @@ export async function ingestNewMessage(connectionId: string, bb: BBMessage): Pro
     }
   }
 
+  // Case 2b: the same send, echoed by a SIBLING Mac on the same Apple ID.
+  // Only the Mac that sent a message reports its tempGuid; a backup Mac on the
+  // same number sees the same message as "sent from another device". Without
+  // this it would land a second time as an external message.
+  if (bb.isFromMe && bb.guid && (await inboxHasSiblings(conn.inboxId))) {
+    const twin = await findUnreconciledSend(conn.inboxId, chatGuid, bb.text ?? null);
+    if (twin) {
+      await db
+        .update(messages)
+        .set({ providerMessageGuid: bb.guid, status: 'sent', sentAt })
+        .where(and(eq(messages.id, twin.id), isNull(messages.providerMessageGuid)));
+      await publishEvent({
+        type: 'message.updated',
+        conversationId: twin.conversationId,
+        inboxId: conn.inboxId,
+        messageId: twin.id,
+      });
+      return;
+    }
+  }
+
   const chat = bb.chats?.[0];
 
   // Who the CONVERSATION belongs to, derived from the chat — never from this
@@ -419,7 +440,9 @@ export async function ingestNewMessage(connectionId: string, bb: BBMessage): Pro
       .set({
         lastMessageAt: sentAt,
         lastMessagePreview: preview,
-        ...(isInbound ? { lastInboundAt: sentAt } : {}),
+        // Remember which Mac the customer reached us on, so the reply goes
+        // back out of the same number (see core/routing).
+        ...(isInbound ? { lastInboundAt: sentAt, connectionId } : {}),
         // A muted thread keeps receiving messages but never counts them as
         // unread — no badge, no bold row, no sound. That's the whole feature.
         ...(isInbound && !conversation.mutedAt
@@ -539,4 +562,39 @@ export async function ingestUpdatedMessage(connectionId: string, bb: BBMessage):
       messageId: existing.id,
     });
   }
+}
+
+/** True when more than one Mac feeds this inbox (backups or a number pool). */
+async function inboxHasSiblings(inboxId: string): Promise<boolean> {
+  const rows = await getDb()
+    .select({ id: channelConnections.id })
+    .from(channelConnections)
+    .where(eq(channelConnections.inboxId, inboxId))
+    .limit(2);
+  return rows.length > 1;
+}
+
+/**
+ * A reply we sent in the last few minutes that no Mac has confirmed yet, with
+ * the same text. That's the message a sibling Mac is echoing.
+ */
+async function findUnreconciledSend(inboxId: string, chatGuid: string, body: string | null) {
+  const db = getDb();
+  const conv = await db.query.conversations.findFirst({
+    where: and(eq(conversations.inboxId, inboxId), eq(conversations.providerChatGuid, chatGuid)),
+    columns: { id: true },
+  });
+  if (!conv) return undefined;
+  return db.query.messages.findFirst({
+    where: and(
+      eq(messages.conversationId, conv.id),
+      eq(messages.direction, 'outbound'),
+      isNull(messages.providerMessageGuid),
+      inArray(messages.status, ['sending', 'sent']),
+      body === null ? isNull(messages.body) : eq(messages.body, body),
+      gte(messages.createdAt, new Date(Date.now() - 10 * 60_000)),
+    ),
+    orderBy: [desc(messages.createdAt)],
+    columns: { id: true, conversationId: true },
+  });
 }

@@ -143,7 +143,7 @@ export async function rescheduleMessage(
   const conv = await db.query.conversations.findFirst({
     where: eq(conversations.id, msg.conversationId),
   });
-  const connection = conv ? await getConnectionForInbox(conv.inboxId) : null;
+  const connection = conv ? await getConnectionForInbox(conv.inboxId, conv) : null;
   if (!conv || !connection) {
     return { ok: false, error: 'This conversation has no connected number.' };
   }

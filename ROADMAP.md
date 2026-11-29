@@ -48,7 +48,8 @@ trustworthy. Both are mostly backend and shippable without new infra.
   - 🚧 Self-healing ingestion (periodic reconcile/backfill to fill missed-webhook gaps)
   - ⬜ Transport failover (Socket.IO when webhooks unreachable; auto re-register on URL change)
   - ⬜ Per-recipient backoff + deliverability monitoring/alerts
-  - ⬜ Liveness alerting when the Mac sleeps / tunnel rotates
+  - ✅ Liveness alerting when the Mac sleeps / tunnel rotates (in-app + Slack/Discord webhook)
+  - ✅ Backup Macs per inbox with automatic failover; optional cross-number failover for pools
 
 ## Wave 2 — Multi-agent collaboration ✅ (core)
 
