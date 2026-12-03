@@ -130,6 +130,8 @@ export interface SystemHealth {
   queues: { name: string; waiting: number; active: number; delayed: number; failed: number }[];
   bridges: { inboxName: string; status: string; lastHeartbeatAt: string | null }[];
   storageConfigured: boolean;
+  /** 's3' (a bucket), 'disk' (this machine's STORAGE_DIR) or null. */
+  storageDriver: 's3' | 'disk' | null;
   /**
    * Photos waiting for somewhere to live. Non-zero with storage off is the
    * whole reason this number exists: it turns "images don't show up" from a
@@ -241,6 +243,7 @@ export async function getSystemHealth(): Promise<SystemHealth> {
       lastHeartbeatAt: b.lastHeartbeatAt?.toISOString() ?? null,
     })),
     storageConfigured: cfg.storageEnabled,
+    storageDriver: cfg.storageDriver,
     attachmentsPending,
     smtpConfigured: cfg.smtpEnabled,
     transcriptionConfigured: cfg.transcriptionEnabled,
