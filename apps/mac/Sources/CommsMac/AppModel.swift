@@ -124,6 +124,8 @@ final class AppModel: ObservableObject {
             "COMMS_LOCAL_BLUEBUBBLES_FILE": Paths.localBlueBubbles.path,
             // BlueBubbles is on this Mac: keep its webhooks off the internet.
             "WEBHOOK_BASE_URL": "http://localhost:\(settings.port)",
+            // Photos and files stay on this Mac: no S3 bucket to set up or pay for.
+            "STORAGE_DIR": Paths.files.path,
             "NEXT_TELEMETRY_DISABLED": "1",
             "HOME": NSHomeDirectory(),
             "PATH": "\(Paths.node.deletingLastPathComponent().path):/usr/bin:/bin:/usr/sbin:/sbin",

@@ -39,6 +39,10 @@ const schema = z.object({
     .enum(['true', 'false'])
     .default('true')
     .transform((v) => v === 'true'),
+  // Keep attachments on this machine's own disk instead of S3: an absolute
+  // folder path. Made for one-machine installs (the Mac app sets it), where
+  // the web server and worker share a disk. S3 wins when both are set.
+  STORAGE_DIR: z.string().optional(),
 
   // AI features (summarization, suggested replies, auto-triage). Optional —
   // when ANTHROPIC_API_KEY is unset, AI features are disabled and degrade cleanly.
@@ -92,6 +96,8 @@ export interface AppConfig extends RawEnv {
   appSecret: string;
   authSecret: string;
   storageEnabled: boolean;
+  /** Where attachments live: S3-compatible storage, this machine's disk, or nowhere. */
+  storageDriver: 's3' | 'disk' | null;
   smtpEnabled: boolean;
   aiEnabled: boolean;
   transcriptionEnabled: boolean;
@@ -139,15 +145,20 @@ export function loadConfig(requireRuntime = false): AppConfig {
     }
   }
 
+  const s3Configured = Boolean(
+    env.S3_ENDPOINT && env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY && env.S3_BUCKET,
+  );
+  const diskConfigured = Boolean(env.STORAGE_DIR?.trim());
+  const storageDriver = s3Configured ? 's3' : diskConfigured ? 'disk' : null;
+
   cached = {
     ...env,
     appUrl: resolveAppUrl(env),
     webhookBaseUrl: (env.WEBHOOK_BASE_URL ?? resolveAppUrl(env)).replace(/\/$/, ''),
     appSecret: appSecret ?? 'insecure-dev-secret-change-me',
     authSecret: authSecret ?? 'insecure-dev-secret-change-me',
-    storageEnabled: Boolean(
-      env.S3_ENDPOINT && env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY && env.S3_BUCKET,
-    ),
+    storageEnabled: storageDriver !== null,
+    storageDriver,
     smtpEnabled: Boolean(env.SMTP_HOST && env.SMTP_FROM),
     aiEnabled: Boolean(env.ANTHROPIC_API_KEY),
     transcriptionEnabled: Boolean(env.TRANSCRIPTION_API_KEY),
