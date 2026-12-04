@@ -67,6 +67,8 @@ export type ConversationFilter = {
   pinnedFirst?: boolean;
   search?: string;
   currentUserId?: string;
+  /** Only these conversations — how a realtime update fetches the rows it touched. */
+  ids?: string[];
 };
 
 /**
@@ -223,6 +225,8 @@ function conditionSql(c: QueryCondition, currentUserId?: string) {
 /** SQL conditions shared by the list query and the per-view counts. */
 function buildConversationWhere(filter: ConversationFilter) {
   const where = [];
+
+  if (filter.ids) where.push(inArray(conversations.id, filter.ids.length ? filter.ids : ['']));
 
   if (filter.status === 'active') {
     where.push(inArray(conversations.status, INBOX_STATUSES));

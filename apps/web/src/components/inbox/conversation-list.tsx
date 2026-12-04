@@ -42,6 +42,7 @@ import { setVisibleConversationIds } from '@/lib/inbox-nav';
 import { conversationName, nameForInitials } from '@/lib/naming';
 import { matchesFolder } from '@/lib/conversation-folder';
 import { cn, initials } from '@/lib/utils';
+import { useLiveRows } from '@/lib/live-store';
 import { listTime, relativeTime } from '@/lib/format';
 import type { ConversationListItem } from '@/server/queries';
 
@@ -175,7 +176,7 @@ function isRenderableFolder(f: SectionFilters): boolean {
 }
 
 export function ConversationListPane({
-  conversations,
+  conversations: serverConversations,
   currentUserId,
   showChannels = false,
   allTags = [],
@@ -210,6 +211,9 @@ export function ConversationListPane({
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
+  // Realtime patches over the server's rows: a new message moves its row
+  // without re-rendering the whole inbox.
+  const conversations = useLiveRows(serverConversations);
   const draftIds = useMemo(() => new Set(draftConversationIds), [draftConversationIds]);
 
   // Pins are held locally so a click reorders the list on the same frame the

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useLiveCounts, useLiveViewCounts } from '@/lib/live-store';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
   Inbox,
@@ -107,9 +108,9 @@ function SectionLabel({
 
 export function Sidebar({
   user,
-  counts,
+  counts: serverCounts,
   inboxes,
-  views = [],
+  views: serverViews = [],
   features = {},
 }: {
   user: { name?: string | null; email?: string | null; image?: string | null };
@@ -127,6 +128,9 @@ export function Sidebar({
   /** Optional features that are switched on AND that this person may open. */
   features?: { reports?: boolean; campaigns?: boolean };
 }) {
+  // Badges follow realtime patches rather than waiting for a page render.
+  const counts = useLiveCounts(serverCounts);
+  const views = useLiveViewCounts(serverViews);
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const activeInbox = searchParams.get('inbox');
@@ -206,11 +210,11 @@ export function Sidebar({
           const active = !item.href.startsWith('/inbox')
             ? pathname.startsWith(item.href)
             : isAll
-                ? onInbox &&
-                  !activeInbox &&
-                  !searchParams.get('assignee') &&
-                  !searchParams.get('status')
-                : pathname === '/inbox' && searchParams.toString() === item.href.split('?')[1];
+              ? onInbox &&
+                !activeInbox &&
+                !searchParams.get('assignee') &&
+                !searchParams.get('status')
+              : pathname === '/inbox' && searchParams.toString() === item.href.split('?')[1];
           return (
             <NavRow
               key={item.label}

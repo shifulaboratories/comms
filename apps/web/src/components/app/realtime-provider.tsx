@@ -2,6 +2,9 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { liveDelta } from '@/server/actions/live';
+import { applyLivePatch, knownRow } from '@/lib/live-store';
+import type { ConversationListItem } from '@/server/queries';
 
 export type RealtimeEvent = {
   type: string;
@@ -23,18 +26,58 @@ interface RealtimeContext {
 
 const Ctx = createContext<RealtimeContext | null>(null);
 
-const REFRESH_EVENTS = new Set([
+/**
+ * Events that used to re-render every server component on the page. Now they
+ * name what changed, and `liveDelta` fetches just that.
+ */
+const PATCH_EVENTS = new Set([
   'message.created',
   'message.updated',
   'conversation.created',
   'conversation.updated',
-  'connection.status',
 ]);
 
+/** Gather a burst of events into one fetch. */
+const BATCH_MS = 150;
+
 /**
- * Single SSE connection for the whole app. Components subscribe via `useRealtime`;
- * data-changing events also trigger a throttled `router.refresh()` so server
- * components re-render. Replaces per-component EventSource connections.
+ * The fields the open conversation's header and side panel draw from. A
+ * change in any of them still re-renders the page (a teammate assigned it,
+ * the AI wrote a summary); a new message alone does not.
+ */
+function headerFingerprint(row: ConversationListItem | undefined): string | null {
+  if (!row) return null;
+  return JSON.stringify([
+    row.status,
+    row.priority,
+    row.assigneeId,
+    row.mutedAt,
+    row.snoozedUntil,
+    row.followUpAt,
+    row.title,
+    row.slaBreachedAt,
+    row.nextResponseDueAt,
+    row.contactId,
+    row.tags?.map((t) => t.tag.id).sort(),
+    row.metadata,
+  ]);
+}
+
+/** The conversation on screen, in the inbox or in Focus. */
+function openConversationId(): string | null {
+  const { pathname, search } = window.location;
+  if (pathname.startsWith('/inbox/')) return pathname.split('/')[2] ?? null;
+  if (pathname.startsWith('/focus')) return new URLSearchParams(search).get('c');
+  return null;
+}
+
+/**
+ * Single SSE connection for the whole app. Components subscribe via
+ * `useRealtime`. Data-changing events are batched and turned into a targeted
+ * fetch whose rows are patched into the live store (see `lib/live-store`):
+ * the list, sidebar and open thread update without re-rendering the page.
+ * Only what can't be patched (connection status, the open conversation's
+ * own header changing) still falls back to a throttled `router.refresh()`.
  */
 export function RealtimeProvider({
   currentUser,
@@ -48,6 +91,55 @@ export function RealtimeProvider({
   const refreshPending = useRef(false);
 
   useEffect(() => {
+    const refresh = () => {
+      if (refreshPending.current) return;
+      refreshPending.current = true;
+      setTimeout(() => {
+        refreshPending.current = false;
+        router.refresh();
+      }, 400);
+    };
+
+    let conversationIds = new Set<string>();
+    let messageIds = new Set<string>();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let inFlight = false;
+
+    const flush = async () => {
+      timer = null;
+      if (inFlight) {
+        // One fetch at a time; whatever arrived meanwhile goes next.
+        timer = setTimeout(flush, BATCH_MS);
+        return;
+      }
+      const ids = Array.from(conversationIds);
+      const msgs = Array.from(messageIds);
+      conversationIds = new Set();
+      messageIds = new Set();
+      if (ids.length === 0 && msgs.length === 0) return;
+
+      const open = openConversationId();
+      const before = open && ids.includes(open) ? headerFingerprint(knownRow(open)) : null;
+      inFlight = true;
+      try {
+        const delta = await liveDelta({ conversationIds: ids, messageIds: msgs });
+        applyLivePatch(delta);
+        // Pages other than the inbox (Scheduled, People, Reports) read their
+        // own server data, so they still re-render to stay current.
+        const path = window.location.pathname;
+        if (!path.startsWith('/inbox') && !path.startsWith('/focus')) refresh();
+        if (open && ids.includes(open)) {
+          const after = headerFingerprint(delta.rows.find((r) => r.id === open));
+          if (before === null || after !== before) refresh();
+        }
+      } catch {
+        // Can't patch (offline blip, deploy in progress): the old way still works.
+        refresh();
+      } finally {
+        inFlight = false;
+      }
+    };
+
     const source = new EventSource('/api/events');
     source.onmessage = (ev) => {
       let data: RealtimeEvent;
@@ -63,15 +155,30 @@ export function RealtimeProvider({
           /* ignore handler errors */
         }
       });
-      if (REFRESH_EVENTS.has(data.type) && !refreshPending.current) {
-        refreshPending.current = true;
-        setTimeout(() => {
-          refreshPending.current = false;
-          router.refresh();
-        }, 400);
+      if (data.type === 'connection.status') {
+        refresh();
+        return;
       }
+      if (!PATCH_EVENTS.has(data.type)) return;
+      if (data.conversationId) conversationIds.add(data.conversationId);
+      if (data.messageId) messageIds.add(data.messageId);
+      timer ??= setTimeout(flush, BATCH_MS);
     };
-    return () => source.close();
+
+    // A tab that sat in the background (or a laptop that slept) may have
+    // missed events while the stream was down: catch up once on return.
+    let hiddenAt = 0;
+    const onVisibility = () => {
+      if (document.hidden) hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt > 60_000) refresh();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      source.close();
+      if (timer) clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [router]);
 
   const subscribe = useCallback((h: Handler) => {

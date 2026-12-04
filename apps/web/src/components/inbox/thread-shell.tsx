@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { MessageThread, type ThreadMessage } from '@/components/inbox/message-thread';
+import { useLiveMessages } from '@/lib/live-store';
 import { Composer } from '@/components/inbox/composer';
 import { SharedDraftsPanel, type SharedDraftItem } from '@/components/inbox/shared-drafts';
 import { useCurrentUser } from '@/components/app/realtime-provider';
@@ -29,7 +30,7 @@ export interface ReplyTarget {
 
 export function ThreadShell({
   conversationId,
-  messages,
+  messages: serverMessages,
   hasEarlier = false,
   earlierCursor = null,
   macros,
@@ -64,6 +65,8 @@ export function ThreadShell({
   /** Focus mode advances the stack after a successful reply. */
   onSent?: () => void;
 }) {
+  // New and updated messages arrive as realtime patches, not page renders.
+  const messages = useLiveMessages(conversationId, serverMessages);
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
   const router = useRouter();
   const me = useCurrentUser();

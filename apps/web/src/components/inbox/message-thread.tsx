@@ -17,6 +17,7 @@ import { clockTime, dayLabel } from '@/lib/format';
 import { markRead } from '@/server/actions/inbox';
 import { reservedImageBox } from '@/lib/image-box';
 import { carriedAbove, oldestCursor } from '@/lib/thread-history';
+import { patchRow } from '@/lib/live-store';
 import { loadEarlierMessages } from '@/server/actions/thread';
 import { MessageActions } from '@/components/inbox/message-actions';
 import { useFeatures } from '@/components/app/features-provider';
@@ -489,6 +490,10 @@ export function MessageThread({
   }, [lastId, conversationId, findOpen, findQuery]);
 
   useEffect(() => {
+    // Clear the row's badge now; the server catches up behind it.
+    patchRow<{ id: string; unreadCount?: number }>(conversationId, (r) =>
+      r.unreadCount ? { ...r, unreadCount: 0 } : r,
+    );
     void markRead(conversationId);
   }, [conversationId, lastId]);
 
