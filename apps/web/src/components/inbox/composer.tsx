@@ -116,6 +116,37 @@ export function Composer({
   const [shared, setShared] = useState(Boolean(initialDraft?.shared));
   const [sharePending, startShare] = useTransition();
 
+  // `n` switches to an internal note, `;` opens the macro picker, and the
+  // palette can insert a macro by id: all without touching the mouse.
+  const macroPick = useRef<(id: string) => void>(() => {});
+  const macroCount = useRef(macros.length);
+  macroCount.current = macros.length;
+  useEffect(() => {
+    const note = () => {
+      setIsNote(true);
+      ref.current?.focus();
+    };
+    const macro = () => {
+      // With no macros the picker never opens, and a stray "/" would linger
+      // as a draft.
+      if (macroCount.current === 0) {
+        toast('No macros yet. Admins can add them in Settings → Macros.');
+        return;
+      }
+      setBody((b) => (b.trim() ? b : '/'));
+      ref.current?.focus();
+    };
+    const insert = (e: Event) => macroPick.current((e as CustomEvent<string>).detail);
+    window.addEventListener('comms:compose-note', note);
+    window.addEventListener('comms:compose-macro', macro);
+    window.addEventListener('comms:insert-macro', insert);
+    return () => {
+      window.removeEventListener('comms:compose-note', note);
+      window.removeEventListener('comms:compose-macro', macro);
+      window.removeEventListener('comms:insert-macro', insert);
+    };
+  }, []);
+
   // The global `r` shortcut focuses the composer from anywhere in the thread.
   useEffect(() => {
     const focus = () => ref.current?.focus();
@@ -357,6 +388,11 @@ export function Composer({
   }
 
   /** Insert a macro: render its variables server-side and run its actions. */
+  macroPick.current = (id: string) => {
+    const m = macros.find((x) => x.id === id);
+    if (m) pickMacro(m);
+  };
+
   function pickMacro(m: MacroOption) {
     start(async () => {
       const res = await applyMacro({ macroId: m.id, conversationId });

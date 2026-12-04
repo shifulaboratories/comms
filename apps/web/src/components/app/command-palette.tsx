@@ -1,12 +1,38 @@
 'use client';
 
-import { useEffect, useMemo, useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
-import { Search, Inbox, Settings, Users, Hash, Zap, MessageSquare, ListFilter } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { toast } from 'sonner';
+import {
+  Search,
+  Inbox,
+  Settings,
+  Users,
+  Hash,
+  Zap,
+  MessageSquare,
+  ListFilter,
+  UserPlus,
+  Flag,
+  Clock,
+  Tag,
+  BellOff,
+  Mail,
+  Check,
+  FileText,
+} from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { searchConversations, type SearchHit } from '@/server/actions/search';
 import { parseSearchQuery, searchFiltersToHref } from '@/lib/search-query';
 import { cn } from '@/lib/utils';
+import { matchesLabel } from '@/lib/palette-match';
+import { triage } from '@/lib/triage';
+import { knownRow, patchRow } from '@/lib/live-store';
+import { siblingConversationId } from '@/lib/inbox-nav';
+import { SNOOZE_PRESETS } from '@/lib/snooze';
+import { useCurrentUser } from '@/components/app/realtime-provider';
+import { markUnread, toggleTag } from '@/server/actions/inbox';
+import { undoToast } from '@/lib/undo';
 
 type Item = {
   id: string;
@@ -18,14 +44,31 @@ type Item = {
 
 export function CommandPalette({
   tags = [],
+  agents = [],
+  macros = [],
   isAdmin = false,
 }: {
-  /** Used to resolve `tag:name` operators to ids. */
+  /** Used to resolve `tag:name` operators to ids, and to tag the open thread. */
   tags?: { id: string; name: string }[];
+  /** Assignable teammates, for "Assign to …" on the open thread. */
+  agents?: { id: string; name: string | null; email: string }[];
+  /** Macros, for "Macro: …" into the open thread's composer. */
+  macros?: { id: string; name: string }[];
   /** Agents never see workspace-level destinations they cannot open. */
   isAdmin?: boolean;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const me = useCurrentUser();
+  // The conversation on screen, in the inbox or in Focus. Thread actions only
+  // appear when there is one.
+  const activeId = pathname.startsWith('/inbox/')
+    ? (pathname.split('/')[2] ?? null)
+    : pathname.startsWith('/focus')
+      ? searchParams.get('c')
+      : null;
+  const presetQuery = useRef<string | null>(null);
   const tagNameToId = useMemo(() => new Map(tags.map((t) => [t.name.toLowerCase(), t.id])), [tags]);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -39,7 +82,14 @@ export function CommandPalette({
   // button).
   useEffect(() => {
     const onOpen = () => setOpen(true);
-    const onToggle = () => setOpen((o) => !o);
+    // Shortcuts like `a` (assign) open the palette already narrowed down.
+    const onToggle = (e: Event) => {
+      const query = (e as CustomEvent<{ query?: string } | undefined>).detail?.query;
+      if (query) {
+        presetQuery.current = query;
+        setOpen(true);
+      } else setOpen((o) => !o);
+    };
     window.addEventListener('comms:open-command', onOpen);
     window.addEventListener('comms:open-palette', onToggle);
     return () => {
@@ -50,7 +100,8 @@ export function CommandPalette({
 
   useEffect(() => {
     if (open) {
-      setQuery('');
+      setQuery(presetQuery.current ?? '');
+      presetQuery.current = null;
       setHits([]);
       setActive(0);
     }
@@ -106,11 +157,163 @@ export function CommandPalette({
     [isAdmin],
   );
 
+  /**
+   * Actions on the open conversation. With nothing typed, only the few most
+   * used show; typing narrows the full set ("as ja" → Assign to Jamie).
+   */
+  const threadCommands: (Item & { featured?: boolean })[] = useMemo(() => {
+    if (!activeId) return [];
+    const id = activeId;
+    const row = knownRow<{ id: string; mutedAt?: unknown; tags?: { tag: { id: string } }[] }>(id);
+    const tagged = new Set(row?.tags?.map((t) => t.tag.id) ?? []);
+    const done = () => setOpen(false);
+    const advance = () => {
+      const next = siblingConversationId(id, 1) ?? siblingConversationId(id, -1);
+      if (pathname.startsWith('/inbox/')) router.push(next ? `/inbox/${next}` : '/inbox');
+    };
+    const out: (Item & { featured?: boolean })[] = [];
+    if (me) {
+      out.push({
+        id: 'assign-me',
+        label: 'Assign to me',
+        icon: UserPlus,
+        featured: true,
+        action: () => {
+          done();
+          triage(id, { assigneeId: me.id }, 'Assigned to you');
+        },
+      });
+    }
+    for (const a of agents) {
+      if (a.id === me?.id) continue;
+      const name = a.name ?? a.email;
+      out.push({
+        id: `assign-${a.id}`,
+        label: `Assign to ${name}`,
+        icon: UserPlus,
+        action: () => {
+          done();
+          triage(id, { assigneeId: a.id }, `Assigned to ${name}`);
+        },
+      });
+    }
+    out.push({
+      id: 'unassign',
+      label: 'Assign to nobody (unassign)',
+      icon: UserPlus,
+      action: () => {
+        done();
+        triage(id, { assigneeId: null }, 'Unassigned');
+      },
+    });
+    for (const p of ['urgent', 'high', 'normal', 'low'] as const) {
+      out.push({
+        id: `priority-${p}`,
+        label: `Priority: ${p[0]!.toUpperCase()}${p.slice(1)}`,
+        icon: Flag,
+        action: () => {
+          done();
+          triage(id, { priority: p }, `Priority set to ${p}`);
+        },
+      });
+    }
+    out.push({
+      id: 'close',
+      label: 'Close conversation',
+      icon: Check,
+      featured: true,
+      action: () => {
+        done();
+        triage(id, { status: 'closed' }, 'Closed');
+        advance();
+      },
+    });
+    for (const preset of SNOOZE_PRESETS) {
+      out.push({
+        id: `snooze-${preset.key}`,
+        label: `Snooze until ${preset.label}`,
+        icon: Clock,
+        action: () => {
+          done();
+          triage(
+            id,
+            { status: 'snoozed', snoozedUntil: preset.until().toISOString() },
+            `Snoozed until ${preset.label.toLowerCase()}`,
+          );
+          advance();
+        },
+      });
+    }
+    for (const t of tags) {
+      const has = tagged.has(t.id);
+      out.push({
+        id: `tag-${t.id}`,
+        label: has ? `Remove tag ${t.name}` : `Tag ${t.name}`,
+        icon: Tag,
+        action: () => {
+          done();
+          void toggleTag(id, t.id).then((res) => {
+            if (!res.ok) toast.error(res.error);
+            else {
+              undoToast(has ? `Removed ${t.name}` : `Tagged ${t.name}`, () => toggleTag(id, t.id));
+              router.refresh();
+            }
+          });
+        },
+      });
+    }
+    out.push({
+      id: 'mute',
+      label: row?.mutedAt ? 'Unmute conversation' : 'Mute conversation',
+      icon: BellOff,
+      action: () => {
+        done();
+        window.dispatchEvent(new Event('comms:toggle-mute'));
+      },
+    });
+    out.push({
+      id: 'unread',
+      label: 'Mark unread',
+      icon: Mail,
+      featured: true,
+      action: () => {
+        done();
+        if (pathname.startsWith('/inbox/')) router.push('/inbox');
+        patchRow<{ id: string; unreadCount?: number }>(id, (r) => ({
+          ...r,
+          unreadCount: Math.max(r.unreadCount ?? 0, 1),
+        }));
+        void markUnread(id).then((res) => {
+          if (!res.ok) toast.error(res.error);
+        });
+      },
+    });
+    for (const m of macros) {
+      out.push({
+        id: `macro-${m.id}`,
+        label: `Macro: ${m.name}`,
+        icon: FileText,
+        action: () => {
+          done();
+          window.dispatchEvent(new CustomEvent('comms:insert-macro', { detail: m.id }));
+        },
+      });
+    }
+    return out;
+    // `open` is a dependency so labels (Mute/Unmute, Tag/Remove tag) are read
+    // fresh each time the palette opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeId, agents, tags, macros, me, open, pathname]);
+
   const q = parsed.text.trim().toLowerCase();
+  const typed = q.length > 0 || parsed.applied.length > 0;
+  const filteredThread = typed
+    ? threadCommands.filter((c) => matchesLabel(c.label, q))
+    : threadCommands.filter((c) => c.featured);
   const filteredCommands =
     q.length < 2 && parsed.applied.length === 0
       ? commands
-      : commands.filter((c) => c.label.toLowerCase().includes(q));
+      : commands.filter((c) => matchesLabel(c.label, q));
 
   // When operators are present, offer "show me that filtered list" as the top hit.
   const filterHref = parsed.applied.length > 0 ? searchFiltersToHref(parsed, tagNameToId) : null;
@@ -131,7 +334,7 @@ export function CommandPalette({
     icon: MessageSquare,
     action: () => nav(`/inbox/${h.id}`),
   }));
-  const items = [...filterItem, ...filteredCommands, ...hitItems];
+  const items = [...filterItem, ...filteredThread, ...filteredCommands, ...hitItems];
 
   useEffect(() => {
     setActive(0);
@@ -161,7 +364,11 @@ export function CommandPalette({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="Search, or try tag:billing  status:open  is:unread"
+            placeholder={
+              activeId
+                ? 'Search, or act on this thread: assign, priority, snooze, tag…'
+                : 'Search, or try tag:billing  status:open  is:unread'
+            }
             className="placeholder:text-muted-foreground/70 h-[52px] w-full bg-transparent text-[13.5px] outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
           />
           <kbd className="bg-secondary text-muted-foreground shrink-0 rounded border px-1.5 py-0.5 text-[10px]">

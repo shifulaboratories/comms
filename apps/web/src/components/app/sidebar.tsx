@@ -1,7 +1,9 @@
 'use client';
 
+import { useEffect } from 'react';
 import Link from 'next/link';
 import { useLiveCounts, useLiveViewCounts } from '@/lib/live-store';
+import { setFolderHrefs } from '@/lib/folder-nav';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
   Inbox,
@@ -131,6 +133,8 @@ export function Sidebar({
   // Badges follow realtime patches rather than waiting for a page render.
   const counts = useLiveCounts(serverCounts);
   const views = useLiveViewCounts(serverViews);
+  // `g 1` … `g 9` jump to these, top to bottom.
+  useEffect(() => setFolderHrefs(serverViews.map((v) => v.href)), [serverViews]);
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const activeInbox = searchParams.get('inbox');

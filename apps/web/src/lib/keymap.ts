@@ -22,6 +22,17 @@ export type KeyActionId =
   | 'conversation.snooze'
   | 'conversation.reply'
   | 'conversation.tag'
+  | 'conversation.assignMe'
+  | 'conversation.assign'
+  | 'conversation.priority'
+  | 'conversation.mute'
+  | 'conversation.unread'
+  | 'conversation.select'
+  | 'conversation.note'
+  | 'conversation.macro'
+  | 'view.details'
+  | 'app.undo'
+  | FolderActionId
   | 'compose.new'
   | 'app.search'
   | 'app.find'
@@ -30,6 +41,11 @@ export type KeyActionId =
   | 'go.mine'
   | 'go.unassigned'
   | 'go.closed';
+
+/** `g 1` … `g 9`: the sidebar's folders, in the order they are listed. */
+export type FolderActionId = `go.folder${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`;
+export const FOLDER_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
+const folderId = (n: number) => `go.folder${n}` as FolderActionId;
 
 export type KeyActionGroup = 'Navigation' | 'Triage' | 'Jump to' | 'Application';
 
@@ -56,11 +72,45 @@ export const KEY_ACTIONS: readonly KeyActionMeta[] = [
   { id: 'conversation.snooze', label: 'Snooze…', group: 'Triage' },
   { id: 'conversation.tag', label: 'Tag…', group: 'Triage' },
   { id: 'conversation.reply', label: 'Reply', group: 'Triage', hint: 'Focuses the composer' },
+  {
+    id: 'conversation.note',
+    label: 'Internal note',
+    group: 'Triage',
+    hint: 'Only your team sees it',
+  },
+  {
+    id: 'conversation.macro',
+    label: 'Insert a macro…',
+    group: 'Triage',
+    hint: 'Opens the macro picker in the composer',
+  },
+  { id: 'conversation.assignMe', label: 'Assign to me', group: 'Triage' },
+  { id: 'conversation.assign', label: 'Assign…', group: 'Triage' },
+  { id: 'conversation.priority', label: 'Priority…', group: 'Triage' },
+  { id: 'conversation.mute', label: 'Mute / unmute', group: 'Triage' },
+  {
+    id: 'conversation.unread',
+    label: 'Mark unread',
+    group: 'Triage',
+    hint: 'And go back to the list',
+  },
+  {
+    id: 'conversation.select',
+    label: 'Select for bulk actions',
+    group: 'Triage',
+    hint: 'Adds the open conversation to the list selection',
+  },
 
   { id: 'go.inbox', label: 'All conversations', group: 'Jump to' },
   { id: 'go.mine', label: 'Assigned to me', group: 'Jump to' },
   { id: 'go.unassigned', label: 'Unassigned', group: 'Jump to' },
   { id: 'go.closed', label: 'Closed', group: 'Jump to' },
+  ...FOLDER_SLOTS.map((n) => ({
+    id: folderId(n),
+    label: `Folder ${n}`,
+    group: 'Jump to' as const,
+    hint: n === 1 ? 'Your sidebar folders, top to bottom' : undefined,
+  })),
 
   { id: 'compose.new', label: 'New conversation', group: 'Application' },
   { id: 'app.search', label: 'Search / command palette', group: 'Application' },
@@ -70,10 +120,49 @@ export const KEY_ACTIONS: readonly KeyActionMeta[] = [
     group: 'Application',
     hint: 'Searches the open thread rather than the page',
   },
+  { id: 'view.details', label: 'Show / hide details', group: 'Application' },
+  {
+    id: 'app.undo',
+    label: 'Undo',
+    group: 'Application',
+    hint: 'The last action that offered Undo',
+  },
   { id: 'app.help', label: 'Keyboard shortcuts', group: 'Application' },
-] as const;
+];
 
 export type Keymap = Record<KeyActionId, string[]>;
+
+/**
+ * The bindings every preset shares. Each comes from at least one of the apps
+ * the presets are modelled on (Gmail's x, z, m and ⇧U; Superhuman's ; for
+ * snippets), and none collides with a preset's own keys.
+ */
+const SHARED_BINDINGS = {
+  'conversation.assignMe': ['i'],
+  'conversation.assign': ['a'],
+  'conversation.priority': ['p'],
+  'conversation.mute': ['m'],
+  'conversation.unread': ['shift+u'],
+  'conversation.select': ['x'],
+  'conversation.note': ['n'],
+  'conversation.macro': [';'],
+  'view.details': [']'],
+  'app.undo': ['z'],
+  ...Object.fromEntries(FOLDER_SLOTS.map((n) => [folderId(n), [`g ${n}`]])),
+} as Pick<
+  Keymap,
+  | 'conversation.assignMe'
+  | 'conversation.assign'
+  | 'conversation.priority'
+  | 'conversation.mute'
+  | 'conversation.unread'
+  | 'conversation.select'
+  | 'conversation.note'
+  | 'conversation.macro'
+  | 'view.details'
+  | 'app.undo'
+  | FolderActionId
+>;
 
 export type PresetId = 'comms' | 'superhuman' | 'gmail';
 
@@ -113,6 +202,7 @@ export const PRESETS: Record<
       'app.search': ['mod+k'],
       'app.find': ['mod+f'],
       'app.help': ['?'],
+      ...SHARED_BINDINGS,
     },
   },
   superhuman: {
@@ -135,6 +225,7 @@ export const PRESETS: Record<
       'app.search': ['mod+k'],
       'app.find': ['mod+f'],
       'app.help': ['?'],
+      ...SHARED_BINDINGS,
     },
   },
   gmail: {
@@ -158,6 +249,7 @@ export const PRESETS: Record<
       'app.search': ['/', 'mod+k'],
       'app.find': ['mod+f'],
       'app.help': ['?'],
+      ...SHARED_BINDINGS,
     },
   },
 };
@@ -208,7 +300,10 @@ export function chordFromEvent(
   if (e.altKey) parts.push('alt');
 
   const printable = e.key.length === 1 && e.key !== ' ';
-  if (e.shiftKey && !printable) parts.push('shift');
+  // A shifted LETTER is still recorded as shift+letter: the key value is just
+  // its capital, and lowercasing it below would make ⇧U and u the same chord.
+  const letter = /^[a-z]$/i.test(e.key);
+  if (e.shiftKey && (!printable || letter)) parts.push('shift');
 
   const key = e.key === ' ' ? 'space' : e.key.toLowerCase();
   parts.push(key);

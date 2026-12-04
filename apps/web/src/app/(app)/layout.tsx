@@ -5,6 +5,8 @@ import {
   listUnhealthyConnections,
   listSavedViews,
   listTags,
+  listAgents,
+  listMacros,
 } from '@/server/queries';
 import { Sidebar } from '@/components/app/sidebar';
 import { RealtimeProvider } from '@/components/app/realtime-provider';
@@ -27,15 +29,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Read the row rather than the JWT: the token snapshots name/image/role at
   // sign-in, so a profile edit would otherwise not show up until the next login.
   const user = await requireDbUser();
-  const [counts, inboxRows, unhealthy, viewRows, tagRows, pending, features] = await Promise.all([
-    inboxCounts(user.id),
-    listInboxes(),
-    listUnhealthyConnections(),
-    listSavedViews(user.id),
-    listTags(),
-    pendingCount(),
-    getOptionalFeatures(db),
-  ]);
+  const [counts, inboxRows, unhealthy, viewRows, tagRows, pending, features, agentRows, macroRows] =
+    await Promise.all([
+      inboxCounts(user.id),
+      listInboxes(),
+      listUnhealthyConnections(),
+      listSavedViews(user.id),
+      listTags(),
+      pendingCount(),
+      getOptionalFeatures(db),
+      // For the palette's thread actions (assign to…, macro:…). Cached per
+      // render, so the pages that also need them don't query twice.
+      listAgents(),
+      listMacros(),
+    ]);
 
   /**
    * Turn a folder's stored filters back into an inbox URL. Every field the
@@ -118,6 +125,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </div>
       <CommandPalette
         tags={tagRows.map((t) => ({ id: t.id, name: t.name }))}
+        agents={agentRows.map((a) => ({ id: a.id, name: a.name, email: a.email }))}
+        macros={macroRows.map((m) => ({ id: m.id, name: m.name }))}
         isAdmin={can(user, 'automations.manage')}
       />
       <NewConversation

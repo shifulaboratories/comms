@@ -354,8 +354,7 @@ function pinnedFor(userId: string | undefined) {
 function orderFor(sort: ConversationFilter['sort'], status?: ConversationFilter['status']) {
   // The question you have in the snoozed view is "what comes back next", not
   // "what was said most recently".
-  if (status === 'snoozed')
-    return [asc(conversations.snoozedUntil), desc(conversations.lastMessageAt)];
+  if (status === 'snoozed') return [asc(conversations.snoozedUntil), desc(conversations.lastMessageAt)];
 
   if (sort === 'oldest') {
     return [asc(conversations.lastMessageAt), asc(conversations.createdAt)];
@@ -768,13 +767,7 @@ export async function getPersonContext(
 
 export interface ThreadMedia {
   photos: { id: string; fileName: string | null; at: Date }[];
-  files: {
-    id: string;
-    fileName: string | null;
-    mimeType: string | null;
-    sizeBytes: number | null;
-    at: Date;
-  }[];
+  files: { id: string; fileName: string | null; mimeType: string | null; sizeBytes: number | null; at: Date }[];
   links: { url: string; at: Date; fromThem: boolean }[];
 }
 
@@ -1083,7 +1076,10 @@ export async function getIntroContext(
           .where(eq(conversations.contactId, contactId))
       : Promise.resolve([{ n: 0 }]),
     db.query.messages.findFirst({
-      where: and(eq(messages.conversationId, conversationId), eq(messages.direction, 'inbound')),
+      where: and(
+        eq(messages.conversationId, conversationId),
+        eq(messages.direction, 'inbound'),
+      ),
       orderBy: [asc(messages.createdAt)],
       columns: { body: true, createdAt: true },
     }),
@@ -1095,6 +1091,7 @@ export async function getIntroContext(
     firstInboundAt: firstInbound?.createdAt ?? null,
   };
 }
+
 
 /**
  * What the AI remembers for the details panel: facts about the person and

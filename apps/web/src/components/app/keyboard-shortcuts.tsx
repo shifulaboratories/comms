@@ -9,10 +9,22 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { updateConversation } from '@/server/actions/inbox';
 import { siblingConversationId } from '@/lib/inbox-nav';
 import { prefetchConversation } from '@/lib/prefetch';
-import { undoToast } from '@/lib/undo';
+import { undoLast, undoToast } from '@/lib/undo';
+import { triage } from '@/lib/triage';
+import { folderHref } from '@/lib/folder-nav';
+import { patchRow } from '@/lib/live-store';
+import { useCurrentUser } from '@/components/app/realtime-provider';
+import { markUnread } from '@/server/actions/inbox';
 import { useKeymap } from '@/components/app/keymap-provider';
 import { useGlobalShortcuts } from '@/lib/use-global-shortcuts';
-import { KEY_ACTIONS, formatBinding, isMacPlatform, type KeyActionGroup } from '@/lib/keymap';
+import {
+  FOLDER_SLOTS,
+  KEY_ACTIONS,
+  formatBinding,
+  isMacPlatform,
+  type KeyActionGroup,
+  type FolderActionId,
+} from '@/lib/keymap';
 
 /**
  * The one global shortcut listener.
@@ -36,6 +48,29 @@ export function KeyboardShortcuts() {
   // Focus mode has its own stack: next/prev/close mean something different
   // there, so those bindings are forwarded to it instead of handled here.
   const inFocusMode = pathname.startsWith('/focus');
+
+  const me = useCurrentUser();
+  const send = (name: string, detail?: unknown) =>
+    window.dispatchEvent(
+      detail === undefined ? new Event(name) : new CustomEvent(name, { detail }),
+    );
+
+  /** Handlers that work in Focus too: they act on the composer or the toast. */
+  const composeHandlers = {
+    'conversation.note': () => send('comms:compose-note'),
+    'conversation.macro': () => send('comms:compose-macro'),
+    'app.undo': () => undoLast(),
+  };
+
+  const folderHandlers = Object.fromEntries(
+    FOLDER_SLOTS.map((n) => [
+      `go.folder${n}` as FolderActionId,
+      () => {
+        const href = folderHref(n);
+        if (href) router.push(href);
+      },
+    ]),
+  ) as Record<FolderActionId, () => void>;
 
   const go = (direction: 1 | -1) => {
     const next = siblingConversationId(activeId, direction);
@@ -74,8 +109,31 @@ export function KeyboardShortcuts() {
           'compose.new': () => window.dispatchEvent(new Event('comms:new-conversation')),
           'app.search': () => window.dispatchEvent(new Event('comms:open-palette')),
           'app.help': () => setHelpOpen((o) => !o),
+          ...composeHandlers,
         }
       : {
+          ...composeHandlers,
+          ...folderHandlers,
+          'conversation.assignMe': onOpen(() => {
+            if (me) triage(activeId!, { assigneeId: me.id }, 'Assigned to you');
+          }),
+          'conversation.assign': onOpen(() => send('comms:open-palette', { query: 'assign ' })),
+          'conversation.priority': onOpen(() => send('comms:open-palette', { query: 'priority ' })),
+          'conversation.mute': onOpen(() => send('comms:toggle-mute')),
+          'conversation.unread': onOpen(() => {
+            const id = activeId!;
+            // Leave first: the open thread marks itself read.
+            router.push('/inbox');
+            patchRow<{ id: string; unreadCount?: number }>(id, (r) => ({
+              ...r,
+              unreadCount: Math.max(r.unreadCount ?? 0, 1),
+            }));
+            void markUnread(id).then((res) => {
+              if (!res.ok) toast.error(res.error);
+            });
+          }),
+          'conversation.select': onOpen(() => send('comms:toggle-select', activeId)),
+          'view.details': () => send('comms:toggle-details'),
           'nav.next': () => go(1),
           'nav.prev': () => go(-1),
           'nav.back': () => {
@@ -86,6 +144,7 @@ export function KeyboardShortcuts() {
             // Close, then advance to the next conversation — the game loop.
             const id = activeId!;
             const next = siblingConversationId(activeId, 1) ?? siblingConversationId(activeId, -1);
+            patchRow<{ id: string; status?: string }>(id, (r) => ({ ...r, status: 'closed' }));
             void updateConversation({ id, status: 'closed' }).then((res) => {
               if (!res.ok) toast.error(res.error);
               else
@@ -118,8 +177,14 @@ export function KeyboardShortcuts() {
   );
 
   const isMac = isMacPlatform();
-  const groups = KEY_ACTIONS.reduce<Record<string, typeof KEY_ACTIONS>>((acc, action) => {
-    acc[action.group] = [...(acc[action.group] ?? []), action];
+  // Nine folder rows would bury everything else in the cheat sheet: show the
+  // first as the pattern for all of them.
+  const groups = KEY_ACTIONS.filter(
+    (a) => !a.id.startsWith('go.folder') || a.id === 'go.folder1',
+  ).reduce<Record<string, typeof KEY_ACTIONS>>((acc, action) => {
+    const shown =
+      action.id === 'go.folder1' ? { ...action, label: 'Folder 1 to 9 (by number)' } : action;
+    acc[action.group] = [...(acc[action.group] ?? []), shown];
     return acc;
   }, {});
 

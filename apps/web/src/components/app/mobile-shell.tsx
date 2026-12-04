@@ -81,10 +81,34 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
 /** Wraps the ticket panel: inline on lg+, right slide-over below lg. */
 export function DetailsPaneShell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  // On wide screens the pane is inline; hiding it gives the thread the room.
+  // Remembered per browser, like the sidebar width.
+  const [hiddenWide, setHiddenWide] = useState(false);
   const pathname = usePathname();
 
   useEffect(() => {
-    const toggle = () => setOpen((o) => !o);
+    try {
+      setHiddenWide(window.localStorage.getItem('comms:details-hidden') === '1');
+    } catch {
+      /* storage unavailable: start shown */
+    }
+  }, []);
+
+  useEffect(() => {
+    const toggle = () => {
+      if (window.matchMedia('(min-width: 1024px)').matches) {
+        setHiddenWide((h) => {
+          try {
+            window.localStorage.setItem('comms:details-hidden', h ? '0' : '1');
+          } catch {
+            /* not persisted, still toggled */
+          }
+          return !h;
+        });
+      } else {
+        setOpen((o) => !o);
+      }
+    };
     window.addEventListener('comms:toggle-details', toggle);
     return () => window.removeEventListener('comms:toggle-details', toggle);
   }, []);
@@ -106,6 +130,7 @@ export function DetailsPaneShell({ children }: { children: React.ReactNode }) {
           'fixed inset-y-0 right-0 z-50 transition-transform duration-250 ease-smooth',
           'lg:static lg:z-auto lg:translate-x-0 lg:transition-none',
           open ? 'translate-x-0 shadow-xl' : 'translate-x-full',
+          hiddenWide && 'lg:hidden',
         )}
       >
         {children}

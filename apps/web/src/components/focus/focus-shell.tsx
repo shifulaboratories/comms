@@ -175,18 +175,18 @@ export function FocusShell({
   }, [arrowsFree, advance, back]);
 
   return (
-    <div className="bg-background fixed inset-0 z-50 flex flex-col">
+    <div className="fixed inset-0 z-50 flex flex-col bg-background">
       {/* Minimal top strip: exit, queue name, progress, prev/next. */}
-      <header className="bg-surface/80 flex h-12 shrink-0 items-center gap-2 border-b px-3 backdrop-blur-xl">
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-surface/80 px-3 backdrop-blur-xl">
         <Link
           href={exitHref}
-          className="text-muted-foreground hover:bg-accent hover:text-foreground rounded-lg p-1.5 transition-colors"
+          className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           aria-label="Exit focus mode"
           title="Exit (Esc)"
         >
           <X className="h-4 w-4" />
         </Link>
-        <span className="type-caption text-muted-foreground font-medium">{queueLabel}</span>
+        <span className="type-caption font-medium text-muted-foreground">{queueLabel}</span>
 
         {thread && (
           <>
@@ -194,7 +194,7 @@ export function FocusShell({
             <span className="min-w-0 truncate text-[13px] font-semibold tracking-[-0.01em]">
               {thread.name}
             </span>
-            <span className="tabular bg-secondary text-muted-foreground hidden shrink-0 rounded-md px-1.5 py-px font-mono text-[11px] sm:inline">
+            <span className="tabular hidden shrink-0 rounded-md bg-secondary px-1.5 py-px font-mono text-[11px] text-muted-foreground sm:inline">
               #{thread.number}
             </span>
           </>
@@ -202,7 +202,7 @@ export function FocusShell({
 
         <div className="ml-auto flex items-center gap-1">
           {total > 0 && index >= 0 && (
-            <span className="tabular text-muted-foreground mr-1 text-[12px] font-medium">
+            <span className="tabular mr-1 text-[12px] font-medium text-muted-foreground">
               {index + 1} <span className="text-muted-foreground/50">of</span> {total}
             </span>
           )}
@@ -230,7 +230,7 @@ export function FocusShell({
             <Button size="sm" onClick={closeAndAdvance} className="ml-1">
               <Check className="h-3.5 w-3.5" />
               Close
-              <kbd className="border-primary-foreground/25 ml-0.5 hidden rounded border px-1 text-[10px] opacity-70 md:inline">
+              <kbd className="ml-0.5 hidden rounded border border-primary-foreground/25 px-1 text-[10px] opacity-70 md:inline">
                 e
               </kbd>
             </Button>
@@ -260,12 +260,12 @@ export function FocusShell({
         </div>
       ) : (
         <div className="flex flex-1 items-center justify-center p-8">
-          <div className={cn('animate-slide-up max-w-[340px] text-center')}>
-            <div className="bg-primary text-primary-foreground mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl">
+          <div className={cn('max-w-[340px] animate-slide-up text-center')}>
+            <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-foreground">
               <PartyPopper className="h-6 w-6" />
             </div>
             <h2 className="text-[15px] font-semibold tracking-[-0.01em]">The stack is clear</h2>
-            <p className="text-muted-foreground mt-1.5 text-[13px] leading-relaxed">
+            <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
               Nothing left in {queueLabel.toLowerCase()}. That's the whole point of this screen.
             </p>
             <Button asChild className="mt-5">

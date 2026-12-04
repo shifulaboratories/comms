@@ -272,6 +272,22 @@ export function ConversationListPane({
     });
   }
 
+  // `x` on an open conversation adds it to (or takes it out of) the selection.
+  useEffect(() => {
+    const onToggle = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      if (!id) return;
+      setSelected((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+    };
+    window.addEventListener('comms:toggle-select', onToggle);
+    return () => window.removeEventListener('comms:toggle-select', onToggle);
+  }, []);
+
   function bulk(patch: { status?: 'open' | 'pending' | 'closed' }) {
     const ids = Array.from(selected);
     // Capture what each row was BEFORE the change, so Undo can put every
