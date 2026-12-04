@@ -69,7 +69,24 @@ export type ConversationFilter = {
   currentUserId?: string;
   /** Only these conversations — how a realtime update fetches the rows it touched. */
   ids?: string[];
+  /** Rows to return; 100 when not given, never more than 500. */
+  limit?: number;
+  /**
+   * Keyset paging by recency, the order the list shows: `older` walks from
+   * newest to oldest, `newer` the other way (the "Oldest first" sort). With
+   * `at`/`id`, starts strictly after that row. Overrides `sort` for ordering.
+   */
+  page?: { direction: 'older' | 'newer'; at?: string; id?: string };
 };
+
+/** The time the list sorts a row by: its last message, else when it began. */
+const RECENCY = sql`coalesce(${conversations.lastMessageAt}, ${conversations.createdAt})`;
+/**
+ * The same, at the millisecond precision a cursor survives the trip to the
+ * browser with. Paging on the raw microseconds would skip a row that shares
+ * its millisecond with the cursor row.
+ */
+const RECENCY_MS = sql`date_trunc('milliseconds', ${RECENCY})`;
 
 /**
  * True when some outbound message has been read and nothing inbound arrived
@@ -227,6 +244,14 @@ function buildConversationWhere(filter: ConversationFilter) {
   const where = [];
 
   if (filter.ids) where.push(inArray(conversations.id, filter.ids.length ? filter.ids : ['']));
+  if (filter.page?.at && filter.page.id) {
+    const at = new Date(filter.page.at);
+    where.push(
+      filter.page.direction === 'older'
+        ? sql`(${RECENCY_MS}, ${conversations.id}) < (${at}, ${filter.page.id})`
+        : sql`(${RECENCY_MS}, ${conversations.id}) > (${at}, ${filter.page.id})`,
+    );
+  }
 
   if (filter.status === 'active') {
     where.push(inArray(conversations.status, INBOX_STATUSES));
@@ -372,14 +397,19 @@ function orderFor(sort: ConversationFilter['sort'], status?: ConversationFilter[
 export async function listConversations(filter: ConversationFilter = {}) {
   const where = buildConversationWhere(filter);
   const pinned = pinnedFor(filter.currentUserId);
-  const order = orderFor(filter.sort, filter.status);
+  const order = filter.page
+    ? filter.page.direction === 'older'
+      ? [desc(RECENCY_MS), desc(conversations.id)]
+      : [asc(RECENCY_MS), asc(conversations.id)]
+    : orderFor(filter.sort, filter.status);
 
   return db.query.conversations.findMany({
     where: where.length ? and(...where) : undefined,
     // Pinned rows sort ahead of everything else but keep their normal order
     // among themselves — a pin promotes a thread, it doesn't freeze it.
-    orderBy: filter.pinnedFirst && filter.currentUserId ? [desc(pinned), ...order] : order,
-    limit: 100,
+    orderBy:
+      filter.pinnedFirst && filter.currentUserId && !filter.page ? [desc(pinned), ...order] : order,
+    limit: Math.max(1, Math.min(filter.limit ?? 100, 500)),
     // Carried on every row so the client-side filter can apply the same rule
     // the server does without a second round trip.
     extras: {
@@ -402,6 +432,38 @@ export async function listConversations(filter: ConversationFilter = {}) {
       bundle: { columns: { id: true, name: true } },
     },
   });
+}
+
+/**
+ * What the inbox list starts with: enough of every folder to work in without
+ * a round trip. Taken per status, so a busy closed folder can't crowd open
+ * conversations out (one shared "latest 100" used to do exactly that), plus
+ * your drafts and pins wherever they sit. The list pages in the rest on
+ * scroll.
+ */
+export async function loadWorkingSet(userId: string) {
+  const [active, snoozed, closed, mine] = await Promise.all([
+    listConversations({ status: 'active', limit: 300, page: { direction: 'older' } }),
+    listConversations({ status: 'snoozed', limit: 100, page: { direction: 'older' } }),
+    listConversations({ status: 'closed', limit: 50, page: { direction: 'older' } }),
+    db
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(
+        or(
+          sql`exists (select 1 from ${drafts} d where d.conversation_id = ${conversations.id}
+            and d.user_id = ${userId} and length(btrim(d.body)) > 0)`,
+          sql`exists (select 1 from ${conversationPins} p where p.conversation_id = ${conversations.id}
+            and p.user_id = ${userId})`,
+        ),
+      )
+      .limit(200),
+  ]);
+  const rows = [...active, ...snoozed, ...closed];
+  const have = new Set(rows.map((r) => r.id));
+  const missing = mine.map((r) => r.id).filter((id) => !have.has(id));
+  if (missing.length) rows.push(...(await listConversations({ status: 'all', ids: missing })));
+  return rows;
 }
 
 /** Live count for one saved view — powers the sidebar badges. */

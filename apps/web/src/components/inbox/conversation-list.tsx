@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useState, useTransition, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -43,6 +43,10 @@ import { conversationName, nameForInitials } from '@/lib/naming';
 import { matchesFolder } from '@/lib/conversation-folder';
 import { cn, initials } from '@/lib/utils';
 import { useLiveRows } from '@/lib/live-store';
+import { loadConversationPage, searchConversationRows } from '@/server/actions/list';
+import type { ConversationFilter } from '@/server/queries';
+
+type ConversationFilterInput = Omit<ConversationFilter, 'currentUserId' | 'ids' | 'limit' | 'page'>;
 import { listTime, relativeTime } from '@/lib/format';
 import type { ConversationListItem } from '@/server/queries';
 
@@ -211,9 +215,25 @@ export function ConversationListPane({
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
+  // Rows fetched beyond the server's working set: pages loaded by scrolling,
+  // and matches from searching the whole archive.
+  const [extraRows, setExtraRows] = useState<Map<string, ConversationListItem>>(() => new Map());
+  const addRows = useCallback((rows: ConversationListItem[]) => {
+    if (rows.length === 0) return;
+    setExtraRows((prev) => {
+      const next = new Map(prev);
+      for (const r of rows) next.set(r.id, r);
+      return next;
+    });
+  }, []);
+  const combined = useMemo(() => {
+    if (extraRows.size === 0) return serverConversations;
+    const have = new Set(serverConversations.map((c) => c.id));
+    return [...serverConversations, ...[...extraRows.values()].filter((r) => !have.has(r.id))];
+  }, [serverConversations, extraRows]);
   // Realtime patches over the server's rows: a new message moves its row
   // without re-rendering the whole inbox.
-  const conversations = useLiveRows(serverConversations);
+  const conversations = useLiveRows(combined, serverConversations);
   const draftIds = useMemo(() => new Set(draftConversationIds), [draftConversationIds]);
 
   // Pins are held locally so a click reorders the list on the same frame the
@@ -258,6 +278,40 @@ export function ConversationListPane({
   }
 
   const [query, setQuery] = useState('');
+
+  // The search box filters the loaded rows instantly, and also asks the server
+  // to search everything (message bodies, older threads, phone numbers), so a
+  // match that isn't loaded yet still turns up a moment later.
+  const [archiveMatches, setArchiveMatches] = useState<{ q: string; ids: Set<string> } | null>(
+    null,
+  );
+  const [searchingArchive, setSearchingArchive] = useState(false);
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setArchiveMatches(null);
+      setSearchingArchive(false);
+      return;
+    }
+    let cancelled = false;
+    setSearchingArchive(true);
+    const t = setTimeout(() => {
+      void searchConversationRows(q)
+        .then((rows) => {
+          if (cancelled) return;
+          addRows(rows);
+          setArchiveMatches({ q, ids: new Set(rows.map((r) => r.id)) });
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setSearchingArchive(false);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [query, addRows]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkPending, startBulk] = useTransition();
 
@@ -380,7 +434,9 @@ export function ConversationListPane({
         return false;
       // Shared with the server filter so the list and the sidebar counts can
       // never disagree about what is in the inbox.
-      if (!matchesFolder(c.status, statusFilter, draftIds.has(c.id))) return false;
+      // A search looks in every folder: when you're hunting for a thread you
+      // rarely know (or care) whether it was closed or snoozed.
+      if (!query && !matchesFolder(c.status, statusFilter, draftIds.has(c.id))) return false;
       if (priorityFilter.length && !priorityFilter.includes(c.priority)) return false;
       if (slaFilter && !c.slaBreachedAt) return false;
       if (unreadFilter && c.unreadCount === 0) return false;
@@ -406,7 +462,8 @@ export function ConversationListPane({
         const hay = `${c.contact?.displayName ?? ''} ${c.title ?? ''} ${
           c.contact?.identities?.map((i) => `${i.value} ${i.rawValue ?? ''}`).join(' ') ?? ''
         } ${c.lastMessagePreview ?? ''}`.toLowerCase();
-        if (!hay.includes(query.toLowerCase())) return false;
+        const archiveHit = archiveMatches?.q === query.trim() && archiveMatches.ids.has(c.id);
+        if (!hay.includes(query.toLowerCase()) && !archiveHit) return false;
       }
       return true;
     });
@@ -449,6 +506,7 @@ export function ConversationListPane({
     kindFilter,
     wordsFilter.join(','),
     query,
+    archiveMatches,
     currentUserId,
     // Arrays are rebuilt each render; compare by value to avoid a render loop.
     tagFilter.join(','),
@@ -640,6 +698,80 @@ export function ConversationListPane({
     { label: 'Closed', href: '/inbox?status=closed', key: 'closed' },
   ];
 
+  // ---- Paging past the working set ------------------------------------------
+  // The pane holds a working set and filters it locally. When you scroll to
+  // the bottom of a folder, the next page comes from the server with the same
+  // filter, starting after the last row you can see.
+  const listRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const filterKey = searchParams.toString();
+  const [exhausted, setExhausted] = useState<Set<string>>(() => new Set());
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loadingMoreRef = useRef(false);
+  const canLoadMore = !query && !exhausted.has(filterKey);
+
+  const loadMore = useCallback(async () => {
+    if (loadingMoreRef.current || !canLoadMore) return;
+    const direction = sort === 'oldest' ? 'newer' : 'older';
+    const at = (c: ConversationListItem) => new Date(c.lastMessageAt ?? c.createdAt).getTime();
+    // The edge of what is loaded for this filter, in recency order.
+    let edge: ConversationListItem | null = null;
+    for (const c of filtered) {
+      if (!edge) edge = c;
+      else if (direction === 'older' ? at(c) < at(edge) || (at(c) === at(edge) && c.id < edge.id)
+        : at(c) > at(edge) || (at(c) === at(edge) && c.id > edge.id))
+        edge = c;
+    }
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    const key = filterKey;
+    try {
+      const page = await loadConversationPage({
+        filter: {
+          status: statusFilter as ConversationFilterInput['status'],
+          assignee: assignee ?? undefined,
+          kind: (kindFilter ?? undefined) as ConversationFilterInput['kind'],
+          bodyContains: wordsFilter,
+          inboxId: inboxFilter ?? undefined,
+          tagIds: tagFilter,
+          priorityIn: priorityFilter as ConversationFilterInput['priorityIn'],
+          slaBreached: slaFilter || undefined,
+          unreadOnly: unreadFilter || undefined,
+          readNoReply: seenFilter || undefined,
+          has: (hasFilter ?? undefined) as ConversationFilterInput['has'],
+        },
+        viewId,
+        after: edge
+          ? { at: new Date(edge.lastMessageAt ?? edge.createdAt).toISOString(), id: edge.id }
+          : null,
+        direction,
+      });
+      addRows(page.rows);
+      if (!page.hasMore) setExhausted((prev) => new Set(prev).add(key));
+    } catch {
+      // Leave it retryable: the button stays, the next scroll tries again.
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canLoadMore, filtered, filterKey, sort, viewId, addRows]);
+
+  useEffect(() => {
+    if (!canLoadMore) return;
+    const root = listRef.current;
+    const target = moreRef.current;
+    if (!root || !target) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) void loadMore();
+      },
+      { root, rootMargin: '0px 0px 600px 0px' },
+    );
+    io.observe(target);
+    return () => io.disconnect();
+  }, [canLoadMore, loadMore]);
+
   // A truly empty Active queue (no filters, no search) is an achievement.
   const inboxZero =
     filtered.length === 0 && !query && !assignee && statusFilter === 'active' && !inboxFilter;
@@ -779,7 +911,7 @@ export function ConversationListPane({
         )}
       </AnimatePresence>
 
-      <div className="pane-x min-h-0 flex-1 overflow-y-auto pb-2">
+      <div ref={listRef} className="pane-x min-h-0 flex-1 overflow-y-auto pb-2">
         {inboxZero ? (
           <div className="animate-slide-up flex flex-col items-center justify-center gap-3.5 px-6 py-20 text-center">
             <div className="bg-primary text-primary-foreground grid h-14 w-14 place-items-center rounded-2xl">
@@ -941,6 +1073,9 @@ export function ConversationListPane({
                       <Link
                         key={c.id}
                         href={`/inbox/${c.id}`}
+                        // Rows off-screen skip layout and paint until scrolled
+                        // to: a few hundred rows render like a few dozen.
+                        style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 76px' }}
                         className={cn(
                           'group relative flex gap-3 rounded-xl px-3 py-3 transition-colors duration-150',
                           active
@@ -1181,6 +1316,24 @@ export function ConversationListPane({
                   })}
               </div>
             ))}
+          </div>
+        )}
+        {(canLoadMore || loadingMore || (query && searchingArchive)) && (
+          <div ref={moreRef} className="flex justify-center py-3">
+            {query ? (
+              <span className="type-caption text-muted-foreground">
+                Searching every folder and message…
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void loadMore()}
+                disabled={loadingMore}
+                className="type-caption text-muted-foreground hover:text-foreground rounded-full px-3 py-1 transition-colors disabled:opacity-60"
+              >
+                {loadingMore ? 'Loading…' : 'Load more'}
+              </button>
+            )}
           </div>
         )}
       </div>

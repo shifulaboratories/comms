@@ -1,7 +1,7 @@
 import { resolvePreferences } from '@comms/db';
 import { requireDbUser } from '@/lib/session';
 import {
-  listConversations,
+  loadWorkingSet,
   listInboxes,
   listTags,
   listAgents,
@@ -21,8 +21,8 @@ export default async function InboxLayout({ children }: { children: React.ReactN
   const [conversations, inboxRows, tagRows, agentRows, viewRows, draftIds, pinnedIds] =
     await Promise.all([
       // Load the working set once; the pane filters and sorts it client-side so
-      // every filter change is instant.
-      listConversations({ status: 'all' }),
+      // every filter change is instant. Scrolling past it pages in more.
+      loadWorkingSet(user.id),
       listInboxes(),
       listTags(),
       listAgents(),

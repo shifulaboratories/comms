@@ -136,9 +136,17 @@ export function usePropsTime(props: unknown): number {
 }
 
 /** Server list rows with newer patches swapped in and new conversations added. */
-export function useLiveRows<T extends Versioned>(serverRows: T[]): T[] {
+export function useLiveRows<T extends Versioned>(
+  serverRows: T[],
+  /**
+   * What the "server props arrived" time is taken from. Defaults to the rows,
+   * but a list that appends pages of its own passes its original server rows,
+   * so loading a page doesn't make older patches look stale.
+   */
+  stampFrom: unknown = serverRows,
+): T[] {
   const v = useLiveVersion();
-  const propsAt = usePropsTime(serverRows);
+  const propsAt = usePropsTime(stampFrom);
   return useMemo(() => {
     rememberBaseline(serverRows);
     const byId = new Map(serverRows.map((r) => [r.id, r]));
