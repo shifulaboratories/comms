@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import { hasPage } from '@/lib/thread-pages';
 
 /**
@@ -13,6 +14,8 @@ import { hasPage } from '@/lib/thread-pages';
  * list filters what it holds and `InboxPane` draws the thread from the local
  * copy. Everything else is an ordinary navigation.
  */
+
+const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
 let fullscreenLayout = false;
 let enabled = true;
@@ -49,7 +52,9 @@ export function canSoftNavigate(href: string): boolean {
   const id = decodeURIComponent(m[1]!);
   // Back to the page the server rendered: an ordinary navigation, so it is
   // re-rendered if it has gone stale rather than shown as it was.
-  return id !== renderedThread && hasPage(id);
+  // Offline, though, the page as it was beats an error page.
+  if (id === renderedThread) return isOffline();
+  return hasPage(id);
 }
 
 export function softNavigate(href: string): void {
@@ -62,7 +67,31 @@ export function softNavigate(href: string): void {
 /** `router.push`, but without a page render when the browser can draw it. */
 export function inboxNavigate(router: { push: (href: string) => void }, href: string): void {
   if (canSoftNavigate(href)) softNavigate(href);
-  else router.push(href);
+  else if (!isOffline()) router.push(href);
+  else {
+    // Offline, moving on to a thread this browser doesn't hold (j/k, close
+    // and advance): land on the list rather than stay on the one just closed.
+    const list = '/inbox' + window.location.search;
+    if (
+      /^\/inbox\/[^/]+$/.test(new URL(href, window.location.href).pathname) &&
+      canSoftNavigate(list)
+    )
+      softNavigate(list);
+    else blockedOffline();
+  }
+}
+
+/**
+ * Offline, a navigation the browser can't draw would fall through to the
+ * browser's own error page and lose the inbox. Say so and stay put instead.
+ */
+export function blockedOffline(): boolean {
+  if (!isOffline()) return false;
+  toast("You're offline", {
+    id: 'offline-nav',
+    description: "This isn't saved on this device yet. It opens once you're back online.",
+  });
+  return true;
 }
 
 /**
@@ -72,7 +101,13 @@ export function inboxNavigate(router: { push: (href: string) => void }, href: st
 export function useInboxRouter() {
   const router = useRouter();
   return useMemo(
-    () => ({ ...router, push: (href: string) => inboxNavigate(router, href) }),
+    () => ({
+      ...router,
+      push: (href: string) => inboxNavigate(router, href),
+      // Called through, not copied: `OfflineStatus` wraps the router's own
+      // refresh, and a copy taken before that would skip its offline guard.
+      refresh: () => router.refresh(),
+    }),
     [router],
   );
 }

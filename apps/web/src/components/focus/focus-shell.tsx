@@ -11,7 +11,7 @@ import type { ThreadMessage } from '@/components/inbox/message-thread';
 import type { MacroOption } from '@/components/inbox/macro-picker';
 import type { SharedDraftItem } from '@/components/inbox/shared-drafts';
 import type { BusinessHours } from '@/lib/availability';
-import { updateConversation } from '@/server/actions/inbox';
+import { updateConversation } from '@/lib/offline-queue';
 import { undoToast } from '@/lib/undo';
 import { cn } from '@/lib/utils';
 import { useKeymap } from '@/components/app/keymap-provider';

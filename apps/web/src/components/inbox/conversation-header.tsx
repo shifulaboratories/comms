@@ -15,7 +15,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { updateConversation, setFollowUp, setMuted } from '@/server/actions/inbox';
+import { setFollowUp } from '@/server/actions/inbox';
+import { updateConversation, setMuted } from '@/lib/offline-queue';
 import { setPinned, togglePin } from '@/server/actions/pins';
 import { PresenceBar } from '@/components/inbox/presence-bar';
 import { SNOOZE_PRESETS, FOLLOW_UP_PRESETS } from '@/lib/snooze';
@@ -91,8 +92,16 @@ export function ConversationHeader({
         patchRow<{ id: string; status?: string }>(conversationId, (r) => ({ ...r, status: prev }));
         toast.error(res.error);
       } else if (goNext !== null) {
-        undoToast('Conversation closed', () =>
-          updateConversation({ id: conversationId, status: prev as 'open' | 'pending' }),
+        undoToast(
+          'Conversation closed',
+          () => updateConversation({ id: conversationId, status: prev as 'open' | 'pending' }),
+          {
+            onUndone: () =>
+              patchRow<{ id: string; status?: string }>(conversationId, (r) => ({
+                ...r,
+                status: prev,
+              })),
+          },
         );
       } else {
         router.refresh();
@@ -127,10 +136,17 @@ export function ConversationHeader({
   function toggleMute() {
     const next = !muted;
     setMutedLocal(next);
+    const mutedAt = (m: boolean) => (r: { id: string; mutedAt?: unknown }) => ({
+      ...r,
+      mutedAt: m ? new Date().toISOString() : null,
+    });
+    // The list row too, so a thread muted offline still reads as muted there.
+    patchRow(conversationId, mutedAt(next));
     start(async () => {
       const res = await setMuted(conversationId, next);
       if (!res.ok) {
         setMutedLocal(!next);
+        patchRow(conversationId, mutedAt(!next));
         toast.error(res.error);
         return;
       }
@@ -206,12 +222,17 @@ export function ConversationHeader({
         patchRow<{ id: string; status?: string }>(conversationId, (r) => ({ ...r, status: prev }));
         toast.error(res.error);
       } else {
-        undoToast(`Snoozed until ${label.toLowerCase()}`, () =>
-          updateConversation({
-            id: conversationId,
-            status: (prev === 'closed' ? 'open' : prev) as 'open' | 'pending',
-            snoozedUntil: null,
-          }),
+        const back = (prev === 'closed' ? 'open' : prev) as 'open' | 'pending';
+        undoToast(
+          `Snoozed until ${label.toLowerCase()}`,
+          () => updateConversation({ id: conversationId, status: back, snoozedUntil: null }),
+          {
+            onUndone: () =>
+              patchRow<{ id: string; status?: string; snoozedUntil?: unknown }>(
+                conversationId,
+                (r) => ({ ...r, status: back, snoozedUntil: null }),
+              ),
+          },
         );
       }
     });

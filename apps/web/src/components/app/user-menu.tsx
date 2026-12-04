@@ -2,6 +2,7 @@
 
 import { signOut } from 'next-auth/react';
 import { clearLocalCache } from '@/lib/local-cache';
+import { clearQueue } from '@/lib/offline-queue';
 import { LogOut, Settings, Monitor, Moon, Sun, ChevronsUpDown } from 'lucide-react';
 import Link from 'next/link';
 import {
@@ -88,6 +89,7 @@ export function UserMenu({
         <DropdownMenuItem
           onClick={async () => {
             // Nothing of this person's may stay on a shared machine.
+            clearQueue();
             await clearLocalCache();
             await signOut({ callbackUrl: '/login' });
           }}

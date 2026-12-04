@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { clockTime, dayLabel } from '@/lib/format';
-import { markRead } from '@/server/actions/inbox';
+import { markRead } from '@/lib/offline-queue';
 import { reservedImageBox } from '@/lib/image-box';
 import { carriedAbove, oldestCursor } from '@/lib/thread-history';
 import { applyLivePatch, knownRow, patchRow } from '@/lib/live-store';

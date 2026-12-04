@@ -18,6 +18,7 @@ import { KeymapProvider } from '@/components/app/keymap-provider';
 import { KeyboardShortcuts } from '@/components/app/keyboard-shortcuts';
 import { AttentionBadge } from '@/components/app/attention-badge';
 import { LocalSync } from '@/components/app/local-sync';
+import { OfflineStatus } from '@/components/app/offline-status';
 import { localCacheEnabled } from '@/server/settings';
 import { NewConversation } from '@/components/inbox/new-conversation';
 import { MobileTopBar, SidebarShell } from '@/components/app/mobile-shell';
@@ -153,6 +154,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <KeyboardShortcuts />
       <AttentionBadge counts={{ ...counts, pending }} />
       <LocalSync userId={user.id} enabled={localCache} />
+      <OfflineStatus />
       </FeaturesProvider>
       </KeymapProvider>
     </RealtimeProvider>

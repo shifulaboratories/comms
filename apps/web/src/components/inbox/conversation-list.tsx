@@ -33,7 +33,7 @@ import { AnimatePresence, motion } from '@/components/ui/motion';
 import { extractOtpCode } from '@comms/core/correspondent';
 import { networkInfo } from '@comms/core/channels';
 import type { FolderQuery } from '@comms/db/query';
-import { bulkUpdateConversations } from '@/server/actions/inbox';
+import { bulkUpdateConversations } from '@/lib/offline-queue';
 import { dissolveBundle, restoreBundle } from '@/server/actions/bundles';
 import { setPinned, togglePin } from '@/server/actions/pins';
 import { matchesQuery } from '@/lib/folder-query';

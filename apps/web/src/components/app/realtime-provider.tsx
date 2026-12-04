@@ -6,6 +6,7 @@ import { liveDelta } from '@/server/actions/live';
 import { applyLivePatch, knownRow } from '@/lib/live-store';
 import { desktopAlertsEnabled, pickAlerts, showDesktopAlert } from '@/lib/desktop-notify';
 import { catchUp, persistDelta } from '@/lib/local-sync';
+import { replayQueue } from '@/lib/offline-queue';
 import type { ConversationListItem } from '@/server/queries';
 
 export type RealtimeEvent = {
@@ -163,14 +164,17 @@ export function RealtimeProvider({
     // The stream was down (server restart, network blip): whatever happened
     // meanwhile never arrived as events, so ask for it in one call.
     const recover = () => {
-      void catchUp().then((r) => {
-        const path = window.location.pathname;
-        const onInbox = path.startsWith('/inbox') || path.startsWith('/focus');
-        const open = openConversationId();
-        // The rows and messages are patched; the open thread's header and
-        // pages with their own server data still need a render.
-        if (r.status !== 'ok' || !onInbox || (open && r.changed.includes(open))) refresh();
-      });
+      // Changes made while offline reach the server before we ask what moved.
+      void replayQueue()
+        .then(() => catchUp())
+        .then((r) => {
+          const path = window.location.pathname;
+          const onInbox = path.startsWith('/inbox') || path.startsWith('/focus');
+          const open = openConversationId();
+          // The rows and messages are patched; the open thread's header and
+          // pages with their own server data still need a render.
+          if (r.status !== 'ok' || !onInbox || (open && r.changed.includes(open))) refresh();
+        });
     };
 
     const source = new EventSource('/api/events');

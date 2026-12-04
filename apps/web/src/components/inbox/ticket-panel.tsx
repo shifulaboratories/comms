@@ -26,7 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { updateConversation, toggleTag } from '@/server/actions/inbox';
+import { updateConversation, toggleTag } from '@/lib/offline-queue';
 import { createAndApplyTag } from '@/server/actions/views';
 import { renameInbox } from '@/server/actions/inboxes';
 import { setContactAttribute, updateContactDetails } from '@/server/actions/contacts';
@@ -438,7 +438,7 @@ export function TicketPanel({
                     optimistic(
                       () => setTagIds(active ? prev.filter((id) => id !== t.id) : [...prev, t.id]),
                       () => setTagIds(prev),
-                      () => toggleTag(conversation.id, t.id),
+                      () => toggleTag(conversation.id, t.id, !active),
                     );
                   }}
                   className={cn(

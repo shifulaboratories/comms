@@ -7,7 +7,7 @@ import { useInboxRouter } from '@/lib/soft-nav';
 import { toast } from 'sonner';
 import { Keyboard } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { updateConversation } from '@/server/actions/inbox';
+import { updateConversation } from '@/lib/offline-queue';
 import { siblingConversationId } from '@/lib/inbox-nav';
 import { prefetchConversation } from '@/lib/prefetch';
 import { undoLast, undoToast } from '@/lib/undo';
@@ -145,12 +145,20 @@ export function KeyboardShortcuts() {
             // Close, then advance to the next conversation — the game loop.
             const id = activeId!;
             const next = siblingConversationId(activeId, 1) ?? siblingConversationId(activeId, -1);
+            const reopen = () =>
+              patchRow<{ id: string; status?: string }>(id, (r) => ({ ...r, status: 'open' }));
             patchRow<{ id: string; status?: string }>(id, (r) => ({ ...r, status: 'closed' }));
             void updateConversation({ id, status: 'closed' }).then((res) => {
-              if (!res.ok) toast.error(res.error);
-              else
+              if (!res.ok) {
+                reopen();
+                toast.error(res.error);
+              } else
                 undoToast('Closed', () => updateConversation({ id, status: 'open' }), {
-                  onUndone: () => router.refresh(),
+                  // The row comes back at once, offline included.
+                  onUndone: () => {
+                    reopen();
+                    router.refresh();
+                  },
                 });
             });
             router.push(next ? `/inbox/${next}` : '/inbox');

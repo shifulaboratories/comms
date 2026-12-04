@@ -384,7 +384,15 @@ export async function updateConversation(input: {
   return { ok: true };
 }
 
-export async function toggleTag(conversationId: string, tagId: string): Promise<ActionResult> {
+/**
+ * Add or remove a tag. With `on`, it sets that state instead of flipping it,
+ * so a change replayed after being offline can't undo itself.
+ */
+export async function toggleTag(
+  conversationId: string,
+  tagId: string,
+  on?: boolean,
+): Promise<ActionResult> {
   await requireWriter();
   const existing = await db.query.conversationTags.findFirst({
     where: and(
@@ -392,6 +400,7 @@ export async function toggleTag(conversationId: string, tagId: string): Promise<
       eq(conversationTags.tagId, tagId),
     ),
   });
+  if (on === (existing !== undefined)) return { ok: true };
   if (existing) {
     await db
       .delete(conversationTags)

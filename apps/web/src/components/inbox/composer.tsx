@@ -183,7 +183,7 @@ export function Composer({
       body: JSON.stringify({ conversationId, state: 'typing' }),
     }).catch(() => {});
 
-    void sendTypingIndicator({ conversationId, isTyping: true });
+    void sendTypingIndicator({ conversationId, isTyping: true }).catch(() => {});
   }, [body, conversationId, isNote]);
 
   // Clear the customer-facing bubble ~4s after they stop typing.
@@ -192,7 +192,7 @@ export function Composer({
     const t = setTimeout(() => {
       if (lastTypingPing.current > 0) {
         lastTypingPing.current = 0;
-        void sendTypingIndicator({ conversationId, isTyping: false });
+        void sendTypingIndicator({ conversationId, isTyping: false }).catch(() => {});
       }
     }, 4000);
     return () => clearTimeout(t);

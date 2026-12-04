@@ -32,7 +32,8 @@ import { knownRow, patchRow } from '@/lib/live-store';
 import { siblingConversationId } from '@/lib/inbox-nav';
 import { SNOOZE_PRESETS } from '@/lib/snooze';
 import { useCurrentUser } from '@/components/app/realtime-provider';
-import { markUnread, toggleTag } from '@/server/actions/inbox';
+import { markUnread } from '@/server/actions/inbox';
+import { toggleTag } from '@/lib/offline-queue';
 import { undoToast } from '@/lib/undo';
 
 type Item = {
@@ -253,10 +254,12 @@ export function CommandPalette({
         icon: Tag,
         action: () => {
           done();
-          void toggleTag(id, t.id).then((res) => {
+          void toggleTag(id, t.id, !has).then((res) => {
             if (!res.ok) toast.error(res.error);
             else {
-              undoToast(has ? `Removed ${t.name}` : `Tagged ${t.name}`, () => toggleTag(id, t.id));
+              undoToast(has ? `Removed ${t.name}` : `Tagged ${t.name}`, () =>
+                toggleTag(id, t.id, has),
+              );
               router.refresh();
             }
           });

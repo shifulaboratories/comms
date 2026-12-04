@@ -102,6 +102,16 @@ export function ThreadShell({
     scheduledFor?: Date,
     ai?: { kind: 'draft' | 'improve' | 'complete'; text: string },
   ): Promise<boolean> {
+    // Sends are never queued for later: a reply that goes out minutes late,
+    // after the conversation moved on, is worse than one that visibly didn't.
+    // Returning false keeps what they wrote in the composer.
+    if (navigator.onLine === false) {
+      toast.error("You're offline, so this wasn't sent", {
+        id: 'offline-send',
+        description: 'Your message is still in the box. Send it once you’re back online.',
+      });
+      return false;
+    }
     counter.current += 1;
     const tempId = `optimistic-${counter.current}`;
     const optimistic: PendingMessage = {
@@ -130,7 +140,10 @@ export function ThreadShell({
       // Inline reply — the outbound worker already forwards this to BlueBubbles.
       replyToMessageGuid: !isNote ? (replyTo?.guid ?? undefined) : undefined,
       ai,
-    });
+    }).catch(() => ({
+      ok: false as const,
+      error: "Couldn't reach Comms, so this wasn't sent. Your message is still in the box.",
+    }));
     setReplyTo(null);
     if (!res.ok) {
       setPending((prev) => prev.filter((p) => p.id !== tempId));

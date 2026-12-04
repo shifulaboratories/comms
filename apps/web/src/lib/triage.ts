@@ -1,7 +1,7 @@
 'use client';
 
 import { toast } from 'sonner';
-import { updateConversation } from '@/server/actions/inbox';
+import { updateConversation } from '@/lib/offline-queue';
 import { knownRow, patchRow } from '@/lib/live-store';
 import { undoToast } from '@/lib/undo';
 
