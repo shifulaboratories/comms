@@ -16,6 +16,7 @@ import { CommandPalette } from '@/components/app/command-palette';
 import { pendingCount } from '@/server/actions/scheduled';
 import { KeymapProvider } from '@/components/app/keymap-provider';
 import { KeyboardShortcuts } from '@/components/app/keyboard-shortcuts';
+import { AttentionBadge } from '@/components/app/attention-badge';
 import { NewConversation } from '@/components/inbox/new-conversation';
 import { MobileTopBar, SidebarShell } from '@/components/app/mobile-shell';
 import { FeaturesProvider } from '@/components/app/features-provider';
@@ -137,6 +138,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {/* One listener for the whole app: `c`, ⌘K and the jump keys should work
           from settings too, not only inside the inbox. */}
       <KeyboardShortcuts />
+      <AttentionBadge counts={{ ...counts, pending }} />
       </FeaturesProvider>
       </KeymapProvider>
     </RealtimeProvider>

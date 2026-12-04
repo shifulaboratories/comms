@@ -25,7 +25,10 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: 'Comms',
   description: 'A shared team inbox and ticketing platform for iMessage and beyond.',
-  icons: { icon: '/favicon.svg' },
+  icons: { icon: '/favicon.svg', apple: '/icons/apple-touch-icon.png' },
+  // "Add to Dock" in Safari and "Add to Home Screen" on iOS open Comms in
+  // its own window rather than a browser tab.
+  appleWebApp: { capable: true, title: 'Comms', statusBarStyle: 'default' },
 };
 
 export const viewport: Viewport = {

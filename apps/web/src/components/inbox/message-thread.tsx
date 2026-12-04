@@ -17,7 +17,8 @@ import { clockTime, dayLabel } from '@/lib/format';
 import { markRead } from '@/server/actions/inbox';
 import { reservedImageBox } from '@/lib/image-box';
 import { carriedAbove, oldestCursor } from '@/lib/thread-history';
-import { patchRow } from '@/lib/live-store';
+import { applyLivePatch, knownRow, patchRow } from '@/lib/live-store';
+import { liveDelta } from '@/server/actions/live';
 import { loadEarlierMessages } from '@/server/actions/thread';
 import { MessageActions } from '@/components/inbox/message-actions';
 import { useFeatures } from '@/components/app/features-provider';
@@ -491,10 +492,17 @@ export function MessageThread({
 
   useEffect(() => {
     // Clear the row's badge now; the server catches up behind it.
+    const wasUnread = knownRow<{ id: string; unreadCount?: number }>(conversationId)?.unreadCount;
     patchRow<{ id: string; unreadCount?: number }>(conversationId, (r) =>
       r.unreadCount ? { ...r, unreadCount: 0 } : r,
     );
-    void markRead(conversationId);
+    void markRead(conversationId).then(() => {
+      // The read also lowers the tab and dock count. Its realtime event can
+      // land before this page's stream has connected (a fresh load straight
+      // onto a thread), so fetch the new numbers rather than wait for it.
+      if (wasUnread !== 0)
+        void liveDelta({ conversationIds: [], messageIds: [] }).then(applyLivePatch, () => {});
+    });
   }, [conversationId, lastId]);
 
   let lastDay = '';

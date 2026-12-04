@@ -678,6 +678,13 @@ export async function inboxCounts(currentUserId: string) {
       unassigned: sql<number>`count(*) filter (where ${conversations.assigneeId} is null and ${conversations.status} in ('open','pending'))`,
       snoozed: sql<number>`count(*) filter (where ${conversations.status} = 'snoozed')`,
       closed: sql<number>`count(*) filter (where ${conversations.status} = 'closed')`,
+      // The tab title and dock badge: threads with unread messages that are
+      // yours to answer (assigned to you or to nobody). Muted threads, and
+      // machine traffic you never reply to, don't ask for attention.
+      attention: sql<number>`count(*) filter (where ${conversations.status} in ('open','pending')
+        and ${conversations.unreadCount} > 0 and ${conversations.mutedAt} is null
+        and ${conversations.kind} in ('person','unknown')
+        and (${conversations.assigneeId} is null or ${conversations.assigneeId} = ${currentUserId}))`,
       // Drafts are per-person, so this one is not a property of the workspace
       // the way the others are.
       drafts: sql<number>`(
@@ -693,6 +700,7 @@ export async function inboxCounts(currentUserId: string) {
     snoozed: Number(row?.snoozed ?? 0),
     drafts: Number(row?.drafts ?? 0),
     closed: Number(row?.closed ?? 0),
+    attention: Number(row?.attention ?? 0),
   };
 }
 

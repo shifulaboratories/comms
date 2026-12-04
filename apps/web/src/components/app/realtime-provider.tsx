@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef } from 'react
 import { useRouter } from 'next/navigation';
 import { liveDelta } from '@/server/actions/live';
 import { applyLivePatch, knownRow } from '@/lib/live-store';
+import { desktopAlertsEnabled, pickAlerts, showDesktopAlert } from '@/lib/desktop-notify';
 import type { ConversationListItem } from '@/server/queries';
 
 export type RealtimeEvent = {
@@ -102,6 +103,7 @@ export function RealtimeProvider({
 
     let conversationIds = new Set<string>();
     let messageIds = new Set<string>();
+    let createdIds = new Set<string>();
     let timer: ReturnType<typeof setTimeout> | null = null;
     let inFlight = false;
 
@@ -114,8 +116,10 @@ export function RealtimeProvider({
       }
       const ids = Array.from(conversationIds);
       const msgs = Array.from(messageIds);
+      const created = createdIds;
       conversationIds = new Set();
       messageIds = new Set();
+      createdIds = new Set();
       if (ids.length === 0 && msgs.length === 0) return;
 
       const open = openConversationId();
@@ -124,6 +128,20 @@ export function RealtimeProvider({
       try {
         const delta = await liveDelta({ conversationIds: ids, messageIds: msgs });
         applyLivePatch(delta);
+        if (created.size && desktopAlertsEnabled()) {
+          // A thread on screen in a focused window needs no alert; in a
+          // background tab or a minimised app it does.
+          const watching = document.hasFocus() ? open : null;
+          for (const alert of pickAlerts({
+            rows: delta.rows,
+            messages: delta.messages,
+            createdIds: created,
+            userId: currentUser.id,
+            watching,
+          })) {
+            void showDesktopAlert(alert);
+          }
+        }
         // Pages other than the inbox (Scheduled, People, Reports) read their
         // own server data, so they still re-render to stay current.
         const path = window.location.pathname;
@@ -162,6 +180,7 @@ export function RealtimeProvider({
       if (!PATCH_EVENTS.has(data.type)) return;
       if (data.conversationId) conversationIds.add(data.conversationId);
       if (data.messageId) messageIds.add(data.messageId);
+      if (data.type === 'message.created' && data.messageId) createdIds.add(data.messageId);
       timer ??= setTimeout(flush, BATCH_MS);
     };
 
@@ -179,6 +198,7 @@ export function RealtimeProvider({
       if (timer) clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the user can't change mid-session
   }, [router]);
 
   const subscribe = useCallback((h: Handler) => {
