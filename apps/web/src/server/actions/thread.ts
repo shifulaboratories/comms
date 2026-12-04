@@ -2,7 +2,9 @@
 
 import { getMessages } from '@/server/queries';
 import { toThreadMessage } from '@/server/thread-messages';
-import { requireUser } from '@/lib/session';
+import { requireDbUser, requireUser } from '@/lib/session';
+import { loadThreadPage } from '@/server/thread-page';
+import type { ThreadPageData } from '@/components/inbox/thread-view';
 import type { ThreadMessage } from '@/components/inbox/message-thread';
 
 export interface EarlierMessages {
@@ -31,4 +33,13 @@ export async function loadEarlierMessages(
     messages: page.messages.map(toThreadMessage),
     cursor: page.cursor ? page.cursor.toISOString() : null,
   };
+}
+
+/**
+ * The conversation screen's data, for drawing a thread in the browser
+ * without a page render (j/k warms the neighbours with this).
+ */
+export async function fetchThreadPage(conversationId: string): Promise<ThreadPageData | null> {
+  const user = await requireDbUser();
+  return loadThreadPage(conversationId, user);
 }

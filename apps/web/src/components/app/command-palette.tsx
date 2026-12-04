@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useInboxRouter } from '@/lib/soft-nav';
 import { toast } from 'sonner';
 import {
   Search,
@@ -57,7 +58,7 @@ export function CommandPalette({
   /** Agents never see workspace-level destinations they cannot open. */
   isAdmin?: boolean;
 }) {
-  const router = useRouter();
+  const router = useInboxRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const me = useCurrentUser();

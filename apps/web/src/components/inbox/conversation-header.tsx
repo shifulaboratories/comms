@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useInboxRouter } from '@/lib/soft-nav';
 import { toast } from 'sonner';
 import { Check, RotateCcw, Clock, ChevronLeft, PanelRight, Bell, BellOff, Pin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -49,7 +50,7 @@ export function ConversationHeader({
   /** Whether the signed-in user pinned this thread. Personal, not shared. */
   pinned?: boolean;
 }) {
-  const router = useRouter();
+  const router = useInboxRouter();
   const [, start] = useTransition();
   // Optimistic status: flips instantly on click, server props reconcile later.
   const [status, setStatus] = useState(serverStatus);

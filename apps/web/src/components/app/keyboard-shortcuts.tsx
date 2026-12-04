@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useInboxRouter } from '@/lib/soft-nav';
 import { toast } from 'sonner';
 import { Keyboard } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -36,7 +37,7 @@ import {
  * listener would double-fire and break sequences.
  */
 export function KeyboardShortcuts() {
-  const router = useRouter();
+  const router = useInboxRouter();
   const pathname = usePathname();
   const [helpOpen, setHelpOpen] = useState(false);
   const { keymap } = useKeymap();

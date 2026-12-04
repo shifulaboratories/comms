@@ -12,6 +12,8 @@ import {
 import { myDraftConversationIds } from '@/server/actions/drafts';
 import { ConversationListPane, type SectionFilters } from '@/components/inbox/conversation-list';
 import { CachedListPane } from '@/components/inbox/cached-list';
+import { InboxPane } from '@/components/inbox/inbox-pane';
+import { InboxLinkInterceptor } from '@/components/inbox/inbox-link-interceptor';
 import { TagQuickPicker } from '@/components/inbox/tag-quick-picker';
 import { NewFolderDialog } from '@/components/inbox/new-folder';
 
@@ -57,7 +59,12 @@ export default async function InboxLayout({ children }: { children: React.ReactN
       <Suspense fallback={<CachedListPane {...paneProps} />}>
         <WorkingSetList userId={user.id} paneProps={paneProps} />
       </Suspense>
-      <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <InboxPane hasConnection={inboxRows.some((i) => i.connections.length > 0)}>
+          {children}
+        </InboxPane>
+      </div>
+      <InboxLinkInterceptor fullscreen={prefs.inboxLayout === 'fullscreen'} enabled />
       <TagQuickPicker
         allTags={tagRows.map((t) => ({ id: t.id, name: t.name, color: t.color }))}
       />

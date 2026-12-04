@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useTransition, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useInboxRouter } from '@/lib/soft-nav';
 import {
   Search,
   Check,
@@ -217,7 +218,7 @@ export function ConversationListPane({
   folders?: { id: string; name: string; display: 'sidebar' | 'section'; filters: SectionFilters }[];
 }) {
   const pathname = usePathname();
-  const router = useRouter();
+  const router = useInboxRouter();
   const searchParams = useSearchParams();
   // Rows fetched beyond the server's working set: pages loaded by scrolling,
   // and matches from searching the whole archive.

@@ -31,6 +31,14 @@ export interface CachedThread<M = unknown> {
   earlierCursor: string | null;
   /** When it was last on screen; the oldest fall out first. */
   viewedAt: number;
+  /**
+   * Everything else the conversation screen draws (header, details, the
+   * composer's settings), so the thread can open with no page render. Its
+   * own message list is left empty: `messages` above is the live one.
+   */
+  page?: unknown;
+  /** When `page` was fetched. */
+  pageAt?: number;
 }
 
 interface Meta {
@@ -201,6 +209,7 @@ export function rememberThread<M>(
   if (!writable()) return;
   const prev = threads.get(thread.conversationId);
   const next: CachedThread = {
+    ...prev,
     ...thread,
     title: thread.title ?? prev?.title ?? null,
     viewedAt: thread.viewedAt ?? Date.now(),
@@ -208,6 +217,46 @@ export function rememberThread<M>(
   threads.set(thread.conversationId, next);
   pendingThreads.set(thread.conversationId, next);
   pendingThreadDeletes.delete(thread.conversationId);
+  scheduleFlush();
+}
+
+/**
+ * Keep the screen data for a thread (see `CachedThread.page`). Seeds the
+ * thread's messages when this device has none yet, without counting it as
+ * viewed, so a thread warmed for j/k is the first to make room.
+ */
+export function rememberThreadPage<M extends { id: string; createdAt: Date | string }>(
+  conversationId: string,
+  page: unknown,
+  fetched: {
+    at: number;
+    title: string | null;
+    messages: M[];
+    hasEarlier: boolean;
+    earlierCursor: string | null;
+  },
+): void {
+  if (!writable()) return;
+  const prev = threads.get(conversationId);
+  if (prev) {
+    const next: CachedThread = { ...prev, page, pageAt: fetched.at };
+    threads.set(conversationId, next);
+    pendingThreads.set(conversationId, next);
+    mergeThreadMessages(conversationId, fetched.messages);
+  } else {
+    const next: CachedThread = {
+      conversationId,
+      title: fetched.title,
+      messages: fetched.messages,
+      hasEarlier: fetched.hasEarlier,
+      earlierCursor: fetched.earlierCursor,
+      viewedAt: 0,
+      page,
+      pageAt: fetched.at,
+    };
+    threads.set(conversationId, next);
+    pendingThreads.set(conversationId, next);
+  }
   scheduleFlush();
 }
 
