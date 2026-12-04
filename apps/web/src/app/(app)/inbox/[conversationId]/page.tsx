@@ -140,6 +140,7 @@ export default async function ConversationPage({
         {nudge && <NudgeBanner conversationId={conversation.id} nudge={nudge} />}
         <ThreadShell
           conversationId={conversation.id}
+          title={contactName}
           macros={macros.map((m) => ({
             id: m.id,
             name: m.name,

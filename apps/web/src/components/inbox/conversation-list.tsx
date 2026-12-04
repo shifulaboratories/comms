@@ -43,6 +43,7 @@ import { conversationName, nameForInitials } from '@/lib/naming';
 import { matchesFolder } from '@/lib/conversation-folder';
 import { cn, initials } from '@/lib/utils';
 import { useLiveRows } from '@/lib/live-store';
+import { rememberRows } from '@/lib/local-cache';
 import { loadConversationPage, searchConversationRows } from '@/server/actions/list';
 import type { ConversationFilter } from '@/server/queries';
 
@@ -190,8 +191,11 @@ export function ConversationListPane({
   draftConversationIds = [],
   pinnedConversationIds = [],
   pinnedFirst = true,
+  fromLocalCopy = false,
 }: {
   conversations: ConversationListItem[];
+  /** Drawn from this browser's local copy while the server's rows load. */
+  fromLocalCopy?: boolean;
   currentUserId: string;
   currentUserName: string;
   /** Conversations this user pinned. Personal — see `togglePin`. */
@@ -234,6 +238,10 @@ export function ConversationListPane({
   // Realtime patches over the server's rows: a new message moves its row
   // without re-rendering the whole inbox.
   const conversations = useLiveRows(combined, serverConversations);
+  // Keep what the server sent on this device for the next cold open.
+  useEffect(() => {
+    if (!fromLocalCopy) rememberRows(combined);
+  }, [combined, fromLocalCopy]);
   const draftIds = useMemo(() => new Set(draftConversationIds), [draftConversationIds]);
 
   // Pins are held locally so a click reorders the list on the same frame the

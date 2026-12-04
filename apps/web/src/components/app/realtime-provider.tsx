@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { liveDelta } from '@/server/actions/live';
 import { applyLivePatch, knownRow } from '@/lib/live-store';
 import { desktopAlertsEnabled, pickAlerts, showDesktopAlert } from '@/lib/desktop-notify';
+import { catchUp, persistDelta } from '@/lib/local-sync';
 import type { ConversationListItem } from '@/server/queries';
 
 export type RealtimeEvent = {
@@ -128,6 +129,7 @@ export function RealtimeProvider({
       try {
         const delta = await liveDelta({ conversationIds: ids, messageIds: msgs });
         applyLivePatch(delta);
+        persistDelta(delta);
         if (created.size && desktopAlertsEnabled()) {
           // A thread on screen in a focused window needs no alert; in a
           // background tab or a minimised app it does.
@@ -158,7 +160,28 @@ export function RealtimeProvider({
       }
     };
 
+    // The stream was down (server restart, network blip): whatever happened
+    // meanwhile never arrived as events, so ask for it in one call.
+    const recover = () => {
+      void catchUp().then((r) => {
+        const path = window.location.pathname;
+        const onInbox = path.startsWith('/inbox') || path.startsWith('/focus');
+        const open = openConversationId();
+        // The rows and messages are patched; the open thread's header and
+        // pages with their own server data still need a render.
+        if (r.status !== 'ok' || !onInbox || (open && r.changed.includes(open))) refresh();
+      });
+    };
+
     const source = new EventSource('/api/events');
+    let dropped = false;
+    source.onerror = () => {
+      dropped = true;
+    };
+    source.onopen = () => {
+      if (dropped) recover();
+      dropped = false;
+    };
     source.onmessage = (ev) => {
       let data: RealtimeEvent;
       try {
@@ -186,10 +209,11 @@ export function RealtimeProvider({
 
     // A tab that sat in the background (or a laptop that slept) may have
     // missed events while the stream was down: catch up once on return.
+    // The page's own server data (Reports, Settings) still re-renders.
     let hiddenAt = 0;
     const onVisibility = () => {
       if (document.hidden) hiddenAt = Date.now();
-      else if (hiddenAt && Date.now() - hiddenAt > 60_000) refresh();
+      else if (hiddenAt && Date.now() - hiddenAt > 60_000) recover();
     };
     document.addEventListener('visibilitychange', onVisibility);
 

@@ -19,7 +19,7 @@ import {
   testTranscriptionConfig,
 } from '@comms/core';
 import { db } from '@/server/db';
-import { getSetting, setSetting } from '@/server/settings';
+import { getSetting, setSetting, LOCAL_CACHE_SETTING_KEY } from '@/server/settings';
 import { requirePermission, requireUser, requireWriter } from '@/lib/session';
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -46,6 +46,14 @@ export async function setFeature(key: OptionalFeatureKey, enabled: boolean): Pro
   const current = (await getSetting<Partial<OptionalFeatures>>(FEATURES_SETTING_KEY)) ?? {};
   await setSetting(FEATURES_SETTING_KEY, { ...current, [key]: enabled });
   // The sidebar and every page read these through the app layout.
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
+/** Turn the browsers' local copy of conversations on or off for everyone. */
+export async function setLocalCache(enabled: boolean): Promise<Result> {
+  await requirePermission('workspace.manage');
+  await setSetting(LOCAL_CACHE_SETTING_KEY, { enabled });
   revalidatePath('/', 'layout');
   return { ok: true };
 }

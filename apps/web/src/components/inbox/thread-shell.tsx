@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { MessageThread, type ThreadMessage } from '@/components/inbox/message-thread';
 import { useLiveMessages } from '@/lib/live-store';
+import { rememberThread } from '@/lib/local-cache';
 import { Composer } from '@/components/inbox/composer';
 import { SharedDraftsPanel, type SharedDraftItem } from '@/components/inbox/shared-drafts';
 import { useCurrentUser } from '@/components/app/realtime-provider';
@@ -44,8 +45,11 @@ export function ThreadShell({
   signaturePreview,
   viaInbox,
   onSent,
+  title = null,
 }: {
   conversationId: string;
+  /** The name the header shows, kept with the local copy of the thread. */
+  title?: string | null;
   messages: ThreadMessage[];
   /** More history sits above the loaded page; `earlierCursor` fetches it. */
   hasEarlier?: boolean;
@@ -67,6 +71,10 @@ export function ThreadShell({
 }) {
   // New and updated messages arrive as realtime patches, not page renders.
   const messages = useLiveMessages(conversationId, serverMessages);
+  // Keep the latest page on this device, so the next open draws at once.
+  useEffect(() => {
+    rememberThread({ conversationId, title, messages, hasEarlier, earlierCursor });
+  }, [conversationId, title, messages, hasEarlier, earlierCursor]);
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
   const router = useRouter();
   const me = useCurrentUser();

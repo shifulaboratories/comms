@@ -17,6 +17,8 @@ import { pendingCount } from '@/server/actions/scheduled';
 import { KeymapProvider } from '@/components/app/keymap-provider';
 import { KeyboardShortcuts } from '@/components/app/keyboard-shortcuts';
 import { AttentionBadge } from '@/components/app/attention-badge';
+import { LocalSync } from '@/components/app/local-sync';
+import { localCacheEnabled } from '@/server/settings';
 import { NewConversation } from '@/components/inbox/new-conversation';
 import { MobileTopBar, SidebarShell } from '@/components/app/mobile-shell';
 import { FeaturesProvider } from '@/components/app/features-provider';
@@ -30,20 +32,31 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Read the row rather than the JWT: the token snapshots name/image/role at
   // sign-in, so a profile edit would otherwise not show up until the next login.
   const user = await requireDbUser();
-  const [counts, inboxRows, unhealthy, viewRows, tagRows, pending, features, agentRows, macroRows] =
-    await Promise.all([
-      inboxCounts(user.id),
-      listInboxes(),
-      listUnhealthyConnections(),
-      listSavedViews(user.id),
-      listTags(),
-      pendingCount(),
-      getOptionalFeatures(db),
-      // For the palette's thread actions (assign to…, macro:…). Cached per
-      // render, so the pages that also need them don't query twice.
-      listAgents(),
-      listMacros(),
-    ]);
+  const [
+    counts,
+    inboxRows,
+    unhealthy,
+    viewRows,
+    tagRows,
+    pending,
+    features,
+    agentRows,
+    macroRows,
+    localCache,
+  ] = await Promise.all([
+    inboxCounts(user.id),
+    listInboxes(),
+    listUnhealthyConnections(),
+    listSavedViews(user.id),
+    listTags(),
+    pendingCount(),
+    getOptionalFeatures(db),
+    // For the palette's thread actions (assign to…, macro:…). Cached per
+    // render, so the pages that also need them don't query twice.
+    listAgents(),
+    listMacros(),
+    localCacheEnabled(),
+  ]);
 
   /**
    * Turn a folder's stored filters back into an inbox URL. Every field the
@@ -139,6 +152,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           from settings too, not only inside the inbox. */}
       <KeyboardShortcuts />
       <AttentionBadge counts={{ ...counts, pending }} />
+      <LocalSync userId={user.id} enabled={localCache} />
       </FeaturesProvider>
       </KeymapProvider>
     </RealtimeProvider>

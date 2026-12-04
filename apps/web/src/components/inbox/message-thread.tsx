@@ -269,6 +269,7 @@ export function MessageThread({
   earlierCursor = null,
   canReact = false,
   onReplyTo,
+  preview = false,
 }: {
   conversationId: string;
   /** The latest page, as the server last rendered it. */
@@ -279,6 +280,11 @@ export function MessageThread({
   /** Private API available — tapbacks can actually be delivered. */
   canReact?: boolean;
   onReplyTo?: (m: { id: string; body: string | null; guid: string | null }) => void;
+  /**
+   * Drawn from the browser's local copy while the real page loads: shown, but
+   * not acted on (no read receipt; the page that replaces it sends that).
+   */
+  preview?: boolean;
 }) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -491,6 +497,7 @@ export function MessageThread({
   }, [lastId, conversationId, findOpen, findQuery]);
 
   useEffect(() => {
+    if (preview) return;
     // Clear the row's badge now; the server catches up behind it.
     const wasUnread = knownRow<{ id: string; unreadCount?: number }>(conversationId)?.unreadCount;
     patchRow<{ id: string; unreadCount?: number }>(conversationId, (r) =>
@@ -503,7 +510,7 @@ export function MessageThread({
       if (wasUnread !== 0)
         void liveDelta({ conversationIds: [], messageIds: [] }).then(applyLivePatch, () => {});
     });
-  }, [conversationId, lastId]);
+  }, [conversationId, lastId, preview]);
 
   let lastDay = '';
 

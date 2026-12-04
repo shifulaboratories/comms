@@ -1,6 +1,7 @@
 'use client';
 
 import { signOut } from 'next-auth/react';
+import { clearLocalCache } from '@/lib/local-cache';
 import { LogOut, Settings, Monitor, Moon, Sun, ChevronsUpDown } from 'lucide-react';
 import Link from 'next/link';
 import {
@@ -84,7 +85,13 @@ export function UserMenu({
             Settings
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => signOut({ callbackUrl: '/login' })}>
+        <DropdownMenuItem
+          onClick={async () => {
+            // Nothing of this person's may stay on a shared machine.
+            await clearLocalCache();
+            await signOut({ callbackUrl: '/login' });
+          }}
+        >
           <LogOut className="mr-2 h-4 w-4" />
           Sign out
         </DropdownMenuItem>
