@@ -1,6 +1,6 @@
 import 'server-only';
 import { cache } from 'react';
-import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from '@comms/db';
+import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, or, sql } from '@comms/db';
 import {
   attachments,
   contactIdentities,
@@ -453,15 +453,79 @@ export async function getConversation(id: string) {
   });
 }
 
-export async function getMessages(conversationId: string) {
-  return db.query.messages.findMany({
-    where: eq(messages.conversationId, conversationId),
-    orderBy: [asc(messages.createdAt)],
-    with: {
-      attachments: true,
-      authorUser: { columns: { id: true, name: true, image: true } },
-    },
-  });
+/** How many real messages (not tapbacks) a thread opens with. */
+export const THREAD_PAGE_SIZE = 80;
+
+export interface MessagesPageOptions {
+  /** Only messages strictly older than this — the cursor of the page above. */
+  before?: Date;
+  limit?: number;
+}
+
+/**
+ * One page of a thread, newest last.
+ *
+ * A page is the latest `limit` real messages plus every row (tapbacks, system
+ * events) from the oldest of them onward, so a page boundary never strands a
+ * reaction from the message beside it. `cursor` is that oldest timestamp:
+ * the next page is everything strictly before it, which makes pages meet
+ * exactly with no gap and no duplicate.
+ */
+export async function getMessages(conversationId: string, opts: MessagesPageOptions = {}) {
+  const limit = Math.max(1, Math.min(opts.limit ?? THREAD_PAGE_SIZE, 5000));
+  const scope = and(
+    eq(messages.conversationId, conversationId),
+    opts.before ? lt(messages.createdAt, opts.before) : undefined,
+  );
+
+  const [edge] = await db
+    .select({ at: messages.createdAt })
+    .from(messages)
+    .where(and(scope, isNull(messages.reactionType)))
+    .orderBy(desc(messages.createdAt))
+    .limit(1)
+    .offset(limit - 1);
+  const cursor = edge?.at ?? null;
+
+  const [rows, older] = await Promise.all([
+    db.query.messages.findMany({
+      where: and(scope, cursor ? gte(messages.createdAt, cursor) : undefined),
+      orderBy: [asc(messages.createdAt)],
+      with: {
+        attachments: true,
+        authorUser: { columns: { id: true, name: true, image: true } },
+      },
+    }),
+    cursor
+      ? db
+          .select({ id: messages.id })
+          .from(messages)
+          .where(and(eq(messages.conversationId, conversationId), lt(messages.createdAt, cursor)))
+          .limit(1)
+      : Promise.resolve([]),
+  ]);
+
+  return { messages: rows, cursor: older.length ? cursor : null, hasMore: older.length > 0 };
+}
+
+export type MessageRow = Awaited<ReturnType<typeof getMessages>>['messages'][number];
+
+/**
+ * Sends waiting on a timer, wherever they sit in the thread. Read on its own
+ * because the details pane must list every one, not just those on the page.
+ */
+export async function getScheduledSends(conversationId: string) {
+  return db
+    .select({ id: messages.id, body: messages.body, dueAt: messages.scheduledFor })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.conversationId, conversationId),
+        eq(messages.status, 'queued'),
+        isNotNull(messages.scheduledFor),
+      ),
+    )
+    .orderBy(asc(messages.scheduledFor));
 }
 
 /**

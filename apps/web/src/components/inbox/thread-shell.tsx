@@ -30,6 +30,8 @@ export interface ReplyTarget {
 export function ThreadShell({
   conversationId,
   messages,
+  hasEarlier = false,
+  earlierCursor = null,
   macros,
   aiEnabled,
   aiDraft,
@@ -44,6 +46,9 @@ export function ThreadShell({
 }: {
   conversationId: string;
   messages: ThreadMessage[];
+  /** More history sits above the loaded page; `earlierCursor` fetches it. */
+  hasEarlier?: boolean;
+  earlierCursor?: string | null;
   macros: MacroOption[];
   aiEnabled: boolean;
   aiDraft?: string | null;
@@ -250,6 +255,8 @@ export function ThreadShell({
       <MessageThread
         conversationId={conversationId}
         messages={merged}
+        hasEarlier={hasEarlier}
+        earlierCursor={earlierCursor}
         canReact={canReact}
         onReplyTo={setReplyTo}
       />

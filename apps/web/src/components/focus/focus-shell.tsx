@@ -23,6 +23,8 @@ export interface FocusThread {
   name: string;
   status: string;
   messages: ThreadMessage[];
+  hasEarlier?: boolean;
+  earlierCursor?: string | null;
   macros: MacroOption[];
   aiEnabled: boolean;
   aiDraft: string | null;
@@ -241,6 +243,8 @@ export function FocusShell({
           <ThreadShell
             conversationId={thread.conversationId}
             messages={thread.messages}
+            hasEarlier={thread.hasEarlier}
+            earlierCursor={thread.earlierCursor}
             macros={thread.macros}
             aiEnabled={thread.aiEnabled}
             aiDraft={thread.aiDraft}

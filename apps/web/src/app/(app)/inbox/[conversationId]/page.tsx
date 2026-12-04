@@ -3,6 +3,7 @@ import { isAiConfigured } from '@comms/ai';
 import {
   getConversation,
   getMessages,
+  getScheduledSends,
   listAgents,
   listTags,
   listMacros,
@@ -17,6 +18,7 @@ import {
 } from '@/server/queries';
 import { getSetting } from '@/server/settings';
 import { resolveSignature } from '@/server/signature';
+import { toThreadMessage } from '@/server/thread-messages';
 import { ThreadShell } from '@/components/inbox/thread-shell';
 import { getMyDraft, listSharedDrafts } from '@/server/actions/drafts';
 import { TicketPanel } from '@/components/inbox/ticket-panel';
@@ -45,7 +47,8 @@ export default async function ConversationPage({
   if (!conversation) notFound();
 
   const [
-    messages,
+    thread,
+    scheduled,
     agents,
     tags,
     macros,
@@ -63,6 +66,7 @@ export default async function ConversationPage({
     memory,
   ] = await Promise.all([
     getMessages(conversationId),
+    getScheduledSends(conversationId),
     listAgents(),
     listTags(),
     listMacros(),
@@ -162,49 +166,9 @@ export default async function ConversationPage({
               ? { name: conversation.inbox.name, color: conversation.inbox.color }
               : null
           }
-          messages={messages.map((m) => {
-            const autopilot =
-              (m.metadata as { autopilot?: { topicName?: string } } | null)?.autopilot ?? null;
-            return {
-              id: m.id,
-              body: m.body,
-              providerMessageGuid: m.providerMessageGuid,
-              authorType: m.authorType,
-              direction: m.direction,
-              isPrivateNote: m.isPrivateNote,
-              status: m.status,
-              error: m.error,
-              authorName: m.authorUser?.name ?? (autopilot ? 'Autopilot' : null),
-              autopilot: autopilot
-                ? {
-                    topic: autopilot.topicName ?? '',
-                    scheduledFor: m.scheduledFor?.toISOString() ?? null,
-                  }
-                : null,
-              draftedByName:
-                ((m.metadata as { draftedBy?: { name?: string | null } } | null)?.draftedBy?.name ??
-                  null) ||
-                null,
-              reactionType: m.reactionType,
-              associatedMessageGuid: m.associatedMessageGuid,
-              createdAt: m.createdAt,
-              sentAt: m.sentAt,
-              readAt: m.readAt,
-              deliveredAt: m.deliveredAt,
-              attachments: m.attachments.map((a) => ({
-                id: a.id,
-                fileName: a.fileName,
-                mimeType: a.mimeType,
-                status: a.status,
-                isVoiceMemo: a.isVoiceMemo,
-                playable: Boolean(a.playableStorageKey),
-                transcript: a.transcript,
-                transcriptSource: a.transcriptSource,
-                width: a.width,
-                height: a.height,
-              })),
-            };
-          })}
+          messages={thread.messages.map(toThreadMessage)}
+          hasEarlier={thread.hasMore}
+          earlierCursor={thread.cursor?.toISOString() ?? null}
         />
       </div>
       <DetailsPaneShell>
@@ -215,9 +179,11 @@ export default async function ConversationPage({
             links: media.links.map((l) => ({ ...l, at: l.at.toISOString() })),
           }}
           schedule={{
-            scheduledSends: messages
-              .filter((m) => m.status === 'queued' && m.scheduledFor)
-              .map((m) => ({ id: m.id, body: m.body, dueAt: m.scheduledFor!.toISOString() })),
+            scheduledSends: scheduled.map((m) => ({
+              id: m.id,
+              body: m.body,
+              dueAt: m.dueAt!.toISOString(),
+            })),
             followUpAt: conversation.followUpAt?.toISOString() ?? null,
             snoozedUntil:
               conversation.status === 'snoozed'
