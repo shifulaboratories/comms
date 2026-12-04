@@ -15,6 +15,7 @@ import {
 import { cn } from '@/lib/utils';
 import { clockTime, dayLabel } from '@/lib/format';
 import { markRead } from '@/server/actions/inbox';
+import { reservedImageBox } from '@/lib/image-box';
 import { MessageActions } from '@/components/inbox/message-actions';
 import { useFeatures } from '@/components/app/features-provider';
 import { transcribeVoiceMemo } from '@/server/actions/features';
@@ -37,6 +38,9 @@ type Attachment = {
   playable?: boolean;
   transcript?: string | null;
   transcriptSource?: string | null;
+  /** Pixel size when the bridge reported it; reserves the photo's space. */
+  width?: number | null;
+  height?: number | null;
 };
 
 export type ThreadMessage = {
@@ -215,6 +219,12 @@ function AttachmentView({ att, onBubble }: { att: Attachment; onBubble: boolean 
         <img
           src={`/api/attachments/${att.id}`}
           alt={att.fileName ?? 'attachment'}
+          // Off-screen photos in a long thread wait until you scroll to them.
+          // Known dimensions reserve the space, so the thread doesn't jump
+          // as they arrive.
+          loading="lazy"
+          decoding="async"
+          style={reservedImageBox(att.width, att.height)}
           className="ease-smooth max-h-72 max-w-full rounded-xl border transition-transform duration-300 group-hover/img:scale-[1.02]"
         />
       </a>

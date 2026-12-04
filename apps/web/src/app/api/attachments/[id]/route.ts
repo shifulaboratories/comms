@@ -25,5 +25,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!key) return new Response('Not found', { status: 404 });
 
   const url = await getPresignedUrl(key, 3600);
-  return Response.redirect(url, 302);
+  // Let the browser reuse the redirect for most of the signed URL's life, so
+  // reopening a thread doesn't re-run auth + a DB lookup + signing per photo.
+  // `private` keeps it out of shared caches; it stays well under the expiry.
+  return new Response(null, {
+    status: 302,
+    headers: { Location: url, 'Cache-Control': 'private, max-age=3000' },
+  });
 }

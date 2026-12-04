@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from '@comms/db';
 import {
   attachments,
@@ -349,7 +350,8 @@ function pinnedFor(userId: string | undefined) {
 function orderFor(sort: ConversationFilter['sort'], status?: ConversationFilter['status']) {
   // The question you have in the snoozed view is "what comes back next", not
   // "what was said most recently".
-  if (status === 'snoozed') return [asc(conversations.snoozedUntil), desc(conversations.lastMessageAt)];
+  if (status === 'snoozed')
+    return [asc(conversations.snoozedUntil), desc(conversations.lastMessageAt)];
 
   if (sort === 'oldest') {
     return [asc(conversations.lastMessageAt), asc(conversations.createdAt)];
@@ -409,20 +411,33 @@ export async function countConversations(filter: ConversationFilter): Promise<nu
   return Number(row?.n ?? 0);
 }
 
-/** Saved views (folders) visible to a user: their own plus every shared one. */
-export async function listSavedViews(userId: string) {
+/**
+ * Saved views (folders) visible to a user: their own plus every shared one,
+ * each with its live count.
+ *
+ * All the counts come from ONE scan: each folder becomes a
+ * `count(*) filter (where …)` column, so ten folders cost one query instead of
+ * ten. Wrapped in `cache()` because both the app layout and the inbox layout
+ * ask for it on every render, and a realtime refresh renders both.
+ */
+export const listSavedViews = cache(async (userId: string) => {
   const rows = await db.query.savedViews.findMany({
     where: or(eq(savedViews.ownerUserId, userId), eq(savedViews.isShared, true)),
     orderBy: [asc(savedViews.sortOrder), asc(savedViews.createdAt)],
   });
+  if (rows.length === 0) return [];
 
-  return Promise.all(
-    rows.map(async (v) => ({
-      ...v,
-      count: await countConversations({ ...v.filters, currentUserId: userId }),
-    })),
-  );
-}
+  const columns: Record<string, ReturnType<typeof sql<number>>> = {};
+  rows.forEach((v, i) => {
+    const where = buildConversationWhere({ ...v.filters, currentUserId: userId });
+    columns[`c${i}`] = where.length
+      ? sql<number>`count(*) filter (where ${and(...where)})`
+      : sql<number>`count(*)`;
+  });
+  const [counts] = await db.select(columns).from(conversations);
+
+  return rows.map((v, i) => ({ ...v, count: Number(counts?.[`c${i}`] ?? 0) }));
+});
 
 export type ConversationListItem = Awaited<ReturnType<typeof listConversations>>[number];
 
@@ -479,25 +494,25 @@ export async function getConnectionForInbox(
   return route.candidates[0];
 }
 
-export async function listInboxes() {
+export const listInboxes = cache(async () => {
   return db.query.inboxes.findMany({
     orderBy: [desc(inboxes.isDefault), asc(inboxes.name)],
     with: { connections: true },
   });
-}
+});
 
-export async function listAgents() {
+export const listAgents = cache(async () => {
   return db.query.users.findMany({
     where: eq(users.status, 'active'),
     columns: { id: true, name: true, email: true, image: true, roleId: true },
     with: { role: { columns: { id: true, name: true } } },
     orderBy: [asc(users.name)],
   });
-}
+});
 
-export async function listTags() {
+export const listTags = cache(async () => {
   return db.query.tags.findMany({ orderBy: [asc(tags.name)] });
-}
+});
 
 /**
  * The ids one person has pinned.
@@ -515,9 +530,9 @@ export async function myPinnedConversationIds(userId: string): Promise<string[]>
   return rows.map((r) => r.conversationId);
 }
 
-export async function listMacros() {
+export const listMacros = cache(async () => {
   return db.query.macros.findMany({ orderBy: [asc(macros.name)] });
-}
+});
 
 export async function listAutomationRules() {
   return db.query.automationRules.findMany({ orderBy: [asc(automationRules.sortOrder)] });
@@ -685,7 +700,13 @@ export async function getPersonContext(
 
 export interface ThreadMedia {
   photos: { id: string; fileName: string | null; at: Date }[];
-  files: { id: string; fileName: string | null; mimeType: string | null; sizeBytes: number | null; at: Date }[];
+  files: {
+    id: string;
+    fileName: string | null;
+    mimeType: string | null;
+    sizeBytes: number | null;
+    at: Date;
+  }[];
   links: { url: string; at: Date; fromThem: boolean }[];
 }
 
@@ -994,10 +1015,7 @@ export async function getIntroContext(
           .where(eq(conversations.contactId, contactId))
       : Promise.resolve([{ n: 0 }]),
     db.query.messages.findFirst({
-      where: and(
-        eq(messages.conversationId, conversationId),
-        eq(messages.direction, 'inbound'),
-      ),
+      where: and(eq(messages.conversationId, conversationId), eq(messages.direction, 'inbound')),
       orderBy: [asc(messages.createdAt)],
       columns: { body: true, createdAt: true },
     }),
@@ -1009,7 +1027,6 @@ export async function getIntroContext(
     firstInboundAt: firstInbound?.createdAt ?? null,
   };
 }
-
 
 /**
  * What the AI remembers for the details panel: facts about the person and

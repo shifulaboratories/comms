@@ -14,6 +14,8 @@ import type { BusinessHours } from '@/lib/availability';
 import { updateConversation } from '@/server/actions/inbox';
 import { undoToast } from '@/lib/undo';
 import { cn } from '@/lib/utils';
+import { useKeymap } from '@/components/app/keymap-provider';
+import { prefetchConversation } from '@/lib/prefetch';
 
 export interface FocusThread {
   conversationId: string;
@@ -118,49 +120,71 @@ export function FocusShell({
     afterAction();
   }, [thread, afterAction]);
 
-  // Focus mode owns the keyboard while it's up. The global shortcut listener
-  // stands down on /focus (it navigates to /inbox routes), so this local
-  // handler is the only one running.
+  // The next thread in the stack is almost always where you go next.
+  const nextId = index === -1 ? undefined : ids[index + 1];
   useEffect(() => {
+    if (!nextId) return;
+    const t = setTimeout(
+      () => prefetchConversation(router, `/focus?queue=${queueKey}&c=${nextId}`),
+      250,
+    );
+    return () => clearTimeout(t);
+  }, [nextId, queueKey, router]);
+
+  /**
+   * Keys come from the user's keymap, through the one global listener: it
+   * turns their next / previous / back / close / reply bindings into these
+   * events while Focus is up. So a Superhuman or Gmail preset, or a custom
+   * binding, works the same here as in the list.
+   */
+  useEffect(() => {
+    const handlers: Record<string, () => void> = {
+      'comms:focus-next': advance,
+      'comms:focus-prev': back,
+      'comms:focus-exit': () => router.push(exitHref),
+      'comms:focus-close': closeAndAdvance,
+    };
+    for (const [name, fn] of Object.entries(handlers)) window.addEventListener(name, fn);
+    return () => {
+      for (const [name, fn] of Object.entries(handlers)) window.removeEventListener(name, fn);
+    };
+  }, [advance, back, closeAndAdvance, router, exitHref]);
+
+  // Left and right arrows page through the stack too: the header's chevrons
+  // promise it. Only when nothing in the keymap has claimed them.
+  const { keymap } = useKeymap();
+  const arrowsFree = !Object.values(keymap).some((b) =>
+    b.some((x) => x === 'arrowleft' || x === 'arrowright'),
+  );
+  useEffect(() => {
+    if (!arrowsFree) return;
     function onKey(e: KeyboardEvent) {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === 'Escape' && !isTyping()) {
-        e.preventDefault();
-        router.push(exitHref);
-        return;
-      }
-      if (isTyping()) return;
-      if (e.key === 'j' || e.key === 'ArrowRight') {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || isTyping()) return;
+      if (e.key === 'ArrowRight') {
         e.preventDefault();
         advance();
-      } else if (e.key === 'k' || e.key === 'ArrowLeft') {
+      } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         back();
-      } else if (e.key === 'e') {
-        e.preventDefault();
-        closeAndAdvance();
-      } else if (e.key === 'r') {
-        e.preventDefault();
-        window.dispatchEvent(new Event('comms:focus-composer'));
       }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [advance, back, closeAndAdvance, router, exitHref]);
+  }, [arrowsFree, advance, back]);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-background">
+    <div className="bg-background fixed inset-0 z-50 flex flex-col">
       {/* Minimal top strip: exit, queue name, progress, prev/next. */}
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-surface/80 px-3 backdrop-blur-xl">
+      <header className="bg-surface/80 flex h-12 shrink-0 items-center gap-2 border-b px-3 backdrop-blur-xl">
         <Link
           href={exitHref}
-          className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className="text-muted-foreground hover:bg-accent hover:text-foreground rounded-lg p-1.5 transition-colors"
           aria-label="Exit focus mode"
           title="Exit (Esc)"
         >
           <X className="h-4 w-4" />
         </Link>
-        <span className="type-caption font-medium text-muted-foreground">{queueLabel}</span>
+        <span className="type-caption text-muted-foreground font-medium">{queueLabel}</span>
 
         {thread && (
           <>
@@ -168,7 +192,7 @@ export function FocusShell({
             <span className="min-w-0 truncate text-[13px] font-semibold tracking-[-0.01em]">
               {thread.name}
             </span>
-            <span className="tabular hidden shrink-0 rounded-md bg-secondary px-1.5 py-px font-mono text-[11px] text-muted-foreground sm:inline">
+            <span className="tabular bg-secondary text-muted-foreground hidden shrink-0 rounded-md px-1.5 py-px font-mono text-[11px] sm:inline">
               #{thread.number}
             </span>
           </>
@@ -176,7 +200,7 @@ export function FocusShell({
 
         <div className="ml-auto flex items-center gap-1">
           {total > 0 && index >= 0 && (
-            <span className="tabular mr-1 text-[12px] font-medium text-muted-foreground">
+            <span className="tabular text-muted-foreground mr-1 text-[12px] font-medium">
               {index + 1} <span className="text-muted-foreground/50">of</span> {total}
             </span>
           )}
@@ -204,7 +228,7 @@ export function FocusShell({
             <Button size="sm" onClick={closeAndAdvance} className="ml-1">
               <Check className="h-3.5 w-3.5" />
               Close
-              <kbd className="ml-0.5 hidden rounded border border-primary-foreground/25 px-1 text-[10px] opacity-70 md:inline">
+              <kbd className="border-primary-foreground/25 ml-0.5 hidden rounded border px-1 text-[10px] opacity-70 md:inline">
                 e
               </kbd>
             </Button>
@@ -232,12 +256,12 @@ export function FocusShell({
         </div>
       ) : (
         <div className="flex flex-1 items-center justify-center p-8">
-          <div className={cn('max-w-[340px] animate-slide-up text-center')}>
-            <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-foreground">
+          <div className={cn('animate-slide-up max-w-[340px] text-center')}>
+            <div className="bg-primary text-primary-foreground mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl">
               <PartyPopper className="h-6 w-6" />
             </div>
             <h2 className="text-[15px] font-semibold tracking-[-0.01em]">The stack is clear</h2>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+            <p className="text-muted-foreground mt-1.5 text-[13px] leading-relaxed">
               Nothing left in {queueLabel.toLowerCase()}. That's the whole point of this screen.
             </p>
             <Button asChild className="mt-5">

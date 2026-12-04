@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -8,6 +8,7 @@ import { Keyboard } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { updateConversation } from '@/server/actions/inbox';
 import { siblingConversationId } from '@/lib/inbox-nav';
+import { prefetchConversation } from '@/lib/prefetch';
 import { undoToast } from '@/lib/undo';
 import { useKeymap } from '@/components/app/keymap-provider';
 import { useGlobalShortcuts } from '@/lib/use-global-shortcuts';
@@ -32,14 +33,27 @@ export function KeyboardShortcuts() {
     ? (pathname.split('/inbox/')[1]?.split('/')[0] ?? null)
     : null;
 
-  // Focus mode owns the keyboard with its own handlers; two listeners firing
-  // on the same `j` would advance twice.
+  // Focus mode has its own stack: next/prev/close mean something different
+  // there, so those bindings are forwarded to it instead of handled here.
   const inFocusMode = pathname.startsWith('/focus');
 
   const go = (direction: 1 | -1) => {
     const next = siblingConversationId(activeId, direction);
     if (next && next !== activeId) router.push(`/inbox/${next}`);
   };
+
+  // Warm the neighbours, so the next j or k (or close-and-advance) lands on a
+  // thread that is already rendered. Waits a beat so holding j down doesn't
+  // fan out a render for every row it flies past.
+  useEffect(() => {
+    if (!activeId || inFocusMode) return;
+    const t = setTimeout(() => {
+      for (const id of [siblingConversationId(activeId, 1), siblingConversationId(activeId, -1)]) {
+        if (id && id !== activeId) prefetchConversation(router, `/inbox/${id}`);
+      }
+    }, 250);
+    return () => clearTimeout(t);
+  }, [activeId, inFocusMode, router]);
 
   /** Only fire conversation actions when one is actually open. */
   const onOpen = (fn: () => void) => () => {
@@ -48,9 +62,15 @@ export function KeyboardShortcuts() {
 
   useGlobalShortcuts(
     inFocusMode
-      ? // Everything conversation- and navigation-shaped stands down in focus
-        // mode; the palette, compose and help stay reachable.
+      ? // Focus mode drives its own stack, so navigation and triage are handed
+        // to it as events rather than routed to /inbox URLs. Same keys, same
+        // keymap, different meaning of "next".
         {
+          'nav.next': () => window.dispatchEvent(new Event('comms:focus-next')),
+          'nav.prev': () => window.dispatchEvent(new Event('comms:focus-prev')),
+          'nav.back': () => window.dispatchEvent(new Event('comms:focus-exit')),
+          'conversation.close': () => window.dispatchEvent(new Event('comms:focus-close')),
+          'conversation.reply': () => window.dispatchEvent(new Event('comms:focus-composer')),
           'compose.new': () => window.dispatchEvent(new Event('comms:new-conversation')),
           'app.search': () => window.dispatchEvent(new Event('comms:open-palette')),
           'app.help': () => setHelpOpen((o) => !o),

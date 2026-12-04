@@ -165,6 +165,8 @@ export default async function FocusPage({
             playable: Boolean(a.playableStorageKey),
             transcript: a.transcript,
             transcriptSource: a.transcriptSource,
+            width: a.width,
+            height: a.height,
           })),
         })),
       }}
