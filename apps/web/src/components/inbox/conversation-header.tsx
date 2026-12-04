@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useInboxRouter } from '@/lib/soft-nav';
 import { toast } from 'sonner';
 import { Check, RotateCcw, Clock, ChevronLeft, PanelRight, Bell, BellOff, Pin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -14,7 +15,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { updateConversation, setFollowUp, setMuted } from '@/server/actions/inbox';
+import { setFollowUp } from '@/server/actions/inbox';
+import { updateConversation, setMuted } from '@/lib/offline-queue';
 import { setPinned, togglePin } from '@/server/actions/pins';
 import { PresenceBar } from '@/components/inbox/presence-bar';
 import { SNOOZE_PRESETS, FOLLOW_UP_PRESETS } from '@/lib/snooze';
@@ -22,6 +24,7 @@ import { CustomTimePicker } from '@/components/inbox/time-picker';
 import { describeTime } from '@/lib/parse-time';
 import { siblingConversationId } from '@/lib/inbox-nav';
 import { undoToast } from '@/lib/undo';
+import { patchRow } from '@/lib/live-store';
 import { cn } from '@/lib/utils';
 
 /** Status is a dot + label rather than a filled chip — quieter in a header. */
@@ -48,7 +51,7 @@ export function ConversationHeader({
   /** Whether the signed-in user pinned this thread. Personal, not shared. */
   pinned?: boolean;
 }) {
-  const router = useRouter();
+  const router = useInboxRouter();
   const [, start] = useTransition();
   // Optimistic status: flips instantly on click, server props reconcile later.
   const [status, setStatus] = useState(serverStatus);
@@ -58,6 +61,14 @@ export function ConversationHeader({
   useEffect(() => setStatus(serverStatus), [serverStatus]);
   useEffect(() => setMutedLocal(serverMuted), [serverMuted]);
   useEffect(() => setPinnedLocal(serverPinned), [serverPinned]);
+
+  // The global `m` shortcut mutes or unmutes, through the same path as the bell.
+  const toggleMuteRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    const onToggle = () => toggleMuteRef.current();
+    window.addEventListener('comms:toggle-mute', onToggle);
+    return () => window.removeEventListener('comms:toggle-mute', onToggle);
+  }, []);
 
   // The global `s` shortcut opens the snooze menu for the open conversation.
   useEffect(() => {
@@ -70,16 +81,28 @@ export function ConversationHeader({
     const prev = status;
     const goNext = next === 'closed' ? advanceTarget() : null;
     setStatus(next);
+    // The row leaves (or rejoins) the list now, and closing moves on at once:
+    // the server catches up behind, and a failure puts everything back.
+    patchRow<{ id: string; status?: string }>(conversationId, (r) => ({ ...r, status: next }));
+    if (goNext !== null) router.push(goNext);
     start(async () => {
       const res = await updateConversation({ id: conversationId, status: next });
       if (!res.ok) {
         setStatus(prev);
+        patchRow<{ id: string; status?: string }>(conversationId, (r) => ({ ...r, status: prev }));
         toast.error(res.error);
       } else if (goNext !== null) {
-        undoToast('Conversation closed', () =>
-          updateConversation({ id: conversationId, status: prev as 'open' | 'pending' }),
+        undoToast(
+          'Conversation closed',
+          () => updateConversation({ id: conversationId, status: prev as 'open' | 'pending' }),
+          {
+            onUndone: () =>
+              patchRow<{ id: string; status?: string }>(conversationId, (r) => ({
+                ...r,
+                status: prev,
+              })),
+          },
         );
-        router.push(goNext);
       } else {
         router.refresh();
       }
@@ -113,10 +136,17 @@ export function ConversationHeader({
   function toggleMute() {
     const next = !muted;
     setMutedLocal(next);
+    const mutedAt = (m: boolean) => (r: { id: string; mutedAt?: unknown }) => ({
+      ...r,
+      mutedAt: m ? new Date().toISOString() : null,
+    });
+    // The list row too, so a thread muted offline still reads as muted there.
+    patchRow(conversationId, mutedAt(next));
     start(async () => {
       const res = await setMuted(conversationId, next);
       if (!res.ok) {
         setMutedLocal(!next);
+        patchRow(conversationId, mutedAt(!next));
         toast.error(res.error);
         return;
       }
@@ -137,6 +167,8 @@ export function ConversationHeader({
       router.refresh();
     });
   }
+
+  toggleMuteRef.current = toggleMute;
 
   /**
    * Where to land once this conversation leaves the current folder. Read BEFORE
@@ -173,6 +205,12 @@ export function ConversationHeader({
     const goNext = advanceTarget();
     setStatus('snoozed');
     setSnoozeOpen(false);
+    patchRow<{ id: string; status?: string; snoozedUntil?: unknown }>(conversationId, (r) => ({
+      ...r,
+      status: 'snoozed',
+      snoozedUntil: until.toISOString(),
+    }));
+    router.push(goNext);
     start(async () => {
       const res = await updateConversation({
         id: conversationId,
@@ -181,16 +219,21 @@ export function ConversationHeader({
       });
       if (!res.ok) {
         setStatus(prev);
+        patchRow<{ id: string; status?: string }>(conversationId, (r) => ({ ...r, status: prev }));
         toast.error(res.error);
       } else {
-        undoToast(`Snoozed until ${label.toLowerCase()}`, () =>
-          updateConversation({
-            id: conversationId,
-            status: (prev === 'closed' ? 'open' : prev) as 'open' | 'pending',
-            snoozedUntil: null,
-          }),
+        const back = (prev === 'closed' ? 'open' : prev) as 'open' | 'pending';
+        undoToast(
+          `Snoozed until ${label.toLowerCase()}`,
+          () => updateConversation({ id: conversationId, status: back, snoozedUntil: null }),
+          {
+            onUndone: () =>
+              patchRow<{ id: string; status?: string; snoozedUntil?: unknown }>(
+                conversationId,
+                (r) => ({ ...r, status: back, snoozedUntil: null }),
+              ),
+          },
         );
-        router.push(goNext);
       }
     });
   }
@@ -326,12 +369,14 @@ export function ConversationHeader({
           </Button>
         )}
 
-        {/* Ticket details live in a slide-over below lg. */}
+        {/* Ticket details: a slide-over below lg, an inline pane you can
+            hide on wider screens (also `]`). */}
         <button
           type="button"
           onClick={() => window.dispatchEvent(new Event('comms:toggle-details'))}
-          className="text-muted-foreground hover:bg-accent hover:text-foreground rounded-lg p-1.5 transition-colors lg:hidden"
-          aria-label="Ticket details"
+          className="text-muted-foreground hover:bg-accent hover:text-foreground rounded-lg p-1.5 transition-colors"
+          aria-label="Show or hide details"
+          title="Show or hide details (])"
         >
           <PanelRight className="h-[18px] w-[18px]" />
         </button>

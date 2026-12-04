@@ -1,17 +1,31 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useInboxRouter } from '@/lib/soft-nav';
 import { toast } from 'sonner';
 import { Keyboard } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { updateConversation } from '@/server/actions/inbox';
+import { updateConversation } from '@/lib/offline-queue';
 import { siblingConversationId } from '@/lib/inbox-nav';
-import { undoToast } from '@/lib/undo';
+import { prefetchConversation } from '@/lib/prefetch';
+import { undoLast, undoToast } from '@/lib/undo';
+import { triage } from '@/lib/triage';
+import { folderHref } from '@/lib/folder-nav';
+import { patchRow } from '@/lib/live-store';
+import { useCurrentUser } from '@/components/app/realtime-provider';
+import { markUnread } from '@/server/actions/inbox';
 import { useKeymap } from '@/components/app/keymap-provider';
 import { useGlobalShortcuts } from '@/lib/use-global-shortcuts';
-import { KEY_ACTIONS, formatBinding, isMacPlatform, type KeyActionGroup } from '@/lib/keymap';
+import {
+  FOLDER_SLOTS,
+  KEY_ACTIONS,
+  formatBinding,
+  isMacPlatform,
+  type KeyActionGroup,
+  type FolderActionId,
+} from '@/lib/keymap';
 
 /**
  * The one global shortcut listener.
@@ -23,7 +37,7 @@ import { KEY_ACTIONS, formatBinding, isMacPlatform, type KeyActionGroup } from '
  * listener would double-fire and break sequences.
  */
 export function KeyboardShortcuts() {
-  const router = useRouter();
+  const router = useInboxRouter();
   const pathname = usePathname();
   const [helpOpen, setHelpOpen] = useState(false);
   const { keymap } = useKeymap();
@@ -32,14 +46,50 @@ export function KeyboardShortcuts() {
     ? (pathname.split('/inbox/')[1]?.split('/')[0] ?? null)
     : null;
 
-  // Focus mode owns the keyboard with its own handlers; two listeners firing
-  // on the same `j` would advance twice.
+  // Focus mode has its own stack: next/prev/close mean something different
+  // there, so those bindings are forwarded to it instead of handled here.
   const inFocusMode = pathname.startsWith('/focus');
+
+  const me = useCurrentUser();
+  const send = (name: string, detail?: unknown) =>
+    window.dispatchEvent(
+      detail === undefined ? new Event(name) : new CustomEvent(name, { detail }),
+    );
+
+  /** Handlers that work in Focus too: they act on the composer or the toast. */
+  const composeHandlers = {
+    'conversation.note': () => send('comms:compose-note'),
+    'conversation.macro': () => send('comms:compose-macro'),
+    'app.undo': () => undoLast(),
+  };
+
+  const folderHandlers = Object.fromEntries(
+    FOLDER_SLOTS.map((n) => [
+      `go.folder${n}` as FolderActionId,
+      () => {
+        const href = folderHref(n);
+        if (href) router.push(href);
+      },
+    ]),
+  ) as Record<FolderActionId, () => void>;
 
   const go = (direction: 1 | -1) => {
     const next = siblingConversationId(activeId, direction);
     if (next && next !== activeId) router.push(`/inbox/${next}`);
   };
+
+  // Warm the neighbours, so the next j or k (or close-and-advance) lands on a
+  // thread that is already rendered. Waits a beat so holding j down doesn't
+  // fan out a render for every row it flies past.
+  useEffect(() => {
+    if (!activeId || inFocusMode) return;
+    const t = setTimeout(() => {
+      for (const id of [siblingConversationId(activeId, 1), siblingConversationId(activeId, -1)]) {
+        if (id && id !== activeId) prefetchConversation(router, `/inbox/${id}`);
+      }
+    }, 250);
+    return () => clearTimeout(t);
+  }, [activeId, inFocusMode, router]);
 
   /** Only fire conversation actions when one is actually open. */
   const onOpen = (fn: () => void) => () => {
@@ -48,14 +98,43 @@ export function KeyboardShortcuts() {
 
   useGlobalShortcuts(
     inFocusMode
-      ? // Everything conversation- and navigation-shaped stands down in focus
-        // mode; the palette, compose and help stay reachable.
+      ? // Focus mode drives its own stack, so navigation and triage are handed
+        // to it as events rather than routed to /inbox URLs. Same keys, same
+        // keymap, different meaning of "next".
         {
+          'nav.next': () => window.dispatchEvent(new Event('comms:focus-next')),
+          'nav.prev': () => window.dispatchEvent(new Event('comms:focus-prev')),
+          'nav.back': () => window.dispatchEvent(new Event('comms:focus-exit')),
+          'conversation.close': () => window.dispatchEvent(new Event('comms:focus-close')),
+          'conversation.reply': () => window.dispatchEvent(new Event('comms:focus-composer')),
           'compose.new': () => window.dispatchEvent(new Event('comms:new-conversation')),
           'app.search': () => window.dispatchEvent(new Event('comms:open-palette')),
           'app.help': () => setHelpOpen((o) => !o),
+          ...composeHandlers,
         }
       : {
+          ...composeHandlers,
+          ...folderHandlers,
+          'conversation.assignMe': onOpen(() => {
+            if (me) triage(activeId!, { assigneeId: me.id }, 'Assigned to you');
+          }),
+          'conversation.assign': onOpen(() => send('comms:open-palette', { query: 'assign ' })),
+          'conversation.priority': onOpen(() => send('comms:open-palette', { query: 'priority ' })),
+          'conversation.mute': onOpen(() => send('comms:toggle-mute')),
+          'conversation.unread': onOpen(() => {
+            const id = activeId!;
+            // Leave first: the open thread marks itself read.
+            router.push('/inbox');
+            patchRow<{ id: string; unreadCount?: number }>(id, (r) => ({
+              ...r,
+              unreadCount: Math.max(r.unreadCount ?? 0, 1),
+            }));
+            void markUnread(id).then((res) => {
+              if (!res.ok) toast.error(res.error);
+            });
+          }),
+          'conversation.select': onOpen(() => send('comms:toggle-select', activeId)),
+          'view.details': () => send('comms:toggle-details'),
           'nav.next': () => go(1),
           'nav.prev': () => go(-1),
           'nav.back': () => {
@@ -66,11 +145,20 @@ export function KeyboardShortcuts() {
             // Close, then advance to the next conversation — the game loop.
             const id = activeId!;
             const next = siblingConversationId(activeId, 1) ?? siblingConversationId(activeId, -1);
+            const reopen = () =>
+              patchRow<{ id: string; status?: string }>(id, (r) => ({ ...r, status: 'open' }));
+            patchRow<{ id: string; status?: string }>(id, (r) => ({ ...r, status: 'closed' }));
             void updateConversation({ id, status: 'closed' }).then((res) => {
-              if (!res.ok) toast.error(res.error);
-              else
+              if (!res.ok) {
+                reopen();
+                toast.error(res.error);
+              } else
                 undoToast('Closed', () => updateConversation({ id, status: 'open' }), {
-                  onUndone: () => router.refresh(),
+                  // The row comes back at once, offline included.
+                  onUndone: () => {
+                    reopen();
+                    router.refresh();
+                  },
                 });
             });
             router.push(next ? `/inbox/${next}` : '/inbox');
@@ -98,8 +186,14 @@ export function KeyboardShortcuts() {
   );
 
   const isMac = isMacPlatform();
-  const groups = KEY_ACTIONS.reduce<Record<string, typeof KEY_ACTIONS>>((acc, action) => {
-    acc[action.group] = [...(acc[action.group] ?? []), action];
+  // Nine folder rows would bury everything else in the cheat sheet: show the
+  // first as the pattern for all of them.
+  const groups = KEY_ACTIONS.filter(
+    (a) => !a.id.startsWith('go.folder') || a.id === 'go.folder1',
+  ).reduce<Record<string, typeof KEY_ACTIONS>>((acc, action) => {
+    const shown =
+      action.id === 'go.folder1' ? { ...action, label: 'Folder 1 to 9 (by number)' } : action;
+    acc[action.group] = [...(acc[action.group] ?? []), shown];
     return acc;
   }, {});
 

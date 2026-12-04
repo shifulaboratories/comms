@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Check, Tag as TagIcon } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { toggleTag } from '@/server/actions/inbox';
+import { toggleTag } from '@/lib/offline-queue';
 import { cn } from '@/lib/utils';
 
 /**

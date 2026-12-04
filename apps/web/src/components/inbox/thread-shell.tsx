@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { MessageThread, type ThreadMessage } from '@/components/inbox/message-thread';
+import { useLiveMessages } from '@/lib/live-store';
+import { rememberThread } from '@/lib/local-cache';
 import { Composer } from '@/components/inbox/composer';
 import { SharedDraftsPanel, type SharedDraftItem } from '@/components/inbox/shared-drafts';
 import { useCurrentUser } from '@/components/app/realtime-provider';
@@ -29,7 +31,9 @@ export interface ReplyTarget {
 
 export function ThreadShell({
   conversationId,
-  messages,
+  messages: serverMessages,
+  hasEarlier = false,
+  earlierCursor = null,
   macros,
   aiEnabled,
   aiDraft,
@@ -41,9 +45,15 @@ export function ThreadShell({
   signaturePreview,
   viaInbox,
   onSent,
+  title = null,
 }: {
   conversationId: string;
+  /** The name the header shows, kept with the local copy of the thread. */
+  title?: string | null;
   messages: ThreadMessage[];
+  /** More history sits above the loaded page; `earlierCursor` fetches it. */
+  hasEarlier?: boolean;
+  earlierCursor?: string | null;
   macros: MacroOption[];
   aiEnabled: boolean;
   aiDraft?: string | null;
@@ -59,6 +69,12 @@ export function ThreadShell({
   /** Focus mode advances the stack after a successful reply. */
   onSent?: () => void;
 }) {
+  // New and updated messages arrive as realtime patches, not page renders.
+  const messages = useLiveMessages(conversationId, serverMessages);
+  // Keep the latest page on this device, so the next open draws at once.
+  useEffect(() => {
+    rememberThread({ conversationId, title, messages, hasEarlier, earlierCursor });
+  }, [conversationId, title, messages, hasEarlier, earlierCursor]);
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
   const router = useRouter();
   const me = useCurrentUser();
@@ -86,6 +102,16 @@ export function ThreadShell({
     scheduledFor?: Date,
     ai?: { kind: 'draft' | 'improve' | 'complete'; text: string },
   ): Promise<boolean> {
+    // Sends are never queued for later: a reply that goes out minutes late,
+    // after the conversation moved on, is worse than one that visibly didn't.
+    // Returning false keeps what they wrote in the composer.
+    if (navigator.onLine === false) {
+      toast.error("You're offline, so this wasn't sent", {
+        id: 'offline-send',
+        description: 'Your message is still in the box. Send it once you’re back online.',
+      });
+      return false;
+    }
     counter.current += 1;
     const tempId = `optimistic-${counter.current}`;
     const optimistic: PendingMessage = {
@@ -114,7 +140,10 @@ export function ThreadShell({
       // Inline reply — the outbound worker already forwards this to BlueBubbles.
       replyToMessageGuid: !isNote ? (replyTo?.guid ?? undefined) : undefined,
       ai,
-    });
+    }).catch(() => ({
+      ok: false as const,
+      error: "Couldn't reach Comms, so this wasn't sent. Your message is still in the box.",
+    }));
     setReplyTo(null);
     if (!res.ok) {
       setPending((prev) => prev.filter((p) => p.id !== tempId));
@@ -250,6 +279,8 @@ export function ThreadShell({
       <MessageThread
         conversationId={conversationId}
         messages={merged}
+        hasEarlier={hasEarlier}
+        earlierCursor={earlierCursor}
         canReact={canReact}
         onReplyTo={setReplyTo}
       />

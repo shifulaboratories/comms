@@ -1,8 +1,6 @@
 'use server';
 
-import { desc, eq, inArray, sql } from '@comms/db';
-import { conversations, messages, contacts } from '@comms/db';
-import { db } from '@/server/db';
+import { findSearchMatches } from '@/server/search';
 import { requireUser } from '@/lib/session';
 
 export interface SearchHit {
@@ -27,39 +25,7 @@ export async function searchConversations(term: string): Promise<SearchHit[]> {
   await requireUser();
   const q = term.trim();
   if (q.length < 2) return [];
-
-  const [msgMatches, contactMatches] = await Promise.all([
-    db
-      .selectDistinct({ id: messages.conversationId })
-      .from(messages)
-      .where(
-        sql`to_tsvector('english', coalesce(${messages.body}, '')) @@ websearch_to_tsquery('english', ${q})`,
-      )
-      .limit(100),
-    db
-      .selectDistinct({ id: contacts.id })
-      .from(contacts)
-      .where(sql`${contacts.displayName} % ${q} OR ${contacts.displayName} ILIKE ${'%' + q + '%'}`)
-      .limit(100),
-  ]);
-
-  const convIds = msgMatches.map((m) => m.id);
-  const contactIds = contactMatches.map((c) => c.id);
-
-  const conds = [sql`${conversations.title} % ${q}`, sql`${conversations.title} ILIKE ${'%' + q + '%'}`];
-  if (convIds.length) conds.push(inArray(conversations.id, convIds));
-  if (contactIds.length) conds.push(inArray(conversations.contactId, contactIds));
-
-  const rows = await db.query.conversations.findMany({
-    where: sql.join(
-      conds.map((c) => sql`(${c})`),
-      sql` OR `,
-    ),
-    orderBy: [desc(conversations.lastMessageAt)],
-    limit: 20,
-    with: { contact: { columns: { displayName: true } } },
-  });
-
+  const rows = await findSearchMatches(q, 20);
   return rows.map((c) => ({
     id: c.id,
     number: c.number,

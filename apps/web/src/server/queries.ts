@@ -1,5 +1,6 @@
 import 'server-only';
-import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from '@comms/db';
+import { cache } from 'react';
+import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, or, sql } from '@comms/db';
 import {
   attachments,
   contactIdentities,
@@ -66,7 +67,26 @@ export type ConversationFilter = {
   pinnedFirst?: boolean;
   search?: string;
   currentUserId?: string;
+  /** Only these conversations — how a realtime update fetches the rows it touched. */
+  ids?: string[];
+  /** Rows to return; 100 when not given, never more than 500. */
+  limit?: number;
+  /**
+   * Keyset paging by recency, the order the list shows: `older` walks from
+   * newest to oldest, `newer` the other way (the "Oldest first" sort). With
+   * `at`/`id`, starts strictly after that row. Overrides `sort` for ordering.
+   */
+  page?: { direction: 'older' | 'newer'; at?: string; id?: string };
 };
+
+/** The time the list sorts a row by: its last message, else when it began. */
+const RECENCY = sql`coalesce(${conversations.lastMessageAt}, ${conversations.createdAt})`;
+/**
+ * The same, at the millisecond precision a cursor survives the trip to the
+ * browser with. Paging on the raw microseconds would skip a row that shares
+ * its millisecond with the cursor row.
+ */
+const RECENCY_MS = sql`date_trunc('milliseconds', ${RECENCY})`;
 
 /**
  * True when some outbound message has been read and nothing inbound arrived
@@ -223,6 +243,16 @@ function conditionSql(c: QueryCondition, currentUserId?: string) {
 function buildConversationWhere(filter: ConversationFilter) {
   const where = [];
 
+  if (filter.ids) where.push(inArray(conversations.id, filter.ids.length ? filter.ids : ['']));
+  if (filter.page?.at && filter.page.id) {
+    const at = new Date(filter.page.at);
+    where.push(
+      filter.page.direction === 'older'
+        ? sql`(${RECENCY_MS}, ${conversations.id}) < (${at}, ${filter.page.id})`
+        : sql`(${RECENCY_MS}, ${conversations.id}) > (${at}, ${filter.page.id})`,
+    );
+  }
+
   if (filter.status === 'active') {
     where.push(inArray(conversations.status, INBOX_STATUSES));
   } else if (filter.status === 'drafts') {
@@ -367,14 +397,19 @@ function orderFor(sort: ConversationFilter['sort'], status?: ConversationFilter[
 export async function listConversations(filter: ConversationFilter = {}) {
   const where = buildConversationWhere(filter);
   const pinned = pinnedFor(filter.currentUserId);
-  const order = orderFor(filter.sort, filter.status);
+  const order = filter.page
+    ? filter.page.direction === 'older'
+      ? [desc(RECENCY_MS), desc(conversations.id)]
+      : [asc(RECENCY_MS), asc(conversations.id)]
+    : orderFor(filter.sort, filter.status);
 
   return db.query.conversations.findMany({
     where: where.length ? and(...where) : undefined,
     // Pinned rows sort ahead of everything else but keep their normal order
     // among themselves — a pin promotes a thread, it doesn't freeze it.
-    orderBy: filter.pinnedFirst && filter.currentUserId ? [desc(pinned), ...order] : order,
-    limit: 100,
+    orderBy:
+      filter.pinnedFirst && filter.currentUserId && !filter.page ? [desc(pinned), ...order] : order,
+    limit: Math.max(1, Math.min(filter.limit ?? 100, 500)),
     // Carried on every row so the client-side filter can apply the same rule
     // the server does without a second round trip.
     extras: {
@@ -399,6 +434,38 @@ export async function listConversations(filter: ConversationFilter = {}) {
   });
 }
 
+/**
+ * What the inbox list starts with: enough of every folder to work in without
+ * a round trip. Taken per status, so a busy closed folder can't crowd open
+ * conversations out (one shared "latest 100" used to do exactly that), plus
+ * your drafts and pins wherever they sit. The list pages in the rest on
+ * scroll.
+ */
+export async function loadWorkingSet(userId: string) {
+  const [active, snoozed, closed, mine] = await Promise.all([
+    listConversations({ status: 'active', limit: 300, page: { direction: 'older' } }),
+    listConversations({ status: 'snoozed', limit: 100, page: { direction: 'older' } }),
+    listConversations({ status: 'closed', limit: 50, page: { direction: 'older' } }),
+    db
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(
+        or(
+          sql`exists (select 1 from ${drafts} d where d.conversation_id = ${conversations.id}
+            and d.user_id = ${userId} and length(btrim(d.body)) > 0)`,
+          sql`exists (select 1 from ${conversationPins} p where p.conversation_id = ${conversations.id}
+            and p.user_id = ${userId})`,
+        ),
+      )
+      .limit(200),
+  ]);
+  const rows = [...active, ...snoozed, ...closed];
+  const have = new Set(rows.map((r) => r.id));
+  const missing = mine.map((r) => r.id).filter((id) => !have.has(id));
+  if (missing.length) rows.push(...(await listConversations({ status: 'all', ids: missing })));
+  return rows;
+}
+
 /** Live count for one saved view — powers the sidebar badges. */
 export async function countConversations(filter: ConversationFilter): Promise<number> {
   const where = buildConversationWhere(filter);
@@ -409,20 +476,33 @@ export async function countConversations(filter: ConversationFilter): Promise<nu
   return Number(row?.n ?? 0);
 }
 
-/** Saved views (folders) visible to a user: their own plus every shared one. */
-export async function listSavedViews(userId: string) {
+/**
+ * Saved views (folders) visible to a user: their own plus every shared one,
+ * each with its live count.
+ *
+ * All the counts come from ONE scan: each folder becomes a
+ * `count(*) filter (where …)` column, so ten folders cost one query instead of
+ * ten. Wrapped in `cache()` because both the app layout and the inbox layout
+ * ask for it on every render, and a realtime refresh renders both.
+ */
+export const listSavedViews = cache(async (userId: string) => {
   const rows = await db.query.savedViews.findMany({
     where: or(eq(savedViews.ownerUserId, userId), eq(savedViews.isShared, true)),
     orderBy: [asc(savedViews.sortOrder), asc(savedViews.createdAt)],
   });
+  if (rows.length === 0) return [];
 
-  return Promise.all(
-    rows.map(async (v) => ({
-      ...v,
-      count: await countConversations({ ...v.filters, currentUserId: userId }),
-    })),
-  );
-}
+  const columns: Record<string, ReturnType<typeof sql<number>>> = {};
+  rows.forEach((v, i) => {
+    const where = buildConversationWhere({ ...v.filters, currentUserId: userId });
+    columns[`c${i}`] = where.length
+      ? sql<number>`count(*) filter (where ${and(...where)})`
+      : sql<number>`count(*)`;
+  });
+  const [counts] = await db.select(columns).from(conversations);
+
+  return rows.map((v, i) => ({ ...v, count: Number(counts?.[`c${i}`] ?? 0) }));
+});
 
 export type ConversationListItem = Awaited<ReturnType<typeof listConversations>>[number];
 
@@ -438,15 +518,79 @@ export async function getConversation(id: string) {
   });
 }
 
-export async function getMessages(conversationId: string) {
-  return db.query.messages.findMany({
-    where: eq(messages.conversationId, conversationId),
-    orderBy: [asc(messages.createdAt)],
-    with: {
-      attachments: true,
-      authorUser: { columns: { id: true, name: true, image: true } },
-    },
-  });
+/** How many real messages (not tapbacks) a thread opens with. */
+export const THREAD_PAGE_SIZE = 80;
+
+export interface MessagesPageOptions {
+  /** Only messages strictly older than this — the cursor of the page above. */
+  before?: Date;
+  limit?: number;
+}
+
+/**
+ * One page of a thread, newest last.
+ *
+ * A page is the latest `limit` real messages plus every row (tapbacks, system
+ * events) from the oldest of them onward, so a page boundary never strands a
+ * reaction from the message beside it. `cursor` is that oldest timestamp:
+ * the next page is everything strictly before it, which makes pages meet
+ * exactly with no gap and no duplicate.
+ */
+export async function getMessages(conversationId: string, opts: MessagesPageOptions = {}) {
+  const limit = Math.max(1, Math.min(opts.limit ?? THREAD_PAGE_SIZE, 5000));
+  const scope = and(
+    eq(messages.conversationId, conversationId),
+    opts.before ? lt(messages.createdAt, opts.before) : undefined,
+  );
+
+  const [edge] = await db
+    .select({ at: messages.createdAt })
+    .from(messages)
+    .where(and(scope, isNull(messages.reactionType)))
+    .orderBy(desc(messages.createdAt))
+    .limit(1)
+    .offset(limit - 1);
+  const cursor = edge?.at ?? null;
+
+  const [rows, older] = await Promise.all([
+    db.query.messages.findMany({
+      where: and(scope, cursor ? gte(messages.createdAt, cursor) : undefined),
+      orderBy: [asc(messages.createdAt)],
+      with: {
+        attachments: true,
+        authorUser: { columns: { id: true, name: true, image: true } },
+      },
+    }),
+    cursor
+      ? db
+          .select({ id: messages.id })
+          .from(messages)
+          .where(and(eq(messages.conversationId, conversationId), lt(messages.createdAt, cursor)))
+          .limit(1)
+      : Promise.resolve([]),
+  ]);
+
+  return { messages: rows, cursor: older.length ? cursor : null, hasMore: older.length > 0 };
+}
+
+export type MessageRow = Awaited<ReturnType<typeof getMessages>>['messages'][number];
+
+/**
+ * Sends waiting on a timer, wherever they sit in the thread. Read on its own
+ * because the details pane must list every one, not just those on the page.
+ */
+export async function getScheduledSends(conversationId: string) {
+  return db
+    .select({ id: messages.id, body: messages.body, dueAt: messages.scheduledFor })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.conversationId, conversationId),
+        eq(messages.status, 'queued'),
+        isNotNull(messages.scheduledFor),
+      ),
+    )
+    .orderBy(asc(messages.scheduledFor));
 }
 
 /**
@@ -479,25 +623,25 @@ export async function getConnectionForInbox(
   return route.candidates[0];
 }
 
-export async function listInboxes() {
+export const listInboxes = cache(async () => {
   return db.query.inboxes.findMany({
     orderBy: [desc(inboxes.isDefault), asc(inboxes.name)],
     with: { connections: true },
   });
-}
+});
 
-export async function listAgents() {
+export const listAgents = cache(async () => {
   return db.query.users.findMany({
     where: eq(users.status, 'active'),
     columns: { id: true, name: true, email: true, image: true, roleId: true },
     with: { role: { columns: { id: true, name: true } } },
     orderBy: [asc(users.name)],
   });
-}
+});
 
-export async function listTags() {
+export const listTags = cache(async () => {
   return db.query.tags.findMany({ orderBy: [asc(tags.name)] });
-}
+});
 
 /**
  * The ids one person has pinned.
@@ -515,9 +659,9 @@ export async function myPinnedConversationIds(userId: string): Promise<string[]>
   return rows.map((r) => r.conversationId);
 }
 
-export async function listMacros() {
+export const listMacros = cache(async () => {
   return db.query.macros.findMany({ orderBy: [asc(macros.name)] });
-}
+});
 
 export async function listAutomationRules() {
   return db.query.automationRules.findMany({ orderBy: [asc(automationRules.sortOrder)] });
@@ -534,6 +678,13 @@ export async function inboxCounts(currentUserId: string) {
       unassigned: sql<number>`count(*) filter (where ${conversations.assigneeId} is null and ${conversations.status} in ('open','pending'))`,
       snoozed: sql<number>`count(*) filter (where ${conversations.status} = 'snoozed')`,
       closed: sql<number>`count(*) filter (where ${conversations.status} = 'closed')`,
+      // The tab title and dock badge: threads with unread messages that are
+      // yours to answer (assigned to you or to nobody). Muted threads, and
+      // machine traffic you never reply to, don't ask for attention.
+      attention: sql<number>`count(*) filter (where ${conversations.status} in ('open','pending')
+        and ${conversations.unreadCount} > 0 and ${conversations.mutedAt} is null
+        and ${conversations.kind} in ('person','unknown')
+        and (${conversations.assigneeId} is null or ${conversations.assigneeId} = ${currentUserId}))`,
       // Drafts are per-person, so this one is not a property of the workspace
       // the way the others are.
       drafts: sql<number>`(
@@ -549,6 +700,7 @@ export async function inboxCounts(currentUserId: string) {
     snoozed: Number(row?.snoozed ?? 0),
     drafts: Number(row?.drafts ?? 0),
     closed: Number(row?.closed ?? 0),
+    attention: Number(row?.attention ?? 0),
   };
 }
 

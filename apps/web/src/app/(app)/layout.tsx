@@ -5,6 +5,8 @@ import {
   listUnhealthyConnections,
   listSavedViews,
   listTags,
+  listAgents,
+  listMacros,
 } from '@/server/queries';
 import { Sidebar } from '@/components/app/sidebar';
 import { RealtimeProvider } from '@/components/app/realtime-provider';
@@ -14,6 +16,10 @@ import { CommandPalette } from '@/components/app/command-palette';
 import { pendingCount } from '@/server/actions/scheduled';
 import { KeymapProvider } from '@/components/app/keymap-provider';
 import { KeyboardShortcuts } from '@/components/app/keyboard-shortcuts';
+import { AttentionBadge } from '@/components/app/attention-badge';
+import { LocalSync } from '@/components/app/local-sync';
+import { OfflineStatus } from '@/components/app/offline-status';
+import { localCacheEnabled } from '@/server/settings';
 import { NewConversation } from '@/components/inbox/new-conversation';
 import { MobileTopBar, SidebarShell } from '@/components/app/mobile-shell';
 import { FeaturesProvider } from '@/components/app/features-provider';
@@ -27,7 +33,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Read the row rather than the JWT: the token snapshots name/image/role at
   // sign-in, so a profile edit would otherwise not show up until the next login.
   const user = await requireDbUser();
-  const [counts, inboxRows, unhealthy, viewRows, tagRows, pending, features] = await Promise.all([
+  const [
+    counts,
+    inboxRows,
+    unhealthy,
+    viewRows,
+    tagRows,
+    pending,
+    features,
+    agentRows,
+    macroRows,
+    localCache,
+  ] = await Promise.all([
     inboxCounts(user.id),
     listInboxes(),
     listUnhealthyConnections(),
@@ -35,6 +52,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     listTags(),
     pendingCount(),
     getOptionalFeatures(db),
+    // For the palette's thread actions (assign to…, macro:…). Cached per
+    // render, so the pages that also need them don't query twice.
+    listAgents(),
+    listMacros(),
+    localCacheEnabled(),
   ]);
 
   /**
@@ -118,6 +140,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </div>
       <CommandPalette
         tags={tagRows.map((t) => ({ id: t.id, name: t.name }))}
+        agents={agentRows.map((a) => ({ id: a.id, name: a.name, email: a.email }))}
+        macros={macroRows.map((m) => ({ id: m.id, name: m.name }))}
         isAdmin={can(user, 'automations.manage')}
       />
       <NewConversation
@@ -128,6 +152,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {/* One listener for the whole app: `c`, ⌘K and the jump keys should work
           from settings too, not only inside the inbox. */}
       <KeyboardShortcuts />
+      <AttentionBadge counts={{ ...counts, pending }} />
+      <LocalSync userId={user.id} enabled={localCache} />
+      <OfflineStatus />
       </FeaturesProvider>
       </KeymapProvider>
     </RealtimeProvider>

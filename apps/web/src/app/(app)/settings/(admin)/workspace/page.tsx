@@ -1,5 +1,6 @@
 import { requirePermissionPage } from '@/lib/session';
-import { getOrgSettings, getSetting } from '@/server/settings';
+import { getOrgSettings, getSetting, localCacheEnabled } from '@/server/settings';
+import { LocalCacheSettings } from '@/components/settings/local-cache-settings';
 import { signaturesEnabled } from '@/server/signature';
 import { getSplitInboxState } from '@/server/actions/views';
 import { GeneralForm } from '@/components/settings/general-form';
@@ -22,9 +23,10 @@ export default async function WorkspaceSettingsPage() {
     {};
   const sigEnabled = await signaturesEnabled();
   const splitState = await getSplitInboxState();
-  const [features, transcription] = await Promise.all([
+  const [features, transcription, localCache] = await Promise.all([
     getOptionalFeatures(db),
     getTranscriptionSettings(),
+    localCacheEnabled(),
   ]);
 
   return (
@@ -55,6 +57,15 @@ export default async function WorkspaceSettingsPage() {
             state={features}
             transcription={transcription}
           />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Speed and privacy</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <LocalCacheSettings enabled={localCache} />
         </CardContent>
       </Card>
 

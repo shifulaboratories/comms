@@ -155,6 +155,13 @@
       "when": 1795987951055,
       "tag": "0021_campaigns",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796408814445,
+      "tag": "0022_local_sync",
+      "breakpoints": true
     }
   ]
 }

@@ -24,22 +24,46 @@ export function undoToast(
     durationMs?: number;
   },
 ) {
-  toast(message, {
+  const duration = opts?.durationMs ?? 6000;
+  let done = false;
+  const run = () => {
+    if (done) return;
+    done = true;
+    if (last?.run === run) last = null;
+    void (async () => {
+      const res = await undo();
+      if (res.ok) {
+        toast.success('Undone');
+        opts?.onUndone?.();
+      } else {
+        toast.error(res.error ?? 'Could not undo');
+      }
+    })();
+  };
+  const id = toast(message, {
     description: opts?.description,
-    duration: opts?.durationMs ?? 6000,
-    action: {
-      label: 'Undo',
-      onClick: () => {
-        void (async () => {
-          const res = await undo();
-          if (res.ok) {
-            toast.success('Undone');
-            opts?.onUndone?.();
-          } else {
-            toast.error(res.error ?? 'Could not undo');
-          }
-        })();
-      },
-    },
+    duration,
+    action: { label: 'Undo', onClick: run },
   });
+  last = { run, toastId: id, until: Date.now() + duration };
+}
+
+/** The most recent Undo still on offer, for the `z` shortcut. */
+let last: { run: () => void; toastId: string | number; until: number } | null = null;
+
+/**
+ * Undo the latest action, the same as pressing its toast's button — and only
+ * while that toast is still up, so `z` can never reach back further than the
+ * screen says it can.
+ */
+export function undoLast(): boolean {
+  if (!last || Date.now() > last.until) {
+    last = null;
+    toast('Nothing to undo');
+    return false;
+  }
+  const { run, toastId } = last;
+  toast.dismiss(toastId);
+  run();
+  return true;
 }

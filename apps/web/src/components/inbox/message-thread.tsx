@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCheck,
@@ -14,7 +14,12 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { clockTime, dayLabel } from '@/lib/format';
-import { markRead } from '@/server/actions/inbox';
+import { markRead } from '@/lib/offline-queue';
+import { reservedImageBox } from '@/lib/image-box';
+import { carriedAbove, oldestCursor } from '@/lib/thread-history';
+import { applyLivePatch, knownRow, patchRow } from '@/lib/live-store';
+import { liveDelta } from '@/server/actions/live';
+import { loadEarlierMessages } from '@/server/actions/thread';
 import { MessageActions } from '@/components/inbox/message-actions';
 import { useFeatures } from '@/components/app/features-provider';
 import { transcribeVoiceMemo } from '@/server/actions/features';
@@ -37,6 +42,9 @@ type Attachment = {
   playable?: boolean;
   transcript?: string | null;
   transcriptSource?: string | null;
+  /** Pixel size when the bridge reported it; reserves the photo's space. */
+  width?: number | null;
+  height?: number | null;
 };
 
 export type ThreadMessage = {
@@ -215,6 +223,12 @@ function AttachmentView({ att, onBubble }: { att: Attachment; onBubble: boolean 
         <img
           src={`/api/attachments/${att.id}`}
           alt={att.fileName ?? 'attachment'}
+          // Off-screen photos in a long thread wait until you scroll to them.
+          // Known dimensions reserve the space, so the thread doesn't jump
+          // as they arrive.
+          loading="lazy"
+          decoding="async"
+          style={reservedImageBox(att.width, att.height)}
           className="ease-smooth max-h-72 max-w-full rounded-xl border transition-transform duration-300 group-hover/img:scale-[1.02]"
         />
       </a>
@@ -250,17 +264,129 @@ function TimelineNote({ children }: { children: React.ReactNode }) {
 
 export function MessageThread({
   conversationId,
-  messages,
+  messages: windowMessages,
+  hasEarlier = false,
+  earlierCursor = null,
   canReact = false,
   onReplyTo,
+  preview = false,
 }: {
   conversationId: string;
+  /** The latest page, as the server last rendered it. */
   messages: ThreadMessage[];
+  /** History exists above this page; `earlierCursor` is where it starts. */
+  hasEarlier?: boolean;
+  earlierCursor?: string | null;
   /** Private API available — tapbacks can actually be delivered. */
   canReact?: boolean;
   onReplyTo?: (m: { id: string; body: string | null; guid: string | null }) => void;
+  /**
+   * Drawn from the browser's local copy while the real page loads: shown, but
+   * not acted on (no read receipt; the page that replaces it sends that).
+   */
+  preview?: boolean;
 }) {
   const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
+
+  // ---- Paged history ----------------------------------------------------------
+  // The server renders only the latest page. Older pages load as you scroll up
+  // and are remembered here, together with every row the live page has shown,
+  // so a row that slides out of the page when new messages arrive stays put.
+  const remembered = useRef(new Map<string, ThreadMessage>());
+  const seenEdge = useRef<string | null>(null);
+  // Both keyed by conversation, so the first render of a newly opened thread
+  // can't act on the previous thread's paging state.
+  const [loadedState, setLoaded] = useState<{ for: string; cursor: string | null } | null>(null);
+  const loaded =
+    loadedState?.for === conversationId
+      ? { any: true, cursor: loadedState.cursor }
+      : { any: false, cursor: null };
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const [historyVersion, setHistoryVersion] = useState(0);
+  // Not armed until the first scroll to the bottom: before that the top of the
+  // thread is on screen and every open would page in history nobody asked for.
+  const [armedFor, setArmedFor] = useState<string | null>(null);
+  const armed = armedFor === conversationId;
+  const loadingRef = useRef(false);
+  const restoreScroll = useRef<{ height: number; top: number } | null>(null);
+  const shownFor = useRef(conversationId);
+
+  // Another thread in the same pane: forget the last one's history. Done
+  // during render so its rows never flash above the new thread.
+  if (shownFor.current !== conversationId) {
+    shownFor.current = conversationId;
+    remembered.current = new Map();
+    seenEdge.current = null;
+    restoreScroll.current = null;
+  }
+  if (earlierCursor) seenEdge.current = oldestCursor(seenEdge.current, earlierCursor);
+
+  useEffect(() => {
+    for (const m of windowMessages) remembered.current.set(m.id, m);
+  }, [windowMessages]);
+
+  const carried = useMemo(
+    () => carriedAbove(remembered.current.values(), windowMessages, earlierCursor),
+    // historyVersion: the map is a ref, so a loaded page has to say it changed.
+    [windowMessages, earlierCursor, historyVersion],
+  );
+  const messages = useMemo(
+    () => (carried.length ? [...carried, ...windowMessages] : windowMessages),
+    [carried, windowMessages],
+  );
+
+  const canLoadEarlier = loaded.any ? loaded.cursor !== null : hasEarlier;
+  const nextBefore = loaded.any ? loaded.cursor : seenEdge.current;
+
+  const loadEarlier = useCallback(
+    async (all = false) => {
+      if (loadingRef.current || !canLoadEarlier || !nextBefore) return;
+      loadingRef.current = true;
+      setLoadingEarlier(true);
+      const forConversation = conversationId;
+      try {
+        const page = await loadEarlierMessages(conversationId, nextBefore, { all });
+        if (shownFor.current !== forConversation) return;
+        for (const m of page.messages) remembered.current.set(m.id, m);
+        const el = scrollRef.current;
+        if (el) restoreScroll.current = { height: el.scrollHeight, top: el.scrollTop };
+        setLoaded({ for: forConversation, cursor: page.cursor });
+        setHistoryVersion((v) => v + 1);
+      } finally {
+        loadingRef.current = false;
+        setLoadingEarlier(false);
+      }
+    },
+    [canLoadEarlier, nextBefore, conversationId],
+  );
+
+  // Prepending must not move what you are reading: keep the same message under
+  // the same pixel by shifting the scroll by exactly the height that was added.
+  useLayoutEffect(() => {
+    const anchor = restoreScroll.current;
+    const el = scrollRef.current;
+    if (!anchor || !el) return;
+    restoreScroll.current = null;
+    el.scrollTop = anchor.top + (el.scrollHeight - anchor.height);
+  }, [carried]);
+
+  // Scrolling near the top pages in the next chunk, well before you hit it.
+  useEffect(() => {
+    if (!armed || !canLoadEarlier) return;
+    const root = scrollRef.current;
+    const target = topRef.current;
+    if (!root || !target) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) void loadEarlier();
+      },
+      { root, rootMargin: '800px 0px 0px 0px' },
+    );
+    io.observe(target);
+    return () => io.disconnect();
+  }, [armed, canLoadEarlier, loadEarlier]);
   const nodeRefs = useRef(new Map<string, HTMLDivElement | null>());
 
   // ---- Find in conversation -------------------------------------------------
@@ -353,15 +479,38 @@ export function MessageThread({
     setFindIndex((i) => (i + delta + matches.length) % matches.length);
   }
 
+  // Find searches the whole conversation, so it needs the whole conversation.
+  useEffect(() => {
+    if (findOpen && findQuery.trim().length >= 2 && canLoadEarlier) void loadEarlier(true);
+  }, [findOpen, findQuery, canLoadEarlier, loadEarlier]);
+
+  // Keyed on the newest message, not the count: older pages arriving at the
+  // top must not yank you to the bottom.
+  const lastId = messages[messages.length - 1]?.id;
   useEffect(() => {
     // Don't fight the find bar for the scroll position.
     if (findOpen && findQuery) return;
     bottomRef.current?.scrollIntoView({ behavior: 'auto' });
-  }, [messages.length, findOpen, findQuery]);
+    const forConversation = conversationId;
+    const t = requestAnimationFrame(() => setArmedFor(forConversation));
+    return () => cancelAnimationFrame(t);
+  }, [lastId, conversationId, findOpen, findQuery]);
 
   useEffect(() => {
-    void markRead(conversationId);
-  }, [conversationId, messages.length]);
+    if (preview) return;
+    // Clear the row's badge now; the server catches up behind it.
+    const wasUnread = knownRow<{ id: string; unreadCount?: number }>(conversationId)?.unreadCount;
+    patchRow<{ id: string; unreadCount?: number }>(conversationId, (r) =>
+      r.unreadCount ? { ...r, unreadCount: 0 } : r,
+    );
+    void markRead(conversationId).then(() => {
+      // The read also lowers the tab and dock count. Its realtime event can
+      // land before this page's stream has connected (a fresh load straight
+      // onto a thread), so fetch the new numbers rather than wait for it.
+      if (wasUnread !== 0)
+        void liveDelta({ conversationIds: [], messageIds: [] }).then(applyLivePatch, () => {});
+    });
+  }, [conversationId, lastId, preview]);
 
   let lastDay = '';
 
@@ -401,8 +550,21 @@ export function MessageThread({
         activeIndex={matches.length ? Math.min(findIndex, matches.length - 1) : 0}
         onStep={step}
       />
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4 md:px-5 md:py-6">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-4 md:px-5 md:py-6">
         <div className="mx-auto w-full max-w-[680px] space-y-1">
+          <div ref={topRef} />
+          {canLoadEarlier && (
+            <div className="flex justify-center pb-2">
+              <button
+                type="button"
+                onClick={() => void loadEarlier()}
+                disabled={loadingEarlier}
+                className="type-caption text-muted-foreground hover:text-foreground rounded-full px-3 py-1 transition-colors disabled:opacity-60"
+              >
+                {loadingEarlier ? 'Loading earlier messages…' : 'Load earlier messages'}
+              </button>
+            </div>
+          )}
           {messages.map((m, i) => {
             // A tapback that found its target rides on that bubble instead of
             // taking a line of its own — a heart is a note about a message, and

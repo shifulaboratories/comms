@@ -14,6 +14,7 @@ import { getMyDraft, listSharedDrafts } from '@/server/actions/drafts';
 import { can, requireDbUser } from '@/lib/session';
 import { DEFAULT_BUSINESS_HOURS, type BusinessHours } from '@/lib/availability';
 import { conversationName } from '@/lib/naming';
+import { toThreadMessage } from '@/server/thread-messages';
 import { FocusShell } from '@/components/focus/focus-shell';
 
 export const dynamic = 'force-dynamic';
@@ -64,7 +65,7 @@ export default async function FocusPage({
     );
   }
 
-  const [conversation, messages, macros, inboxes, connection, draft, sharedDrafts, hoursSetting] =
+  const [conversation, page, macros, inboxes, connection, draft, sharedDrafts, hoursSetting] =
     await Promise.all([
       getConversation(currentId),
       getMessages(currentId),
@@ -134,39 +135,9 @@ export default async function FocusPage({
           inboxes.length > 1 && conversation.inbox
             ? { name: conversation.inbox.name, color: conversation.inbox.color }
             : null,
-        messages: messages.map((m) => ({
-          id: m.id,
-          body: m.body,
-          providerMessageGuid: m.providerMessageGuid,
-          authorType: m.authorType,
-          direction: m.direction,
-          isPrivateNote: m.isPrivateNote,
-          status: m.status,
-          error: m.error,
-          authorName:
-            m.authorUser?.name ??
-            ((m.metadata as { autopilot?: unknown } | null)?.autopilot ? 'Autopilot' : null),
-          draftedByName:
-            ((m.metadata as { draftedBy?: { name?: string | null } } | null)?.draftedBy?.name ??
-              null) ||
-            null,
-          reactionType: m.reactionType,
-          associatedMessageGuid: m.associatedMessageGuid,
-          createdAt: m.createdAt,
-          sentAt: m.sentAt,
-          readAt: m.readAt,
-          deliveredAt: m.deliveredAt,
-          attachments: m.attachments.map((a) => ({
-            id: a.id,
-            fileName: a.fileName,
-            mimeType: a.mimeType,
-            status: a.status,
-            isVoiceMemo: a.isVoiceMemo,
-            playable: Boolean(a.playableStorageKey),
-            transcript: a.transcript,
-            transcriptSource: a.transcriptSource,
-          })),
-        })),
+        messages: page.messages.map(toThreadMessage),
+        hasEarlier: page.hasMore,
+        earlierCursor: page.cursor?.toISOString() ?? null,
       }}
     />
   );
