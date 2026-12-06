@@ -19,9 +19,15 @@ your team a link. Nothing to install with Homebrew, no Terminal.
    reads that password itself. They type it only if that fails.
 4. **Stay on**: open at login, keep the Mac awake, turn back on after a power
    cut (one admin password prompt), and a shortcut to automatic login.
-5. **Start**: the first start creates the database (about a minute). Then
-   **Open Comms**, create the admin account, and Comms goes straight to a
-   one-click "BlueBubbles is ready on this Mac" card with everything filled in.
+5. **Start**: starts by itself; the first start creates the database (about a
+   minute). Then **Open Comms**, create the admin account, and Comms goes
+   straight to a one-click "BlueBubbles is ready on this Mac" card with
+   everything filled in.
+6. **Your team**: the team link, a QR code for phones, and **Copy invite**: a
+   ready-to-paste message with the Comms Desktop download links (Windows, Mac,
+   Linux) and the link. Also in the menu bar as **Copy invite for teammates**.
+
+The same walkthrough, for people reading along: [docs/setup.md](../../docs/setup.md).
 
 After that it lives in the menu bar: status of each part, Open Comms, the team
 link (`http://<this-mac>.local:3000`), restart/stop, logs.

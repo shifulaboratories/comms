@@ -53,6 +53,11 @@ final class AppModel: ObservableObject {
 
     var isRunning: Bool { phase == .running }
 
+    /// Ready to paste into Slack or an email: download links and the team link.
+    var inviteMessage: String {
+        Invite.message(teamURL: teamURL, remoteURL: tunnelURL)
+    }
+
     func openComms(path: String = "") {
         NSWorkspace.shared.open(localURL.appendingPathComponent(path))
     }

@@ -10,6 +10,19 @@ import { site } from '@/lib/site';
  */
 const TARGETS = [
   {
+    id: 'mac',
+    label: 'Mac mini',
+    blurb:
+      'Recommended. The Mac that has your iMessage runs all of Comms: one app, no Terminal, no hosting bill.',
+    lines: [
+      { k: 'cmt', t: '# Download Comms for Mac → drag to Applications → open' },
+      { k: 'ok', t: 'iMessage      signed in' },
+      { k: 'ok', t: 'BlueBubbles   installed and connected' },
+      { k: 'ok', t: 'Comms         running → http://office-mac.local:3000' },
+      { k: 'cmt', t: '# Teammates: Comms Desktop for Windows, Mac or Linux' },
+    ],
+  },
+  {
     id: 'railway',
     label: 'Railway',
     blurb:
@@ -49,7 +62,7 @@ const TARGETS = [
 ] as const;
 
 export function DeployTabs() {
-  const [active, setActive] = useState<(typeof TARGETS)[number]['id']>('railway');
+  const [active, setActive] = useState<(typeof TARGETS)[number]['id']>('mac');
   const target = TARGETS.find((t) => t.id === active)!;
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:gap-10">

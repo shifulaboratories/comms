@@ -13,26 +13,39 @@
     <main>
       <img class="logo" src="../../resources/icon.png" alt="" />
       <h1>Connect to your team's Comms</h1>
-      <p>Pick your office's Comms below, or paste the link your admin gave you.</p>
+      <p>Comms runs on your office Mac. Pick it below, or paste the link from your invite.</p>
 
-      <h2>On this network</h2>
-      <div class="list" id="found"><div class="empty" id="searching">Looking…</div></div>
+      <section aria-labelledby="found-title">
+        <div class="section-head">
+          <h2 id="found-title">On this network</h2>
+          <button type="button" class="link" id="rescan" hidden>Look again</button>
+        </div>
+        <div class="list" id="found" aria-live="polite">
+          <div class="searching">
+            <span class="spinner" aria-hidden="true"></span>Looking for Comms…
+          </div>
+        </div>
+      </section>
 
-      <h2>Or type the address</h2>
-      <form id="form">
-        <input
-          type="text"
-          id="address"
-          placeholder="office-mac.local or inbox.yourcompany.com"
-          autocomplete="off"
-          spellcheck="false"
-        />
-        <button class="primary" id="go" type="submit">Connect</button>
-      </form>
-      <div class="error" id="error" role="alert"></div>
-      <div class="hint">
-        Your admin sees the address in the Comms menu on the office Mac, under <b>Team link</b>.
-      </div>
+      <section aria-labelledby="manual-title">
+        <h2 id="manual-title">Or paste the link</h2>
+        <form id="form">
+          <input
+            type="text"
+            id="address"
+            placeholder="office-mac.local or https://inbox.yourcompany.com"
+            autocomplete="off"
+            spellcheck="false"
+            aria-describedby="hint error"
+          />
+          <button class="primary" id="go" type="submit">Connect</button>
+        </form>
+        <div class="error" id="error" role="alert"></div>
+        <div class="hint" id="hint">
+          The link is in your invite, or in the Comms menu on the office Mac under
+          <b>Team link</b>.
+        </div>
+      </section>
 
       <label class="check" id="login-row" hidden>
         <input type="checkbox" id="login" checked /> Open Comms when I sign in to this computer

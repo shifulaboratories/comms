@@ -63,6 +63,9 @@ app (or just a browser).
 | A teammate on a **Mac**                           | **Comms Desktop**: `Comms-Desktop-<version>-mac.dmg`             | Same, for Mac                                                                                            |
 | A teammate on **Linux**                           | **Comms Desktop**: `.AppImage` or `.deb`                         | Same, for Linux                                                                                          |
 
+**New here? Follow the [step-by-step setup guide](docs/setup.md)**: the office Mac first, then
+everyone else, about ten minutes in all.
+
 All of them are on the [latest release](https://github.com/shifulaboratories/comms/releases/latest).
 Comms Desktop finds the office Mac on your Wi-Fi by itself, or takes the link your admin gives you,
 and updates itself.

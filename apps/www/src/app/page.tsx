@@ -31,13 +31,13 @@ const FACTS = [
 const STEPS = [
   {
     n: '01',
-    title: 'Connect your Mac',
-    body: 'Run BlueBubbles on a Mac signed into iMessage. Paste its URL into Comms — webhooks register themselves and history backfills.',
+    title: 'Set up the office Mac',
+    body: 'Install Comms for Mac on the Mac signed into iMessage. It installs BlueBubbles, runs everything, and connects iMessage in one click.',
   },
   {
     n: '02',
     title: 'Invite the team',
-    body: 'Everyone gets the shared number in one inbox, with roles, assignment and live presence. Email, magic link, Google or GitHub sign-in.',
+    body: 'Teammates install Comms Desktop on Windows, Mac or Linux, or open a link. It finds the office Mac on your Wi-Fi by itself.',
   },
   {
     n: '03',
@@ -56,6 +56,10 @@ const FAQ = [
     a: 'Apple has no public iMessage API. BlueBubbles — open source — runs on a Mac signed into iMessage and bridges it to Comms. Any always-on Mac works, including a Mac mini in a closet.',
   },
   {
+    q: 'Can my team use Windows?',
+    a: 'Yes. The server lives on the Mac (iMessage needs one), and everyone else uses Comms Desktop on Windows, Mac or Linux, or any browser or phone.',
+  },
+  {
     q: 'Is the free version cut down?',
     a: 'No. The shared inbox, ticketing, macros, automations, AI features and the bridge are all AGPLv3 with no seat limit. Enterprise adds a team that sets it up for you, custom integrations, SSO and compliance tooling.',
   },
@@ -65,7 +69,7 @@ const FAQ = [
   },
   {
     q: 'Is it only for iMessage?',
-    a: 'iMessage is the first channel. The architecture is channel-agnostic; WhatsApp and others are on the roadmap.',
+    a: 'iMessage is the first channel. WhatsApp, Signal, Instagram, Messenger, Telegram and SMS can join the same inbox through open-source bridges, each switched on only if you want it.',
   },
 ];
 
@@ -115,9 +119,9 @@ export default function HomePage() {
             <Link href={site.contact} className="btn-primary h-12 px-6">
               Get in touch <Arrow className="h-4 w-4" />
             </Link>
-            <a href={site.github} target="_blank" rel="noreferrer" className="btn-ghost h-12 px-6">
-              <GitHubIcon className="h-4 w-4" /> Self-host it
-            </a>
+            <Link href="/setup" className="btn-ghost h-12 px-6">
+              Set it up yourself
+            </Link>
           </div>
           <p
             className="animate-rise text-subtle mt-4 text-[13px]"
@@ -253,6 +257,15 @@ export default function HomePage() {
           <div data-reveal className="mt-14">
             <DeployTabs />
           </div>
+          <p data-reveal className="text-muted-foreground mt-8 text-center text-sm">
+            Setting up on a Mac?{' '}
+            <Link
+              href="/setup"
+              className="text-foreground underline decoration-white/20 underline-offset-4 hover:decoration-white/60"
+            >
+              Follow the step-by-step guide
+            </Link>
+          </p>
         </div>
       </section>
 
