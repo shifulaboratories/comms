@@ -10,7 +10,7 @@ import Foundation
 ///
 /// Everything the app writes goes to the user's Library, so the app itself can
 /// be replaced on update without touching data:
-///   ~/Library/Application Support/Comms/   database, queue data, settings
+///   ~/Library/Application Support/Comms/   database, queue data, files, settings
 ///   ~/Library/Logs/Comms/                  one log per service
 enum Paths {
     /// `COMMS_RESOURCES_DIR` lets a developer run the bare executable
@@ -35,6 +35,8 @@ enum Paths {
 
     static var postgresData: URL { support.appendingPathComponent("postgres", isDirectory: true) }
     static var valkeyData: URL { support.appendingPathComponent("valkey", isDirectory: true) }
+    /// Photos and files from conversations (Comms' STORAGE_DIR), so no S3 bucket is needed.
+    static var files: URL { support.appendingPathComponent("files", isDirectory: true) }
     static var tools: URL { support.appendingPathComponent("bin", isDirectory: true) }
     static var run: URL { support.appendingPathComponent("run", isDirectory: true) }
     static var settings: URL { support.appendingPathComponent("settings.json") }
@@ -48,7 +50,7 @@ enum Paths {
 
     static func prepare() throws {
         let fm = FileManager.default
-        for dir in [support, valkeyData, tools, run, logs] {
+        for dir in [support, valkeyData, files, tools, run, logs] {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         }
         // The database, queue and settings hold secrets: owner-only.

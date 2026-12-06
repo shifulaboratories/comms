@@ -32,22 +32,28 @@ also makes the Claude / ChatGPT connectors work, since they need https.
 
 ## What's inside
 
-| Part | Where it comes from |
-| --- | --- |
-| The app (Swift, SwiftUI, macOS 13+) | `Sources/CommsMac` |
-| Node.js 22 | nodejs.org, checksum-verified |
-| PostgreSQL 17 | the relocatable macOS builds published as `@embedded-postgres/darwin-*` |
-| Valkey 8 (Redis-compatible, BSD) | built from source |
-| Comms | this repo: `pnpm build`, then dev dependencies pruned |
+| Part                                | Where it comes from                                                     |
+| ----------------------------------- | ----------------------------------------------------------------------- |
+| The app (Swift, SwiftUI, macOS 13+) | `Sources/CommsMac`                                                      |
+| Node.js 22                          | nodejs.org, checksum-verified                                           |
+| PostgreSQL 17                       | the relocatable macOS builds published as `@embedded-postgres/darwin-*` |
+| Valkey 8 (Redis-compatible, BSD)    | built from source                                                       |
+| Comms                               | this repo: `pnpm build`, then dev dependencies pruned                   |
 
 Data lives outside the app, so updating is just replacing the app:
 
 - `~/Library/Application Support/Comms/`: database, queue, settings (owner-only)
+- `~/Library/Application Support/Comms/files/`: photos and files from conversations
+  (Comms' `STORAGE_DIR`), so no S3 bucket is needed
 - `~/Library/Logs/Comms/`: one log per part
 
 Postgres listens on `127.0.0.1:54329` and Valkey on `127.0.0.1:63799`, both
 with generated passwords. Comms listens on port 3000 (or the next free one) on
 all interfaces so the team can reach it.
+
+**Backups:** turn on Time Machine. It copies `~/Library/Application Support/Comms`
+from a point-in-time snapshot, which Postgres recovers from cleanly, and restoring that
+folder (with the app quit) brings everything back.
 
 ### How Comms knows about BlueBubbles
 

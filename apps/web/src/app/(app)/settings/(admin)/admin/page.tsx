@@ -32,7 +32,15 @@ export default async function AdminPanelPage() {
     { label: 'Public URL', value: cfg.appUrl },
     { label: 'Database', value: cfg.DATABASE_URL ? 'configured' : 'missing' },
     { label: 'Redis', value: cfg.REDIS_URL ? 'configured' : 'missing' },
-    { label: 'Attachments (S3)', value: cfg.storageEnabled ? 'configured' : 'not configured' },
+    {
+      label: 'Attachments',
+      value:
+        cfg.storageDriver === 's3'
+          ? 'S3 bucket'
+          : cfg.storageDriver === 'disk'
+            ? 'this computer’s disk'
+            : 'not configured',
+    },
     {
       label: 'Google sign-in',
       value: process.env.GOOGLE_CLIENT_ID ? 'configured' : 'not configured',

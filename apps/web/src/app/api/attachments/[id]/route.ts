@@ -1,13 +1,16 @@
 import { eq } from '@comms/db';
 import { attachments } from '@comms/db';
-import { getPresignedUrl, isStorageEnabled } from '@comms/core';
+import { isStorageEnabled, objectResponse } from '@comms/core';
 import { db } from '@/server/db';
 import { getCurrentUser } from '@/lib/session';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** Redirect to a short-lived presigned URL for a stored attachment. */
+/**
+ * A stored attachment: a redirect to a short-lived presigned link with S3, or
+ * the file itself (with Range support) when it lives on this machine's disk.
+ */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
   if (!user) return new Response('Unauthorized', { status: 401 });
@@ -24,12 +27,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const key = wantPlayable ? (att.playableStorageKey ?? att.storageKey) : att.storageKey;
   if (!key) return new Response('Not found', { status: 404 });
 
-  const url = await getPresignedUrl(key, 3600);
-  // Let the browser reuse the redirect for most of the signed URL's life, so
-  // reopening a thread doesn't re-run auth + a DB lookup + signing per photo.
-  // `private` keeps it out of shared caches; it stays well under the expiry.
-  return new Response(null, {
-    status: 302,
-    headers: { Location: url, 'Cache-Control': 'private, max-age=3000' },
+  const playable = wantPlayable && att.playableStorageKey;
+  return objectResponse(key, {
+    contentType: playable ? (att.playableMimeType ?? att.mimeType) : att.mimeType,
+    fileName: playable ? null : att.fileName,
+    range: req.headers.get('range'),
   });
 }

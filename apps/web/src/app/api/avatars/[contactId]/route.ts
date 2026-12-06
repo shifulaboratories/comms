@@ -1,6 +1,6 @@
 import { eq } from '@comms/db';
 import { contacts } from '@comms/db';
-import { getPresignedUrl, isStorageEnabled } from '@comms/core';
+import { isStorageEnabled, objectResponse } from '@comms/core';
 import { db } from '@/server/db';
 import { getCurrentUser } from '@/lib/session';
 
@@ -14,10 +14,7 @@ export const dynamic = 'force-dynamic';
  * for installs that synced before that changed and still have a key on the
  * row — nothing writes one any more.
  */
-export async function GET(
-  req: Request,
-  { params }: { params: Promise<{ contactId: string }> },
-) {
+export async function GET(req: Request, { params }: { params: Promise<{ contactId: string }> }) {
   const user = await getCurrentUser();
   if (!user) return new Response('Unauthorized', { status: 401 });
 
@@ -48,8 +45,7 @@ export async function GET(
   }
 
   if (contact.avatarStorageKey && isStorageEnabled()) {
-    const url = await getPresignedUrl(contact.avatarStorageKey, 3600);
-    return Response.redirect(url, 302);
+    return objectResponse(contact.avatarStorageKey, { contentType: 'image/jpeg' });
   }
 
   return new Response('Not found', { status: 404 });

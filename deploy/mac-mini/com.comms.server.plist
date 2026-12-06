@@ -22,6 +22,8 @@
     <string>postgresql://YOUR_USER@localhost:5432/comms</string>
     <key>REDIS_URL</key>
     <string>redis://localhost:6379</string>
+    <key>STORAGE_DIR</key>
+    <string>/Users/YOUR_USER/comms-files</string>
     <key>PORT</key>
     <string>3000</string>
   </dict>
