@@ -150,9 +150,13 @@ test('connect BlueBubbles in one click, history imports', async () => {
   // The done card's button; "You're live" alone also matches a step of the
   // hidden manual wizard below it.
   const done = page.getByRole('link', { name: 'Go to my inbox' });
-  const toast = page.locator('[data-sonner-toast]');
-  await done.or(toast).first().waitFor();
-  assert.ok(await done.isVisible(), `connect failed: ${await toast.allInnerTexts()}`);
+  const toasts = page.locator('[data-sonner-toast]');
+  await done.waitFor({ timeout: 15_000 }).catch(async () => {
+    assert.fail(`no "You’re live" card; toasts: ${await toasts.allInnerTexts()}`);
+  });
+  // The success card must stay up, not give way to the manual wizard.
+  await page.waitForTimeout(1500);
+  assert.ok(await done.isVisible(), '"You’re live" card disappeared after connecting');
   assert.equal(bb.hooks.length, 1, 'Comms registered its webhook with BlueBubbles');
   assert.ok(bb.hooks[0].url.startsWith(`${BASE}/api/webhooks/bluebubbles/`));
 
