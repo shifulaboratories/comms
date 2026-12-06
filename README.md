@@ -11,7 +11,7 @@ yourself.
 ![License: AGPL v3](https://img.shields.io/badge/license-AGPLv3-black)
 ![Next.js](https://img.shields.io/badge/Next.js-15-black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-black)
-![Self-hostable](https://img.shields.io/badge/self--hostable-Railway-black)
+![Self-hostable](https://img.shields.io/badge/self--hostable-Mac%20mini-black)
 ![PRs welcome](https://img.shields.io/badge/PRs-welcome-black)
 
 </div>
@@ -46,9 +46,67 @@ join the same inbox through Beeper's open-source bridges — optional and off by
   (Settings → Autopilot)
 - 🔐 **Flexible auth** — local email + password (zero config), magic-link email, and Google/GitHub SSO
 - 🎨 **Clean, enterprise UI** — black & white, shadcn/ui + Framer Motion
-- 🚀 **One-click Railway deploy** — almost zero environment variables to set
-- ☁️ **Cloudflare too** — runs on Cloudflare Containers ([guide](deploy/cloudflare/README.md))
-- 🖥️ **Or your own Mac Mini** — one machine, no hosting bill ([guide](deploy/mac-mini/README.md))
+- 🖥️ **Runs on your own Mac mini** — the Mac you already need for iMessage runs all of Comms:
+  no hosting bill, no cloud database, photos stay on the Mac ([how](#run-it-on-your-mac-mini-recommended))
+- 🚀 **Or in the cloud** — one-click Railway, Cloudflare Containers, or Supabase for the database
+  and files ([options](#other-ways-to-host-it))
+
+## Run it on your Mac mini (recommended)
+
+iMessage only works through a Mac, so every Comms setup already has one: the Mac signed in to
+your business's iMessage, running [BlueBubbles](https://bluebubbles.app). That same Mac can run
+all of Comms, which makes it the cheapest and simplest way to host it.
+
+```
+ Customers ⇄ iMessage ⇄ BlueBubbles ⇄ Comms ──── your team, in the browser or Claude
+             └──────────── all on this Mac ────────────┘          ↑
+                                       free Cloudflare Tunnel ────┘ (optional, for outside access)
+```
+
+1. Download **Comms for Mac** from the
+   [latest release](https://github.com/shifulaboratories/comms/releases/latest), drag it to
+   Applications and open it.
+2. Follow the five setup screens: sign in to Messages, install BlueBubbles (one button), keep the
+   Mac awake, start. No Terminal, no accounts, no variables.
+3. Open Comms, create your admin account, click **Connect** on the "BlueBubbles is ready on this
+   Mac" card. Teammates on your Wi-Fi use `http://<this-mac>.local:3000`.
+4. Want it from anywhere, or in Claude and ChatGPT? Turn on **Remote access** in the app's
+   settings for a free Cloudflare link.
+
+The app bundles and runs everything itself: Postgres for the database, Valkey (a free Redis) for
+the queue, Comms, and Cloudflare's tunnel. Photos and files are stored on the Mac's own disk.
+More: [Comms for Mac](apps/mac/README.md), or the [Terminal/Homebrew route](deploy/mac-mini/README.md).
+
+### What it costs
+
+| What                                                                    | Needed?                           | Cost                                                                            |
+| ----------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------- |
+| A Mac that stays on (a Mac mini is ideal) plus an Apple ID for iMessage | ✅ Yes, for iMessage on any setup | the Mac you already have                                                        |
+| Database, queue, file storage                                           | ✅ Yes                            | **$0**, they run on the Mac                                                     |
+| Access from outside the office, https for Claude/ChatGPT                | ⬜ Optional                       | **$0** with a Cloudflare quick link (the address changes when the Mac restarts) |
+| A permanent address like `inbox.yourbusiness.com`                       | ⬜ Optional                       | a domain, about $10 a year; the Cloudflare tunnel itself is free                |
+| AI replies, summaries, autopilot                                        | ⬜ Optional                       | your Anthropic API usage                                                        |
+| Magic-link sign-in and email invites                                    | ⬜ Optional                       | any SMTP provider, most have a free tier; passwords work without it             |
+| WhatsApp, Signal, Instagram and more                                    | ⬜ Optional                       | free with a Beeper account ([how](docs/channels.md))                            |
+
+Nothing here needs Railway, Supabase or an S3 bucket.
+
+**Backups:** turn on **Time Machine** for this Mac. Everything Comms keeps lives in
+`~/Library/Application Support/Comms` (database, files, settings), and Time Machine copies it from
+a point-in-time snapshot, which Postgres restores from cleanly.
+
+## Other ways to host it
+
+Prefer the cloud, or want the inbox to keep serving while the office Mac is offline? Comms runs
+anywhere Docker runs. BlueBubbles still needs a Mac with iMessage; the hosted Comms reaches it
+over the internet.
+
+- **[Railway](#deploy-to-railway-step-by-step)**: one project, Postgres + Redis + Comms, two
+  variables. The step-by-step guide is below.
+- **[Cloudflare Containers](#deploy-to-cloudflare)**: Comms on Cloudflare, with Postgres and
+  Redis from providers such as Neon and Upstash, and files in R2.
+- **[Supabase](#use-supabase-for-the-database-and-files)**: use a Supabase project for the
+  database and file storage, with Comms on Railway, Cloudflare or your Mac.
 
 ## Deploy to Railway (step by step)
 
@@ -155,7 +213,11 @@ S3_SECRET_ACCESS_KEY=${{ Bucket.SECRET_ACCESS_KEY }}
 S3_REGION=auto
 ```
 
-(Exact variable names depend on the bucket plugin — open the bucket's **Variables** tab to confirm. Any S3-compatible store works too: Cloudflare R2, Backblaze B2, AWS S3.)
+(Exact variable names depend on the bucket plugin — open the bucket's **Variables** tab to confirm. Any S3-compatible store works too: Cloudflare R2, Backblaze B2, AWS S3, Supabase Storage.)
+
+No bucket? A Railway **Volume** works too while Comms runs as one service: mount a volume on
+the Comms service (say at `/data`) and set `STORAGE_DIR=/data/files`. Skip this if you run a
+separate worker service, since the two can't share one volume.
 
 ### Optional: the marketing site
 
@@ -195,6 +257,23 @@ marketing site deploys as static assets with no containers.
 
 Full guide: [`deploy/cloudflare/README.md`](deploy/cloudflare/README.md).
 
+## Use Supabase for the database and files
+
+Comms needs a plain Postgres database, and a Supabase project is one, so it can stand in for
+Railway's Postgres (or the Mac's) wherever Comms runs. Redis still comes from your host (Railway
+Redis, Upstash, or the Mac).
+
+1. In Supabase, open **Connect** and copy the **Session pooler** connection string (port 5432).
+   Set it as `DATABASE_URL`. Use the session pooler or the direct connection, not the transaction
+   pooler on port 6543, so migrations run cleanly.
+2. Optional, for photos and files: create a private bucket under **Storage**, then under
+   **Storage → Settings → S3 connection** create an access key and set
+   `S3_ENDPOINT` (the endpoint shown there), `S3_REGION` (the project's region), `S3_BUCKET`,
+   `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`.
+
+Migrations create everything on first boot; the only extension used is `pg_trgm`, which Supabase
+includes.
+
 ## Connect Claude or any agent (MCP)
 
 Comms is an [MCP](https://modelcontextprotocol.io) server out of the box, at `/api/mcp` on your
@@ -233,14 +312,6 @@ the **Advanced** section there instead (`Authorization: Bearer comms_pat_…`).
 The endpoint is stateless Streamable HTTP (plain JSON responses), so it works the same on Railway,
 Cloudflare and a Mac Mini. Under the hood it is a standard OAuth 2.1 authorization server (discovery,
 dynamic client registration, client ID metadata documents, PKCE, rotating refresh tokens).
-
-## Run it on a Mac Mini
-
-No cloud at all: one Mac in the office runs BlueBubbles, Postgres, Redis and Comms together, and
-`pnpm start` brings up everything (migrations, web server and worker). Connect BlueBubbles at
-`http://localhost:1234`; add a Cloudflare Tunnel when you want access from outside the building.
-
-Full guide: [`deploy/mac-mini/README.md`](deploy/mac-mini/README.md).
 
 ## How the iMessage bridge works
 
@@ -290,14 +361,15 @@ apps/
   www/        Marketing site — deploys separately, depends on no workspace package
 packages/
   db/         Drizzle ORM schema + migrations + client (Postgres)
-  core/       Shared libs — config, crypto, Redis/queues, S3 storage, realtime, BlueBubbles client
+  core/       Shared libs — config, crypto, Redis/queues, file storage, realtime, BlueBubbles client
   ai/         Claude-powered features (summarize, suggest reply, triage)
   enterprise/ Paid edition — separately licensed, never required to run Comms
 ```
 
 - **Database:** Postgres via Drizzle ORM
 - **Queues + realtime:** Redis (BullMQ for jobs, pub/sub for live UI updates over SSE)
-- **Storage:** any S3-compatible store (Railway Storage Bucket, Cloudflare R2, MinIO, AWS S3)
+- **Storage:** a folder on the machine (`STORAGE_DIR`, what the Mac app uses) or any
+  S3-compatible store (Railway Storage Bucket, Cloudflare R2, Supabase Storage, MinIO, AWS S3)
 - **Auth:** Auth.js (NextAuth v5) — credentials + magic-link + OAuth
 - **UI:** Tailwind CSS + shadcn/ui + Framer Motion
 

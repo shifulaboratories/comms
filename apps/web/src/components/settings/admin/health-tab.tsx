@@ -253,7 +253,13 @@ export function HealthTab({ health, version }: { health: SystemHealth; version: 
         </CardHeader>
         <CardContent className="space-y-2">
           {[
-            { label: 'Photo & file storage (S3)', ok: health.storageConfigured },
+            {
+              label:
+                health.storageDriver === 'disk'
+                  ? 'Photo & file storage (this computer)'
+                  : 'Photo & file storage (S3)',
+              ok: health.storageConfigured,
+            },
             { label: 'Email (SMTP)', ok: health.smtpConfigured },
             { label: 'Voice transcription', ok: health.transcriptionConfigured },
           ].map((row) => (
@@ -280,6 +286,8 @@ export function HealthTab({ health, version }: { health: SystemHealth; version: 
                   {health.attachmentsPending.toLocaleString()} file
                   {health.attachmentsPending === 1 ? ' is' : 's are'} waiting; they download
                   automatically within ten minutes of you setting{' '}
+                  <code className="font-mono text-[11px]">STORAGE_DIR</code> (a folder on this
+                  machine, when one machine runs everything) or{' '}
                   <code className="font-mono text-[11px]">S3_ENDPOINT</code>,{' '}
                   <code className="font-mono text-[11px]">S3_BUCKET</code>,{' '}
                   <code className="font-mono text-[11px]">S3_ACCESS_KEY_ID</code> and{' '}

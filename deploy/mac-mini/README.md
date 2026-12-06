@@ -2,7 +2,7 @@
 
 The cheapest way to run Comms: one Mac Mini (or any Mac that stays on) in the office, signed in
 to the business's iMessage. It runs BlueBubbles, Postgres, Redis and Comms side by side, so
-messages never leave the building and there's no hosting bill.
+messages and photos never leave the building and there's no hosting bill.
 
 ```
  Customers ⇄ iMessage ⇄ BlueBubbles (this Mac) ⇄ Comms (this Mac) ⇄ your team, in the browser
@@ -51,6 +51,7 @@ pnpm build
 ```bash
 export DATABASE_URL="postgresql://$(whoami)@localhost:5432/comms"
 export REDIS_URL="redis://localhost:6379"
+export STORAGE_DIR="$HOME/comms-files"   # photos and files, kept on this Mac
 pnpm start
 ```
 
@@ -89,9 +90,17 @@ launchctl load ~/Library/LaunchAgents/com.comms.server.plist
 ```
 
 Comms now starts at login and restarts if it ever stops. Logs go to `~/Library/Logs/comms.log`.
-If you set `APP_URL`, add it to the plist's `EnvironmentVariables` too. Turn on **automatic
+The plist already sets `STORAGE_DIR` to `~/comms-files`; if you set `APP_URL`, add it to the
+plist's `EnvironmentVariables` too. Turn on **automatic
 login** for this user (System Settings → Users & Groups) so a power cut doesn't leave it waiting
 at the login screen.
+
+## Backups
+
+Turn on **Time Machine** (System Settings → General → Time Machine) with an external drive or a
+network disk. It copies from a point-in-time snapshot, which Postgres restores from cleanly, and
+it picks up `~/comms-files` too. For an extra copy you can also run
+`pg_dump -Fc comms > ~/comms-backup.dump` from a nightly cron job.
 
 ## Updating
 
