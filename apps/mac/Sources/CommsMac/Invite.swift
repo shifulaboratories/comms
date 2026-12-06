@@ -22,7 +22,7 @@ enum Invite {
         if let remoteURL {
             lines.append("   Away from the office: \(remoteURL)")
         }
-        lines.append("3. Sign in with the account I made for you.")
+        lines.append("3. I'll send you a personal invite link to choose your password. Open it in the app or a browser.")
         return lines.joined(separator: "\n")
     }
 

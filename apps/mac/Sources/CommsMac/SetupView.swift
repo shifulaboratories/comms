@@ -318,8 +318,8 @@ private struct TeamStep: View {
 
             HStack(alignment: .top, spacing: 20) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Numbered(1, "Add each person in Comms under Settings → People, so they have an account.")
-                    Numbered(2, "Copy the invite below and paste it into Slack, Teams or an email. It has the download links and the team link.")
+                    Numbered(1, "In Comms, open Settings → People and click Invite teammate. Each person gets their own link and picks their own password.")
+                    Numbered(2, "Or send everyone the general invite below: download links and the team link, ready for Slack, Teams or an email.")
                     CopyInviteButton(prominent: true)
                         .padding(.top, 4)
                     LinkRow(label: "Team link", value: model.teamURL)

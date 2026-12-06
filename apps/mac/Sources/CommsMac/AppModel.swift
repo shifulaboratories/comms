@@ -134,6 +134,8 @@ final class AppModel: ObservableObject {
             "WEBHOOK_BASE_URL": "http://localhost:\(settings.port)",
             // Photos and files stay on this Mac: no S3 bucket to set up or pay for.
             "STORAGE_DIR": Paths.files.path,
+            // Invite links made by an admin on this Mac (at localhost) point here instead.
+            "COMMS_LAN_URL": teamURL,
             "NEXT_TELEMETRY_DISABLED": "1",
             "HOME": NSHomeDirectory(),
             "PATH": "\(Paths.node.deletingLastPathComponent().path):/usr/bin:/bin:/usr/sbin:/sbin",
