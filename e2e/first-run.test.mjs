@@ -30,6 +30,8 @@ const BASE = `http://localhost:${PORT}`;
 // What Comms for Mac passes as COMMS_LAN_URL: the address teammates use.
 const LAN_URL = 'http://office-mac.local:3000';
 const CUSTOMER = '+15557654321';
+// Wait for the page's scripts: a click before React hydrates does nothing.
+const HYDRATED = /** @type {const} */ ({ waitUntil: 'networkidle' });
 
 const admin = { name: 'Jane Admin', email: 'jane@example.test', password: 'e2e-admin-pass-1' };
 const mate = { name: 'Tom Teammate', email: 'tom@example.test', password: 'e2e-tom-pass-1' };
@@ -127,7 +129,7 @@ after(async (t) => {
 
 test('first run: create the admin account, lands on one-click connect', async () => {
   const page = await adminCtx.newPage();
-  await page.goto('/');
+  await page.goto('/', HYDRATED);
   await page.waitForURL('**/setup');
   const inputs = page.locator('form input');
   await inputs.nth(0).fill('Acme Support');
@@ -143,16 +145,19 @@ test('first run: create the admin account, lands on one-click connect', async ()
 
 test('connect BlueBubbles in one click, history imports', async () => {
   const page = await adminCtx.newPage();
-  await page.goto('/settings/inboxes/setup');
+  await page.goto('/settings/inboxes/setup', HYDRATED);
   await page.getByRole('button', { name: 'Connect iMessage' }).click();
   // The done card's button; "You're live" alone also matches a step of the
   // hidden manual wizard below it.
-  await page.getByRole('link', { name: 'Go to my inbox' }).waitFor();
+  const done = page.getByRole('link', { name: 'Go to my inbox' });
+  const toast = page.locator('[data-sonner-toast]');
+  await done.or(toast).first().waitFor();
+  assert.ok(await done.isVisible(), `connect failed: ${await toast.allInnerTexts()}`);
   assert.equal(bb.hooks.length, 1, 'Comms registered its webhook with BlueBubbles');
   assert.ok(bb.hooks[0].url.startsWith(`${BASE}/api/webhooks/bluebubbles/`));
 
   await waitFor(async () => {
-    await page.goto('/inbox');
+    await page.goto('/inbox', HYDRATED);
     return (await page.locator('a[href^="/inbox/conv_"]').count()) > 0;
   }, 'the imported conversation in the inbox');
   await page.close();
@@ -160,7 +165,7 @@ test('connect BlueBubbles in one click, history imports', async () => {
 
 test('invite a teammate: the link uses the team address, not localhost', async () => {
   const page = await adminCtx.newPage();
-  await page.goto('/settings/team');
+  await page.goto('/settings/team', HYDRATED);
   await page.getByRole('button', { name: 'Invite teammate' }).click();
   await page.locator('#i-email').fill(mate.email);
   await page.getByRole('button', { name: 'Create invite' }).click();
@@ -176,7 +181,7 @@ test('invite a teammate: the link uses the team address, not localhost', async (
 
 test('the teammate joins with their own password and lands in the inbox', async () => {
   const page = await mateCtx.newPage();
-  await page.goto(joinPath);
+  await page.goto(joinPath, HYDRATED);
   await page.getByText('Join Acme Support').waitFor();
   const inputs = page.locator('form input:not([type=hidden])');
   assert.equal(await inputs.nth(0).inputValue(), mate.email);
@@ -189,9 +194,9 @@ test('the teammate joins with their own password and lands in the inbox', async 
 
 test('invite links: used once, and a broken link says so', async () => {
   const page = await (await browser.newContext({ baseURL: BASE })).newPage();
-  await page.goto(joinPath);
+  await page.goto(joinPath, HYDRATED);
   await page.getByText('You’re already set up').waitFor();
-  await page.goto(`${joinPath.slice(0, -4)}`); // pasted with the end cut off
+  await page.goto(`${joinPath.slice(0, -4)}`, HYDRATED); // pasted with the end cut off
   await page.getByText('This invite link doesn’t work').waitFor();
   await page.context().close();
 });
@@ -199,7 +204,7 @@ test('invite links: used once, and a broken link says so', async () => {
 test('the teammate signs in again with email and password', async () => {
   await mateCtx.clearCookies();
   const page = await mateCtx.newPage();
-  await page.goto('/inbox');
+  await page.goto('/inbox', HYDRATED);
   await page.waitForURL('**/login**');
   await page.locator('input[type=email]').fill(mate.email);
   await page.locator('input[type=password]').fill(mate.password);
@@ -210,7 +215,7 @@ test('the teammate signs in again with email and password', async () => {
 
 test('reply to a customer: it reaches BlueBubbles', async () => {
   const page = await mateCtx.newPage();
-  await page.goto('/inbox');
+  await page.goto('/inbox', HYDRATED);
   await page.locator('a[href^="/inbox/conv_"]').first().click();
   await page.getByText('Hi, is my order ready?').waitFor();
   const box = page.locator('textarea').first();
@@ -227,7 +232,7 @@ test('reply to a customer: it reaches BlueBubbles', async () => {
 
 test('a customer texts in: it shows in the conversation', async () => {
   const page = await mateCtx.newPage();
-  await page.goto('/inbox');
+  await page.goto('/inbox', HYDRATED);
   await page.locator('a[href^="/inbox/conv_"]').first().click();
   await page.getByText('Hi, is my order ready?').waitFor();
   assert.equal(await bb.inbound(CUSTOMER, 'Great, are you open Sunday?'), 1);
@@ -283,7 +288,7 @@ test('an agent connects over MCP with OAuth and reads the inbox', async () => {
     callback = route.request().url();
     return route.fulfill({ body: 'ok' });
   });
-  await page.goto(authorize.toString());
+  await page.goto(authorize.toString(), HYDRATED);
   await page.getByText('Connect E2E Agent to Comms').waitFor();
   await page.getByRole('button', { name: 'Allow' }).click();
   await waitFor(async () => callback, 'the OAuth redirect');
