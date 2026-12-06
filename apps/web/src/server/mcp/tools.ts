@@ -211,6 +211,9 @@ export const TOOLS: ToolDefinition[] = [
         slaBreached: input.slaBreached,
         kind: input.kind,
         currentUserId: me.id,
+        // One past the limit tells us whether there is more, without loading
+        // (and computing media flags for) the default hundred rows.
+        limit: input.limit + 1,
       };
       if (input.assignee) {
         filter.assignee =
