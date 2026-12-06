@@ -155,8 +155,10 @@ export async function showDesktopAlert(alert: DesktopAlert): Promise<void> {
     badge: '/icons/badge-96.png',
     data: { url },
   };
+  const desktop = desktopBridge();
   try {
-    const reg = await navigator.serviceWorker?.getRegistration();
+    // Comms Desktop shows page notifications, not service worker ones.
+    const reg = desktop ? undefined : await navigator.serviceWorker?.getRegistration();
     if (reg) {
       await reg.showNotification(alert.title, options);
       return;
@@ -166,6 +168,7 @@ export async function showDesktopAlert(alert: DesktopAlert): Promise<void> {
   }
   const n = new Notification(alert.title, options);
   n.onclick = () => {
+    desktop?.focus();
     window.focus();
     window.location.assign(url);
     n.close();
@@ -195,10 +198,25 @@ export function setDockBadge(count: number): void {
     setAppBadge?: (n?: number) => Promise<void>;
     clearAppBadge?: () => Promise<void>;
   };
+  desktopBridge()?.setBadge(count);
   try {
     if (count > 0) void nav.setAppBadge?.(count)?.catch(() => {});
     else void nav.clearAppBadge?.()?.catch(() => {});
   } catch {
     /* unsupported */
   }
+}
+
+/**
+ * What Comms Desktop (apps/desktop) offers the page it shows: the taskbar /
+ * dock badge and bringing its window forward. Absent in a browser.
+ */
+interface DesktopBridge {
+  setBadge(count: number): void;
+  focus(): void;
+}
+
+function desktopBridge(): DesktopBridge | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return (window as Window & { commsDesktop?: DesktopBridge }).commsDesktop;
 }

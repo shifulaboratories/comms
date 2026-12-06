@@ -1,0 +1,32 @@
+{
+  "name": "comms-desktop",
+  "productName": "Comms Desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Comms in its own window for Windows, Mac and Linux. Connects to your team's Comms server.",
+  "author": "Shifu Laboratories",
+  "license": "AGPL-3.0-only",
+  "homepage": "https://github.com/shifulaboratories/comms",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "typecheck": "tsc -p jsconfig.json",
+    "dist": "electron-builder --publish never",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:mac": "electron-builder --mac --publish never",
+    "dist:linux": "electron-builder --linux --publish never"
+  },
+  "dependencies": {
+    "bonjour-service": "^1.4.4",
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.63.0",
+    "typescript": "^5.7.3"
+  },
+  "desktopName": "comms-desktop.desktop"
+}

@@ -31,6 +31,7 @@ final class AppModel: ObservableObject {
     let tunnel = Service(id: "tunnel", name: "Remote access")
     var coreServices: [Service] { [postgres, valkey, comms] }
 
+    private let bonjour = Bonjour()
     private var tunnelConnected = false
     private var watchTask: Task<Void, Never>?
 
@@ -87,6 +88,7 @@ final class AppModel: ObservableObject {
             try await comms.start()
 
             MacSystem.keepAwake(settings.keepAwake)
+            bonjour.publish(port: settings.port)
             phase = .running
             if settings.remoteAccess != .off { await startTunnel() }
         } catch {
@@ -98,6 +100,7 @@ final class AppModel: ObservableObject {
 
     func stopServer() async {
         phase = .stopping
+        bonjour.stop()
         await tunnel.stop()
         for service in coreServices.reversed() { await service.stop() }
         MacSystem.keepAwake(false)

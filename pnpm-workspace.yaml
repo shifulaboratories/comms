@@ -1,5 +1,7 @@
 packages:
   - "apps/*"
+  # The desktop app has its own npm lockfile: the server never needs Electron.
+  - "!apps/desktop"
   - "packages/*"
 
 onlyBuiltDependencies:

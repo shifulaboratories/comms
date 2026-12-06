@@ -39,6 +39,10 @@
   </dict>
   <key>NSLocalNetworkUsageDescription</key>
   <string>Comms serves your team's inbox to other computers on this network.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_comms._tcp</string>
+  </array>
   <key>NSAppleEventsUsageDescription</key>
   <string>Comms asks for your password once to make this Mac turn back on after a power cut.</string>
 </dict>

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'"
+    />
+    <title>Comms</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <img class="logo" src="../../resources/icon.png" alt="" />
+      <h1>Can't reach Comms right now</h1>
+      <p>
+        Comms at <code id="server"></code> isn't answering. If it's on the office Mac, check that
+        the Mac is on and this computer is on the same network. This page reconnects by itself.
+      </p>
+      <div class="hint" id="reason"></div>
+      <div class="row">
+        <button class="primary" id="retry">Try again</button>
+        <button id="change">Use a different address</button>
+      </div>
+    </main>
+    <script src="offline.js"></script>
+  </body>
+</html>
