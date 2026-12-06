@@ -9,6 +9,7 @@ struct CommsMacApp: App {
         MenuBarExtra {
             MenuContent()
                 .environmentObject(delegate.model)
+                .environmentObject(delegate.updater)
         } label: {
             MenuBarIcon(model: delegate.model)
         }
@@ -19,6 +20,7 @@ struct CommsMacApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
+    let updater = Updater()
     private var windows: [String: NSWindow] = [:]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -29,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if MacSystem.runningOutsideApplications {
             offerMoveToApplications()
         }
+        updater.start()
         if model.settings.setupComplete {
             Task { await model.startServer() }
         } else {
@@ -76,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func showSettings() {
-        show(id: "settings", title: "Comms Settings", size: NSSize(width: 560, height: 520)) {
+        show(id: "settings", title: "Comms Settings", size: NSSize(width: 560, height: 600)) {
             SettingsView()
         }
     }
@@ -95,7 +98,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         window.title = title
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: content().environmentObject(model))
+        window.contentView = NSHostingView(
+            rootView: content().environmentObject(model).environmentObject(updater)
+        )
         window.center()
         windows[id] = window
         window.makeKeyAndOrderFront(nil)
