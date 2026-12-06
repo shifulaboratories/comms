@@ -27,6 +27,9 @@ export function SiteFooter() {
           <Link href="/pricing" className="text-muted-foreground hover:text-foreground block">
             Pricing
           </Link>
+          <Link href="/blog" className="text-muted-foreground hover:text-foreground block">
+            Blog
+          </Link>
           <Link href="/contact" className="text-muted-foreground hover:text-foreground block">
             Contact
           </Link>
