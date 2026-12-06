@@ -72,7 +72,7 @@ const MAC_STEPS: {
   {
     title: 'Invite your team',
     screen: 'Your team',
-    body: 'The last screen has the team link and a ready-to-send invite with the download links. Paste it into Slack or an email; add each person in Comms under Settings → People.',
+    body: 'In Comms, Settings → People → Invite teammate gives each person a link where they choose their own password, with the app downloads in the same message. The app’s last screen has the team link and a QR code for phones.',
     tip: 'Want to use Comms away from the office, or from Claude and ChatGPT? Turn on Remote access in the menu bar app’s Settings for a free https link.',
   },
 ];

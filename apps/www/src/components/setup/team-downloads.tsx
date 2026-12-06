@@ -25,8 +25,8 @@ const PLATFORMS: {
     ],
     steps: [
       'Open the file you downloaded. It installs by itself in a few seconds. No admin password, no wizard.',
-      'Comms opens and lists the office Mac if you are on the same Wi-Fi. Click it. Otherwise paste the team link your admin sent you.',
-      'Sign in with the account your admin created for you. Leave “Open Comms when I sign in” ticked so you never miss a message.',
+      'Comms opens. Paste the invite link your admin sent you (on the office Wi-Fi it also lists the Mac by itself).',
+      'Choose your name and a password. Leave “Open Comms when I sign in” ticked so you never miss a message.',
     ],
     heads_up:
       'If Windows says “Windows protected your PC”, click More info, then Run anyway. That shows until the app is code-signed.',
@@ -43,8 +43,8 @@ const PLATFORMS: {
     ],
     steps: [
       'Open the download and drag Comms Desktop into Applications.',
-      'Open it. It lists the office Mac if you are on the same Wi-Fi; click it, or paste the team link your admin sent you.',
-      'Sign in with the account your admin created for you.',
+      'Open it and paste the invite link your admin sent you, or pick the office Mac from the list.',
+      'Choose your name and a password. You go straight to the inbox.',
     ],
     heads_up:
       'If macOS says it can’t check the app, open System Settings → Privacy & Security and click Open Anyway. You only do this once.',
@@ -66,16 +66,16 @@ const PLATFORMS: {
     ],
     steps: [
       'AppImage: make it executable (right-click → Properties → Allow executing) and open it. Or install the .deb with your software center.',
-      'Pick the office Mac from the list, or paste the team link your admin sent you.',
-      'Sign in with the account your admin created for you.',
+      'Paste the invite link your admin sent you, or pick the office Mac from the list.',
+      'Choose your name and a password. You go straight to the inbox.',
     ],
   },
   {
     id: 'browser',
     label: 'Phone or browser',
     steps: [
-      'Open the team link your admin sent you in Chrome, Edge or Safari, on any computer or phone.',
-      'Sign in with the account your admin created for you.',
+      'Open the invite link your admin sent you in Chrome, Edge or Safari, on any computer or phone.',
+      'Choose your name and a password. You go straight to the inbox.',
       'Optional: install it as an app. Chrome or Edge: the install icon in the address bar. iPhone: Share → Add to Home Screen.',
     ],
   },

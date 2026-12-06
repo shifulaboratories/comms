@@ -40,9 +40,9 @@ export function AddTeammate({ roles }: { roles: { id: string; name: string }[] }
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button>
+        <Button variant="outline">
           <UserPlus className="mr-1.5 h-4 w-4" />
-          Add teammate
+          Add with a password
         </Button>
       </DialogTrigger>
       <DialogContent>

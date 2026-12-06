@@ -88,9 +88,13 @@ your iMessage history appears in the inbox.
 
 ### 6. Your team: invite everyone
 
-The last screen shows the **team link** (like `http://office-mac.local:3000`) and a ready-to-send
-invite with download links. Click **Copy invite** and paste it into Slack or an email. Add each
-person in Comms under **Settings → People** so they have an account to sign in with.
+In Comms, open **Settings → People** and click **Invite teammate** for each person. Type their
+email and Comms gives you a message to paste into Slack or an email: the app downloads plus their
+own link, where they choose a name and password. Nobody shares passwords, and the link works once,
+for two weeks.
+
+The app's last screen also has the **team link** (like `http://office-mac.local:3000`), a QR code
+for phones, and **Copy invite**, a general message with the download links for everyone.
 
 The menu bar icon keeps all of this: the status of each part, the team link, **Copy invite**,
 restart, settings and logs.
@@ -120,9 +124,9 @@ badge, notifications that keep coming with the window closed, and updates by its
 
 Then:
 
-1. Comms Desktop lists the office Mac when you're on the same Wi-Fi. Click it. Otherwise paste the
-   team link from your invite.
-2. Sign in with the account your admin created.
+1. Open your invite link. In Comms Desktop, paste it on the first screen; it connects and opens
+   the right page. (On the office Wi-Fi the app also lists the Mac by itself.)
+2. Choose your name and a password. You go straight to the inbox.
 3. Leave **Open Comms when I sign in** ticked.
 
 > **Windows says "Windows protected your PC"?** Click **More info → Run anyway**.
