@@ -19,6 +19,7 @@ const nextConfig = {
     '@aws-sdk/client-s3',
     'nodemailer',
     '@anthropic-ai/sdk',
+    '@node-rs/bcrypt',
   ],
   experimental: {
     serverActions: { bodySizeLimit: '25mb' },

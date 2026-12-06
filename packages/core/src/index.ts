@@ -18,3 +18,4 @@ export * from './bluebubbles/index.js';
 export * from './channels/index.js';
 export * from './matrix/index.js';
 export * from './routing.js';
+export * from './loop-lag.js';

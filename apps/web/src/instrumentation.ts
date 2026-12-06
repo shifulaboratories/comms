@@ -6,9 +6,14 @@
  *    DATABASE_URL and REDIS_URL the only required configuration.
  * 2. In production the web server also starts the background worker (see
  *    server/embedded-worker.ts), so a single service runs all of Comms.
+ * 3. Event-loop lag is measured, so slow CPU-bound code shows up in the logs
+ *    and /api/health (see @comms/core loop-lag).
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
+
+  const { startLoopLagMonitor } = await import('@comms/core');
+  startLoopLagMonitor('web');
 
   if (!process.env.APP_SECRET && !process.env.AUTH_SECRET && process.env.DATABASE_URL) {
     try {

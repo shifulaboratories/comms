@@ -1,6 +1,6 @@
 'use server';
 
-import bcrypt from 'bcryptjs';
+import { hashPassword } from '@/server/password';
 import { count } from '@comms/db';
 import { users, OWNER_ROLE_ID } from '@comms/db';
 import { db } from '@/server/db';
@@ -31,7 +31,7 @@ export async function createFirstAdmin(input: CreateAdminInput): Promise<ActionR
     return { ok: false, error: 'Password must be at least 8 characters.' };
   }
 
-  const hashedPassword = await bcrypt.hash(input.password, 12);
+  const hashedPassword = await hashPassword(input.password);
   await db.insert(users).values({
     name: input.name.trim() || 'Admin',
     email,
