@@ -47,6 +47,14 @@ export function useGlobalShortcuts(handlers: ShortcutHandlers) {
   useEffect(() => {
     let buffer: string[] = [];
     let lastKeyAt = 0;
+    // Whether a field, dialog or menu owned the keyboard when this key went
+    // down. Read in the capture phase, before anything reacts to the key: an
+    // Escape that closes a dialog has already closed it by the time the
+    // bubble phase gets here, and must not ALSO count as "back to the list".
+    let ownedAtKeydown = false;
+    const onKeyCapture = () => {
+      ownedAtKeydown = isTyping();
+    };
 
     function onKey(e: KeyboardEvent) {
       const chord = chordFromEvent(e);
@@ -55,7 +63,7 @@ export function useGlobalShortcuts(handlers: ShortcutHandlers) {
       // A modifier chord (⌘K) is meant to work from anywhere, including a text
       // field. A bare letter is not — it is something the user is typing.
       const hasModifier = chord.includes('mod+') || chord.includes('ctrl+') || chord.includes('alt+');
-      if (!hasModifier && isTyping()) {
+      if (!hasModifier && (ownedAtKeydown || isTyping())) {
         buffer = [];
         return;
       }
@@ -92,7 +100,11 @@ export function useGlobalShortcuts(handlers: ShortcutHandlers) {
       buffer = [];
     }
 
+    window.addEventListener('keydown', onKeyCapture, true);
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKeyCapture, true);
+      window.removeEventListener('keydown', onKey);
+    };
   }, []);
 }

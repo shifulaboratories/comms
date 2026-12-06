@@ -211,7 +211,13 @@ export async function objectResponse(
 ): Promise<Response> {
   const cfg = loadConfig();
   if (cfg.storageDriver !== 'disk') {
-    return Response.redirect(await getPresignedUrl(key, 3600), 302);
+    // Let the browser reuse the redirect for most of the signed URL's life, so
+    // reopening a thread doesn't re-run auth + a DB lookup + signing per photo.
+    // `private` keeps it out of shared caches; it stays well under the expiry.
+    return new Response(null, {
+      status: 302,
+      headers: { Location: await getPresignedUrl(key, 3600), 'Cache-Control': 'private, max-age=3000' },
+    });
   }
 
   let file: string;

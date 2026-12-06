@@ -111,6 +111,9 @@ export const conversations = pgTable(
     index('conversations_last_message_idx').on(c.lastMessageAt),
     // A folder axis, queried on every list render and every count.
     index('conversations_kind_idx').on(c.kind),
+    // "What changed since I last looked": the browser's local copy catches
+    // up by this column (a trigger keeps it honest for raw SQL updates too).
+    index('conversations_updated_idx').on(c.updatedAt),
   ],
 );
 

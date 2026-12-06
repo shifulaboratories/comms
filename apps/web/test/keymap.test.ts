@@ -49,6 +49,11 @@ describe('chordFromEvent', () => {
     expect(chordFromEvent(ev('?', { shift: true }), true)).toBe('?');
   });
 
+  it('records shift for letters, so ⇧U is not u', () => {
+    expect(chordFromEvent(ev('U', { shift: true }), true)).toBe('shift+u');
+    expect(chordFromEvent(ev('u'), true)).toBe('u');
+  });
+
   it('does record shift for named keys', () => {
     expect(chordFromEvent(ev('Tab', { shift: true }), true)).toBe('shift+tab');
   });
@@ -84,8 +89,8 @@ describe('matchSequence', () => {
   });
 
   it('reports an unknown sequence as none', () => {
-    expect(matchSequence(keymap, ['g', 'z'])).toEqual({ kind: 'none' });
-    expect(matchSequence(keymap, ['z'])).toEqual({ kind: 'none' });
+    expect(matchSequence(keymap, ['g', 'q'])).toEqual({ kind: 'none' });
+    expect(matchSequence(keymap, ['q'])).toEqual({ kind: 'none' });
   });
 
   it('matches any of an action’s alternatives', () => {

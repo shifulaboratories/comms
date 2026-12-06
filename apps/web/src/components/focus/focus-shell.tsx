@@ -11,9 +11,11 @@ import type { ThreadMessage } from '@/components/inbox/message-thread';
 import type { MacroOption } from '@/components/inbox/macro-picker';
 import type { SharedDraftItem } from '@/components/inbox/shared-drafts';
 import type { BusinessHours } from '@/lib/availability';
-import { updateConversation } from '@/server/actions/inbox';
+import { updateConversation } from '@/lib/offline-queue';
 import { undoToast } from '@/lib/undo';
 import { cn } from '@/lib/utils';
+import { useKeymap } from '@/components/app/keymap-provider';
+import { prefetchConversation } from '@/lib/prefetch';
 
 export interface FocusThread {
   conversationId: string;
@@ -21,6 +23,8 @@ export interface FocusThread {
   name: string;
   status: string;
   messages: ThreadMessage[];
+  hasEarlier?: boolean;
+  earlierCursor?: string | null;
   macros: MacroOption[];
   aiEnabled: boolean;
   aiDraft: string | null;
@@ -118,35 +122,57 @@ export function FocusShell({
     afterAction();
   }, [thread, afterAction]);
 
-  // Focus mode owns the keyboard while it's up. The global shortcut listener
-  // stands down on /focus (it navigates to /inbox routes), so this local
-  // handler is the only one running.
+  // The next thread in the stack is almost always where you go next.
+  const nextId = index === -1 ? undefined : ids[index + 1];
   useEffect(() => {
+    if (!nextId) return;
+    const t = setTimeout(
+      () => prefetchConversation(router, `/focus?queue=${queueKey}&c=${nextId}`),
+      250,
+    );
+    return () => clearTimeout(t);
+  }, [nextId, queueKey, router]);
+
+  /**
+   * Keys come from the user's keymap, through the one global listener: it
+   * turns their next / previous / back / close / reply bindings into these
+   * events while Focus is up. So a Superhuman or Gmail preset, or a custom
+   * binding, works the same here as in the list.
+   */
+  useEffect(() => {
+    const handlers: Record<string, () => void> = {
+      'comms:focus-next': advance,
+      'comms:focus-prev': back,
+      'comms:focus-exit': () => router.push(exitHref),
+      'comms:focus-close': closeAndAdvance,
+    };
+    for (const [name, fn] of Object.entries(handlers)) window.addEventListener(name, fn);
+    return () => {
+      for (const [name, fn] of Object.entries(handlers)) window.removeEventListener(name, fn);
+    };
+  }, [advance, back, closeAndAdvance, router, exitHref]);
+
+  // Left and right arrows page through the stack too: the header's chevrons
+  // promise it. Only when nothing in the keymap has claimed them.
+  const { keymap } = useKeymap();
+  const arrowsFree = !Object.values(keymap).some((b) =>
+    b.some((x) => x === 'arrowleft' || x === 'arrowright'),
+  );
+  useEffect(() => {
+    if (!arrowsFree) return;
     function onKey(e: KeyboardEvent) {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === 'Escape' && !isTyping()) {
-        e.preventDefault();
-        router.push(exitHref);
-        return;
-      }
-      if (isTyping()) return;
-      if (e.key === 'j' || e.key === 'ArrowRight') {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || isTyping()) return;
+      if (e.key === 'ArrowRight') {
         e.preventDefault();
         advance();
-      } else if (e.key === 'k' || e.key === 'ArrowLeft') {
+      } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         back();
-      } else if (e.key === 'e') {
-        e.preventDefault();
-        closeAndAdvance();
-      } else if (e.key === 'r') {
-        e.preventDefault();
-        window.dispatchEvent(new Event('comms:focus-composer'));
       }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [advance, back, closeAndAdvance, router, exitHref]);
+  }, [arrowsFree, advance, back]);
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-background">
@@ -217,6 +243,8 @@ export function FocusShell({
           <ThreadShell
             conversationId={thread.conversationId}
             messages={thread.messages}
+            hasEarlier={thread.hasEarlier}
+            earlierCursor={thread.earlierCursor}
             macros={thread.macros}
             aiEnabled={thread.aiEnabled}
             aiDraft={thread.aiDraft}

@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { eq, and, inArray } from '@comms/db';
+import { eq, and, inArray, sql } from '@comms/db';
 import {
   conversations,
   messages,
@@ -384,7 +384,15 @@ export async function updateConversation(input: {
   return { ok: true };
 }
 
-export async function toggleTag(conversationId: string, tagId: string): Promise<ActionResult> {
+/**
+ * Add or remove a tag. With `on`, it sets that state instead of flipping it,
+ * so a change replayed after being offline can't undo itself.
+ */
+export async function toggleTag(
+  conversationId: string,
+  tagId: string,
+  on?: boolean,
+): Promise<ActionResult> {
   await requireWriter();
   const existing = await db.query.conversationTags.findFirst({
     where: and(
@@ -392,6 +400,7 @@ export async function toggleTag(conversationId: string, tagId: string): Promise<
       eq(conversationTags.tagId, tagId),
     ),
   });
+  if (on === (existing !== undefined)) return { ok: true };
   if (existing) {
     await db
       .delete(conversationTags)
@@ -460,6 +469,22 @@ export async function markRead(conversationId: string): Promise<ActionResult> {
     .update(conversations)
     .set({ unreadCount: 0 })
     .where(eq(conversations.id, conversationId));
+  return { ok: true };
+}
+
+/**
+ * Mark a conversation unread again — "come back to this". It counts as one
+ * unread message, which is what the badge and the unread filter look for.
+ */
+export async function markUnread(conversationId: string): Promise<ActionResult> {
+  await requireWriter();
+  const [conv] = await db
+    .update(conversations)
+    .set({ unreadCount: sql`greatest(${conversations.unreadCount}, 1)` })
+    .where(eq(conversations.id, conversationId))
+    .returning({ inboxId: conversations.inboxId });
+  if (!conv) return { ok: false, error: 'Conversation not found' };
+  await publishEvent({ type: 'conversation.updated', conversationId, inboxId: conv.inboxId });
   return { ok: true };
 }
 

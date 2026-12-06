@@ -22,6 +22,11 @@ const nextConfig = {
   ],
   experimental: {
     serverActions: { bodySizeLimit: '25mb' },
+    // Keep a visited conversation in the client router cache for 30s, so
+    // flicking back to the thread you just left is instant. Realtime keeps
+    // it current: messages are patched in, and anything that changes the
+    // page's own data triggers router.refresh(), which clears this cache.
+    staleTimes: { dynamic: 30 },
   },
 };
 
