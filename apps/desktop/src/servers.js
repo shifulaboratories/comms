@@ -162,4 +162,28 @@ function prettyName(/** @type {any} */ svc) {
   return svc.name && svc.name !== 'Comms' ? svc.name : host ? `Comms on ${host}` : 'Comms';
 }
 
-module.exports = { DEFAULT_PORT, candidateUrls, isLocalHost, isComms, resolveServer, discover };
+/**
+ * The page a pasted link points at, so an invite or a link to one
+ * conversation opens there after connecting. Null for a bare address.
+ *
+ * @param {string} input
+ * @returns {string | null}
+ */
+function routeFrom(input) {
+  const raw = String(input || '').trim();
+  const url = safeUrl(/^https?:\/\//i.test(raw) ? raw : `http://${raw}`);
+  if (!url) return null;
+  if ((url.pathname === '/' || url.pathname === '') && !url.search) return null;
+  if (url.pathname.startsWith('/api/')) return null;
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+module.exports = {
+  DEFAULT_PORT,
+  routeFrom,
+  candidateUrls,
+  isLocalHost,
+  isComms,
+  resolveServer,
+  discover,
+};

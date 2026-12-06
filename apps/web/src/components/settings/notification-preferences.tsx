@@ -6,6 +6,7 @@ import type { UserPreferences } from '@comms/db';
 import { Switch } from '@/components/ui/switch';
 import { playNotificationTone } from '@/lib/notification-sound';
 import { updateNotificationPreferences } from '@/server/actions/profile';
+import { GetDesktopApp } from './get-desktop-app';
 
 function Row({
   id,
@@ -28,7 +29,7 @@ function Row({
         <label htmlFor={id} className="text-sm font-medium">
           {title}
         </label>
-        <p className="text-xs text-muted-foreground">{description}</p>
+        <p className="text-muted-foreground text-xs">{description}</p>
       </div>
       <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} />
     </div>
@@ -58,6 +59,7 @@ export function NotificationPreferences({
 
   return (
     <div className="space-y-4">
+      <GetDesktopApp />
       <Row
         id="notify-mentions"
         title="Mentions"

@@ -60,6 +60,9 @@ struct MenuContent: View {
                 if !model.settings.setupComplete || !model.blueBubbles.isReady {
                     MenuLink("Finish setup…") { NSApp.commsDelegate?.showSetup() }
                 }
+                if model.isRunning {
+                    MenuLink("Copy invite for teammates") { Invite.copy(model.inviteMessage) }
+                }
                 MenuLink("Settings…") { NSApp.commsDelegate?.showSettings() }
                 MenuLink("Show logs") { NSWorkspace.shared.open(Paths.logs) }
                 MenuLink("Quit Comms") { NSApp.terminate(nil) }

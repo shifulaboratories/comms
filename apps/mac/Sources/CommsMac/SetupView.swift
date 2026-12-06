@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// First-run setup: five short screens, written for someone who has never
+/// First-run setup: six short screens, written for someone who has never
 /// opened Terminal. Each screen does the work itself where it can and only
 /// asks the person for what macOS won't let an app do on their behalf.
 struct SetupView: View {
@@ -9,7 +9,7 @@ struct SetupView: View {
     var close: () -> Void
 
     enum Step: Int, CaseIterable {
-        case welcome, messages, blueBubbles, keepRunning, launch
+        case welcome, messages, blueBubbles, keepRunning, launch, team
 
         var title: String {
             switch self {
@@ -18,6 +18,7 @@ struct SetupView: View {
             case .blueBubbles: return "BlueBubbles"
             case .keepRunning: return "Stay on"
             case .launch: return "Start"
+            case .team: return "Your team"
             }
         }
     }
@@ -39,6 +40,7 @@ struct SetupView: View {
                     case .blueBubbles: BlueBubblesStep()
                     case .keepRunning: KeepRunningStep()
                     case .launch: LaunchStep(close: close)
+                    case .team: TeamStep()
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -54,7 +56,16 @@ struct SetupView: View {
                     Button("Skip for now") { move(1) }
                         .help("You can connect BlueBubbles later from the menu bar.")
                 }
-                if step != .launch {
+                switch step {
+                case .launch:
+                    if model.isRunning {
+                        Button("Continue") { move(1) }
+                    }
+                case .team:
+                    Button("Done") { close() }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                default:
                     Button(step == .welcome ? "Get started" : "Continue") { move(1) }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
@@ -64,7 +75,7 @@ struct SetupView: View {
             .padding(.horizontal, 28)
             .padding(.vertical, 14)
         }
-        .frame(width: 620, height: 560)
+        .frame(width: 660, height: 580)
     }
 
     private func move(_ delta: Int) {
@@ -105,7 +116,7 @@ private struct WelcomeStep: View {
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 10) {
                 Bullet("Everything stays on this Mac: no hosting bill, no servers to rent.")
-                Bullet("About five minutes. We'll do the technical parts for you.")
+                Bullet("About ten minutes. We'll do the technical parts for you.")
                 Bullet("You'll need the Apple ID your team will share, and this Mac's password.")
             }
         }
@@ -278,19 +289,61 @@ private struct LaunchStep: View {
                     Numbered(2, model.blueBubbles.isReady
                         ? "Comms takes you straight to connecting iMessage. It's one click: everything is filled in."
                         : "Then connect iMessage from Settings → Inboxes once BlueBubbles is ready.")
-                    Numbered(3, "Invite your team. On this network they open the team link below.")
+                    Numbered(3, "Come back here and click Continue to invite your team.")
                 }
-                LinkRow(label: "Team link", value: model.teamURL).frame(maxWidth: 420)
-                HStack {
-                    Button("Open Comms") {
-                        model.openComms()
-                        close()
-                    }
+                Button("Open Comms") { model.openComms() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-                    Button("Done") { close() }
-                }
                 Note("Comms lives in your menu bar. Click the speech bubbles up there any time.")
+            }
+        }
+        .onAppear {
+            // Nothing left to decide: start right away instead of waiting for a click.
+            if model.phase == .idle {
+                model.finishSetup()
+                Task { await model.startServer() }
+            }
+        }
+    }
+}
+
+private struct TeamStep: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Invite your team").font(.title2.bold())
+            Text("Teammates use Comms Desktop on Windows, Mac or Linux, or any browser or phone. On this Wi-Fi the app finds this Mac by itself.")
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(alignment: .top, spacing: 20) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Numbered(1, "Add each person in Comms under Settings → People, so they have an account.")
+                    Numbered(2, "Copy the invite below and paste it into Slack, Teams or an email. It has the download links and the team link.")
+                    CopyInviteButton(prominent: true)
+                        .padding(.top, 4)
+                    LinkRow(label: "Team link", value: model.teamURL)
+                    if let url = model.tunnelURL {
+                        LinkRow(label: "Away from the office", value: url)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if let qr = Invite.qrCode(for: model.tunnelURL ?? model.teamURL) {
+                    VStack(spacing: 6) {
+                        Image(nsImage: qr)
+                            .interpolation(.none)
+                            .resizable()
+                            .frame(width: 132, height: 132)
+                            .padding(8)
+                            .background(Color.white, in: RoundedRectangle(cornerRadius: 10))
+                        Text("Open on a phone").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            if model.tunnelURL == nil {
+                Note("Working away from the office? Turn on Remote access in Settings for a link that works anywhere.")
             }
         }
     }

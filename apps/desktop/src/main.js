@@ -23,7 +23,7 @@ const {
   dialog,
 } = require('electron');
 const { SettingsStore } = require('./settings');
-const { resolveServer, discover, isComms } = require('./servers');
+const { resolveServer, discover, isComms, routeFrom } = require('./servers');
 
 const isMac = process.platform === 'darwin';
 const isWindows = process.platform === 'win32';
@@ -428,7 +428,7 @@ ipcMain.handle('connect:use', async (e, input, wantOpenAtLogin) => {
   if (typeof wantOpenAtLogin === 'boolean' && !isLinux) setOpenAtLogin(wantOpenAtLogin);
   buildMenu();
   refreshTrayMenu();
-  openServer(origin);
+  openServer(origin, routeFrom(String(input ?? '')) ?? '/inbox');
   return { ok: true, origin };
 });
 ipcMain.handle('connect:retry', (e) => {

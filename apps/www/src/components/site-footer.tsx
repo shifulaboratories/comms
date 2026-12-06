@@ -18,6 +18,9 @@ export function SiteFooter() {
           <Link href="/#features" className="text-muted-foreground hover:text-foreground block">
             Features
           </Link>
+          <Link href="/setup" className="text-muted-foreground hover:text-foreground block">
+            Setup guide
+          </Link>
           <Link href="/#deploy" className="text-muted-foreground hover:text-foreground block">
             Self-hosting
           </Link>

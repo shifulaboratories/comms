@@ -4,7 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
-const { candidateUrls, isLocalHost, isComms, resolveServer } = require('../src/servers');
+const { candidateUrls, isLocalHost, isComms, resolveServer, routeFrom } = require('../src/servers');
 
 test('a .local name tries Comms for Mac’s port first, over http', () => {
   assert.deepEqual(candidateUrls('office-mac.local'), [
@@ -82,4 +82,12 @@ test('recognises Comms by its health route, and nothing else', async () => {
     await comms.close();
     await other.close();
   }
+});
+
+test('a pasted link to a page opens that page after connecting', () => {
+  assert.equal(routeFrom('http://office-mac.local:3000/inbox/abc?x=1'), '/inbox/abc?x=1');
+  assert.equal(routeFrom('office-mac.local:3000/invite/xyz'), '/invite/xyz');
+  assert.equal(routeFrom('office-mac.local:3000'), null);
+  assert.equal(routeFrom('https://inbox.acme.com/'), null);
+  assert.equal(routeFrom('https://inbox.acme.com/api/health'), null);
 });
