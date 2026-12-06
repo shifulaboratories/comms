@@ -24,7 +24,7 @@ import {
 } from '@comms/core';
 import { desc } from '@comms/db';
 import { db } from '@/server/db';
-import { requireUser, requireWriter } from '@/lib/session';
+import { customerMessagingRefusal, requireUser, requireWriter } from '@/lib/session';
 import { getConnectionForInbox } from '@/server/queries';
 import { unpinClosedFor } from '@/server/actions/pins';
 import { appendSignature, resolveSignature } from '@/server/signature';
@@ -92,11 +92,20 @@ export async function sendMessage(input: {
   ai?: { kind: AiAssistKind; text: string; via?: string };
 }): Promise<SendResult> {
   const user = await requireWriter();
+  if (!input.isPrivateNote) {
+    const refusal = customerMessagingRefusal();
+    if (refusal) return { ok: false, error: refusal };
+  }
   let body = input.body.trim();
   // Measured before the signature is appended: the signature is nobody's words.
   const aiAttribution =
     input.ai && !input.isPrivateNote
-      ? attributeAi({ kind: input.ai.kind, aiText: input.ai.text, sentText: body, via: input.ai.via })
+      ? attributeAi({
+          kind: input.ai.kind,
+          aiText: input.ai.text,
+          sentText: body,
+          via: input.ai.via,
+        })
       : null;
   if (!body) return { ok: false, error: 'Message is empty.' };
 
@@ -119,7 +128,8 @@ export async function sendMessage(input: {
     if (contact?.optedOutAt) {
       return {
         ok: false,
-        error: 'This contact opted out (replied STOP). You can only message them again if they reply START.',
+        error:
+          'This contact opted out (replied STOP). You can only message them again if they reply START.',
       };
     }
   }
@@ -336,7 +346,8 @@ export async function updateConversation(input: {
   if (Object.keys(patch).length === 0) return { ok: true };
 
   await db.update(conversations).set(patch).where(eq(conversations.id, conv.id));
-  for (const e of events) await systemEvent(conv.id, conv.inboxId, `${user.name ?? 'Agent'} ${e}`, user.id);
+  for (const e of events)
+    await systemEvent(conv.id, conv.inboxId, `${user.name ?? 'Agent'} ${e}`, user.id);
 
   // On close, optionally send a CSAT survey over the channel and await the rating.
   if (input.status === 'closed' && conv.status !== 'closed') {
@@ -368,7 +379,10 @@ export async function updateConversation(input: {
       await db
         .update(conversations)
         .set({
-          metadata: { ...(conv.metadata ?? {}), csat: { awaiting: true, at: new Date().toISOString() } },
+          metadata: {
+            ...(conv.metadata ?? {}),
+            csat: { awaiting: true, at: new Date().toISOString() },
+          },
         })
         .where(eq(conversations.id, conv.id));
     }
@@ -378,7 +392,11 @@ export async function updateConversation(input: {
   // asked for that. See `unpinClosedFor`.
   if (input.status === 'closed' && conv.status !== 'closed') await unpinClosedFor([conv.id]);
 
-  await publishEvent({ type: 'conversation.updated', conversationId: conv.id, inboxId: conv.inboxId });
+  await publishEvent({
+    type: 'conversation.updated',
+    conversationId: conv.id,
+    inboxId: conv.inboxId,
+  });
   revalidatePath('/inbox');
   revalidatePath(`/inbox/${conv.id}`);
   return { ok: true };
@@ -405,10 +423,7 @@ export async function toggleTag(
     await db
       .delete(conversationTags)
       .where(
-        and(
-          eq(conversationTags.conversationId, conversationId),
-          eq(conversationTags.tagId, tagId),
-        ),
+        and(eq(conversationTags.conversationId, conversationId), eq(conversationTags.tagId, tagId)),
       );
   } else {
     await db.insert(conversationTags).values({ conversationId, tagId }).onConflictDoNothing();

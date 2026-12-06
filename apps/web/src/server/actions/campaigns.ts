@@ -27,7 +27,11 @@ import {
 } from '@comms/core';
 import { db } from '@/server/db';
 import { getOrgSettings } from '@/server/settings';
-import { requirePermission, requirePermissionForRead } from '@/lib/session';
+import {
+  assertMayMessageCustomers,
+  requirePermission,
+  requirePermissionForRead,
+} from '@/lib/session';
 import { sendMessage } from '@/server/actions/inbox';
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -163,6 +167,7 @@ export async function createCampaign(input: {
   /** ISO time to send, or null to send now. */
   scheduledFor: string | null;
 }): Promise<Result & { id?: string }> {
+  assertMayMessageCustomers();
   const user = await guard();
   const name = input.name.trim();
   const body = input.body.trim();
@@ -326,6 +331,7 @@ export async function setConsent(input: {
 
 /** Double opt-in: text them the question; a YES subscribes them. */
 export async function requestOptIn(contactId: string): Promise<Result> {
+  assertMayMessageCustomers();
   const user = await guard();
   const existing = await db.query.campaignSubscriptions.findFirst({
     where: eq(campaignSubscriptions.contactId, contactId),

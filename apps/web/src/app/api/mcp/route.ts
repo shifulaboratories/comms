@@ -5,6 +5,8 @@ import { publicBaseUrlFromRequest } from '@/server/public-url';
 import { CORS, resourceMetadataUrl } from '@/server/oauth/http';
 import { handleBody, RPC } from '@/server/mcp/protocol';
 import { ALL_TOOLS as TOOLS } from '@/server/mcp/app-tools';
+import { PROMPTS } from '@/server/mcp/prompts';
+import type { Access } from '@/lib/access';
 import { version } from '../../../../package.json';
 
 /**
@@ -22,10 +24,20 @@ export const runtime = 'nodejs';
 
 const log = logger.child({ route: 'mcp' });
 
-const INSTRUCTIONS = `Comms is a shared team inbox for iMessage. Each conversation is a support ticket with a status (open, pending, snoozed, closed), a priority, an assignee and tags.
-You act as the teammate who owns this token: replies go out under their name and signature.
-Typical flow: list_conversations (status "active", assignee "me" or "unassigned") → get_conversation → send_reply or add_internal_note → update_conversation (e.g. close it).
-send_reply messages a real customer by iMessage; draft carefully and prefer add_internal_note when unsure. Customers who replied STOP cannot be messaged.`;
+const BASE = `Comms is a shared team inbox for iMessage. Each conversation is a support ticket with a status (open, pending, snoozed, closed), a priority, an assignee and tags.
+You act as the teammate who owns this token: anything you write is under their name.
+Start with inbox_overview when asked what needs attention. Typical flow: list_conversations (status "active", assignee "me" or "unassigned") → get_conversation → reply → update_conversation (e.g. close it). Use bulk_update_conversations for many at once.
+Times like snoozedUntil and set_follow_up accept ISO timestamps or words like "tomorrow 9am".`;
+
+const BY_ACCESS: Record<Access, string> = {
+  full: `send_reply messages a real customer by iMessage. When a person should review first, or you are unsure, use draft_reply instead (it waits in their composer) or add_internal_note. Customers who replied STOP cannot be messaged.`,
+  drafts: `This connection cannot message customers. Write replies with draft_reply; a person reviews and sends them. You can still triage, tag, assign, add internal notes and update contacts.`,
+  read: `This connection is read-only: you can look at conversations and contacts but not change anything.`,
+};
+
+function instructionsFor(access: Access) {
+  return `${BASE}\n${BY_ACCESS[access]}`;
+}
 
 function json(body: unknown, status = 200, extra?: Record<string, string>) {
   return new Response(JSON.stringify(body), {
@@ -60,8 +72,10 @@ export async function POST(req: Request) {
     handleBody(body, {
       name: 'comms',
       version,
-      instructions: INSTRUCTIONS,
+      instructions: instructionsFor(auth.actor.access ?? 'full'),
       tools: TOOLS,
+      prompts: PROMPTS,
+      access: auth.actor.access ?? 'full',
       onError: (err, tool) =>
         log.error(
           {

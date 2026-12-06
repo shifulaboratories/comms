@@ -5,6 +5,7 @@ import { db } from '@/server/db';
 import { extractApiToken, hashApiToken, looksLikeApiToken } from '@/lib/api-token';
 import type { ActingUser } from '@/lib/acting-user';
 import { ACCESS_PREFIX } from '@/lib/oauth';
+import { accessFromScope, isAccess } from '@/lib/access';
 import { grantForAccessToken } from '@/server/oauth/store';
 
 export type TokenAuth =
@@ -39,7 +40,15 @@ export async function authenticateApiRequest(req: Request): Promise<TokenAuth> {
         message: 'The teammate who connected this app is not active.',
       };
     }
-    return { ok: true, actor: { userId: grant.userId, via: 'oauth', tokenId: grant.id } };
+    return {
+      ok: true,
+      actor: {
+        userId: grant.userId,
+        via: 'oauth',
+        tokenId: grant.id,
+        access: accessFromScope(grant.scope),
+      },
+    };
   }
   if (!looksLikeApiToken(token)) return { ok: false, status: 401, message: 'Invalid API token.' };
 
@@ -47,6 +56,7 @@ export async function authenticateApiRequest(req: Request): Promise<TokenAuth> {
     .select({
       id: apiTokens.id,
       userId: apiTokens.userId,
+      access: apiTokens.access,
       lastUsedAt: apiTokens.lastUsedAt,
       status: users.status,
     })
@@ -68,5 +78,13 @@ export async function authenticateApiRequest(req: Request): Promise<TokenAuth> {
       .where(eq(apiTokens.id, row.id));
   }
 
-  return { ok: true, actor: { userId: row.userId, via: 'api_token', tokenId: row.id } };
+  return {
+    ok: true,
+    actor: {
+      userId: row.userId,
+      via: 'api_token',
+      tokenId: row.id,
+      access: isAccess(row.access) ? row.access : 'read',
+    },
+  };
 }

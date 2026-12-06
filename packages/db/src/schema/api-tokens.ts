@@ -24,6 +24,11 @@ export const apiTokens = pgTable(
     tokenHash: text('token_hash').notNull().unique(),
     /** First characters of the token, so a user can tell two tokens apart. */
     prefix: text('prefix').notNull(),
+    /**
+     * What the token may do: 'full', 'drafts' (never messages a customer) or
+     * 'read'. Enforced in the app; see apps/web/src/lib/access.ts.
+     */
+    access: text('access').notNull().default('full'),
     lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

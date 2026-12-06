@@ -15,7 +15,7 @@ import {
   logger,
 } from '@comms/core';
 import { db } from '@/server/db';
-import { requireUser, requireWriter } from '@/lib/session';
+import { assertMayMessageCustomers, requireUser, requireWriter } from '@/lib/session';
 import { formatAddress } from '@/lib/naming';
 import { getConnectionForInbox } from '@/server/queries';
 
@@ -118,6 +118,7 @@ export async function startConversation(input: {
   inboxId?: string;
 }): Promise<StartResult> {
   const user = await requireWriter();
+  assertMayMessageCustomers();
 
   const address = input.address.trim();
   const body = input.message.trim();

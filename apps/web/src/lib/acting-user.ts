@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { Access } from './access';
 
 /**
  * Who a request acts as when it did NOT arrive with a browser session.
@@ -15,6 +16,8 @@ export interface ActingUser {
   /** How the request authenticated, for logs and attribution. */
   via: 'api_token' | 'oauth';
   tokenId: string;
+  /** What the connection may do. Missing means full (older callers, tests). */
+  access?: Access;
 }
 
 const store = new AsyncLocalStorage<ActingUser>();

@@ -5,7 +5,8 @@ import { toast } from 'sonner';
 import { AlertTriangle, Check, Copy, ExternalLink, Plug, Terminal, Unplug } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { Button } from '@/components/ui/button';
-import { disconnectApp, type ConnectedApp } from '@/server/actions/oauth';
+import { disconnectApp, setConnectedAppAccess, type ConnectedApp } from '@/server/actions/oauth';
+import { AccessSelect } from './access-select';
 import { cn } from '@/lib/utils';
 
 async function copy(text: string) {
@@ -222,22 +223,38 @@ export function ConnectAssistants({
                       : 'not used yet'}
                   </p>
                 </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={pending}
-                  onClick={() =>
-                    start(async () => {
-                      const res = await disconnectApp(a.id);
-                      if (!res.ok) return void toast.error(res.error);
-                      setApps((all) => all.filter((x) => x.id !== a.id));
-                      toast.success(`Disconnected ${a.name}`);
-                    })
-                  }
-                >
-                  <Unplug className="mr-1.5 h-3.5 w-3.5" />
-                  Disconnect
-                </Button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <AccessSelect
+                    value={a.access}
+                    disabled={pending}
+                    onChange={(access) =>
+                      start(async () => {
+                        const res = await setConnectedAppAccess(a.id, access);
+                        if (!res.ok) return void toast.error(res.error);
+                        setApps((all) => all.map((x) => (x.id === a.id ? { ...x, access } : x)));
+                        toast.success(
+                          `${a.name} now has ${access === 'full' ? 'full access' : access === 'drafts' ? 'drafts-only access' : 'read-only access'}`,
+                        );
+                      })
+                    }
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() =>
+                      start(async () => {
+                        const res = await disconnectApp(a.id);
+                        if (!res.ok) return void toast.error(res.error);
+                        setApps((all) => all.filter((x) => x.id !== a.id));
+                        toast.success(`Disconnected ${a.name}`);
+                      })
+                    }
+                  >
+                    <Unplug className="mr-1.5 h-3.5 w-3.5" />
+                    Disconnect
+                  </Button>
+                </div>
               </div>
             ))}
           </div>

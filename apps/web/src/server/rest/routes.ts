@@ -15,7 +15,7 @@ export interface RestRoute {
   /** Path below /api/v1 with `:params`. */
   path: string;
   summary: string;
-  tag: 'Conversations' | 'Messages' | 'Workspace' | 'Apps' | 'Webhooks';
+  tag: 'Conversations' | 'Messages' | 'Workspace' | 'Contacts' | 'Apps' | 'Webhooks';
   /** The tool it calls; webhook routes are handled directly. */
   tool?: string;
   /** Webhook routes: which handler. */
@@ -47,6 +47,13 @@ export const ROUTES: RestRoute[] = [
   },
   { method: 'GET', path: '/tags', summary: 'List tags', tag: 'Workspace', tool: 'list_tags' },
   { method: 'GET', path: '/macros', summary: 'List macros', tag: 'Workspace', tool: 'list_macros' },
+  {
+    method: 'GET',
+    path: '/overview',
+    summary: 'Counts of what needs doing',
+    tag: 'Workspace',
+    tool: 'inbox_overview',
+  },
 
   {
     method: 'GET',
@@ -69,6 +76,13 @@ export const ROUTES: RestRoute[] = [
     tag: 'Conversations',
     tool: 'start_conversation',
     status: 201,
+  },
+  {
+    method: 'POST',
+    path: '/conversations/bulk',
+    summary: 'Change status, priority, assignee or snooze on many conversations',
+    tag: 'Conversations',
+    tool: 'bulk_update_conversations',
   },
   {
     method: 'GET',
@@ -98,6 +112,34 @@ export const ROUTES: RestRoute[] = [
     tag: 'Messages',
     tool: 'send_reply',
     status: 201,
+  },
+  {
+    method: 'POST',
+    path: '/conversations/:conversationId/draft',
+    summary: 'Save a reply as a draft for a person to send',
+    tag: 'Messages',
+    tool: 'draft_reply',
+  },
+  {
+    method: 'POST',
+    path: '/conversations/:conversationId/follow-up',
+    summary: 'Follow up if the customer has not replied by a time',
+    tag: 'Conversations',
+    tool: 'set_follow_up',
+  },
+  {
+    method: 'GET',
+    path: '/contacts/:contactId',
+    summary: 'Read a contact',
+    tag: 'Contacts',
+    tool: 'get_contact',
+  },
+  {
+    method: 'PATCH',
+    path: '/contacts/:contactId',
+    summary: 'Name a contact, set company or notes, remember a fact',
+    tag: 'Contacts',
+    tool: 'update_contact',
   },
   {
     method: 'POST',
