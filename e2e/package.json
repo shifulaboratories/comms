@@ -1,0 +1,13 @@
+{
+  "name": "@comms/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Walks a new team's first day in a real browser: setup, connect iMessage, invite, join, send, receive, MCP.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 first-run.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}
