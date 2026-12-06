@@ -1,0 +1,67 @@
+# Installers for Comms Desktop. See README.md.
+appId: com.shifulaboratories.comms.desktop
+productName: Comms Desktop
+copyright: Copyright © Shifu Laboratories
+artifactName: Comms-Desktop-${version}-${os}-${arch}.${ext}
+directories:
+  output: dist
+  buildResources: resources
+files:
+  - src/**
+  - resources/icon.png
+  - resources/tray*.png
+  - package.json
+publish:
+  provider: github
+  owner: shifulaboratories
+  repo: comms
+  releaseType: release
+
+win:
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+  icon: resources/icon.png
+# One click: no wizard, installs for this user only (no admin prompt),
+# starts Comms when it finishes, adds Start menu and desktop shortcuts.
+nsis:
+  oneClick: true
+  perMachine: false
+  runAfterFinish: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Comms
+  artifactName: Comms-Desktop-Setup-${version}.${ext}
+
+mac:
+  category: public.app-category.business
+  target:
+    - target: dmg
+      arch: [universal]
+    # The zip is what the in-app updater downloads.
+    - target: zip
+      arch: [universal]
+  icon: resources/icon.png
+  hardenedRuntime: true
+  entitlements: resources/entitlements.mac.plist
+  entitlementsInherit: resources/entitlements.mac.plist
+  extendInfo:
+    NSMicrophoneUsageDescription: Comms uses the microphone when you record a voice note.
+    NSLocalNetworkUsageDescription: Comms looks for your office's Comms server on this network.
+    NSBonjourServices:
+      - _comms._tcp
+dmg:
+  title: Comms Desktop
+  artifactName: Comms-Desktop-${version}-mac.${ext}
+
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  category: Office
+  icon: resources/icon.png
+  synopsis: Your team's Comms inbox
+  maintainer: Shifu Laboratories
+  syncDesktopName: true

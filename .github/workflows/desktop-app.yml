@@ -1,0 +1,169 @@
+name: Desktop app
+
+# Builds Comms Desktop, the team app that connects to a Comms server:
+#   Windows  Comms-Desktop-Setup-<v>.exe   (one click, no admin prompt)
+#   Mac      Comms-Desktop-<v>-mac.dmg     (Apple silicon + Intel in one)
+#   Linux    .AppImage and .deb
+# and attaches them, with the files the in-app updater reads, to `v*` releases.
+#
+# Signing switches on when these secrets exist; without them the installers
+# still work, but Windows SmartScreen says "unrecognized app" (More info → Run
+# anyway) and macOS needs System Settings → Privacy & Security → Open Anyway.
+#
+#   Mac (the same secrets as the Comms for Mac workflow):
+#     MACOS_CERTIFICATE_P12, MACOS_CERTIFICATE_PASSWORD
+#     NOTARY_APPLE_ID, NOTARY_TEAM_ID, NOTARY_PASSWORD
+#   Windows, either:
+#     WINDOWS_CERTIFICATE_PFX (base64), WINDOWS_CERTIFICATE_PASSWORD
+#   or Azure Trusted Signing:
+#     AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, and the variables
+#     AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT, AZURE_SIGNING_PROFILE,
+#     AZURE_SIGNING_PUBLISHER (the certificate's subject, e.g. "Shifu Laboratories")
+
+on:
+  pull_request:
+    paths:
+      - 'apps/desktop/**'
+      - '.github/workflows/desktop-app.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/desktop/**'
+      - '.github/workflows/desktop-app.yml'
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-app-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: apps/desktop
+
+jobs:
+  check:
+    name: Test & typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            runner: windows-latest
+            target: --win
+          - name: Mac
+            runner: macos-15
+            target: --mac
+          - name: Linux
+            runner: ubuntu-latest
+            target: --linux
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - run: npm ci
+
+      - name: Version from the release tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: npm version --no-git-tag-version --allow-same-version "${GITHUB_REF_NAME#v}"
+
+      - name: Build installers
+        shell: bash
+        env:
+          # Mac signing and notarization (electron-builder reads these names).
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+          WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          AZURE_SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
+        run: |
+          args=(${{ matrix.target }} --publish never)
+          case "${{ runner.os }}" in
+            macOS)
+              if [ -n "$MACOS_CERTIFICATE_P12" ]; then
+                export CSC_LINK="$MACOS_CERTIFICATE_P12" CSC_KEY_PASSWORD="$MACOS_CERTIFICATE_PASSWORD"
+                if [ -n "$NOTARY_APPLE_ID" ]; then
+                  export APPLE_ID="$NOTARY_APPLE_ID" APPLE_TEAM_ID="$NOTARY_TEAM_ID" APPLE_APP_SPECIFIC_PASSWORD="$NOTARY_PASSWORD"
+                fi
+              else
+                # Ad hoc: runs on Apple silicon, opened once via Open Anyway.
+                export CSC_IDENTITY_AUTO_DISCOVERY=false
+                args+=(-c.mac.identity=- -c.mac.hardenedRuntime=false)
+              fi
+              ;;
+            Windows)
+              if [ -n "$AZURE_CLIENT_SECRET" ]; then
+                args+=(
+                  "-c.win.azureSignOptions.endpoint=$AZURE_SIGNING_ENDPOINT"
+                  "-c.win.azureSignOptions.codeSigningAccountName=$AZURE_SIGNING_ACCOUNT"
+                  "-c.win.azureSignOptions.certificateProfileName=$AZURE_SIGNING_PROFILE"
+                  "-c.win.azureSignOptions.publisherName=$AZURE_SIGNING_PUBLISHER"
+                )
+              elif [ -n "$WINDOWS_CERTIFICATE_PFX" ]; then
+                export CSC_LINK="$WINDOWS_CERTIFICATE_PFX" CSC_KEY_PASSWORD="$WINDOWS_CERTIFICATE_PASSWORD"
+              fi
+              ;;
+          esac
+          npx electron-builder "${args[@]}"
+
+      - name: Smoke test (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y --no-install-recommends xvfb >/dev/null
+          timeout 60 xvfb-run -a node test/smoke.js dist/linux-unpacked/comms-desktop
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Comms-Desktop-${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.dmg
+            apps/desktop/dist/*.zip
+            apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*.deb
+            apps/desktop/dist/*.blockmap
+            apps/desktop/dist/latest*.yml
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.dmg
+            apps/desktop/dist/*.zip
+            apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*.deb
+            apps/desktop/dist/*.blockmap
+            apps/desktop/dist/latest*.yml

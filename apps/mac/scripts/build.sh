@@ -106,7 +106,8 @@ bundle_server() {
   rm -rf "$stage" && mkdir -p "$stage"
   rsync -a "$REPO/" "$stage/" \
     --exclude .git --exclude node_modules --exclude .next --exclude dist \
-    --exclude '*.tsbuildinfo' --exclude apps/mac/build --exclude apps/mac/.build
+    --exclude '*.tsbuildinfo' --exclude apps/mac/build --exclude apps/mac/.build \
+    --exclude apps/desktop
   (
     cd "$stage"
     pnpm install --frozen-lockfile
@@ -116,7 +117,7 @@ bundle_server() {
   )
   rm -rf "$OUT/server"
   rsync -a "$stage/" "$OUT/server/" \
-    --exclude apps/www --exclude apps/mac --exclude deploy --exclude .github \
+    --exclude apps/www --exclude apps/mac --exclude apps/desktop --exclude deploy --exclude .github \
     --exclude 'apps/web/.next/cache' --exclude '/apps/*/test' --exclude '/packages/*/test' \
     --exclude '*.tsbuildinfo'
   rm -rf "$stage"

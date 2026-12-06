@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'"
+    />
+    <title>Connect to Comms</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <img class="logo" src="../../resources/icon.png" alt="" />
+      <h1>Connect to your team's Comms</h1>
+      <p>Pick your office's Comms below, or paste the link your admin gave you.</p>
+
+      <h2>On this network</h2>
+      <div class="list" id="found"><div class="empty" id="searching">Looking…</div></div>
+
+      <h2>Or type the address</h2>
+      <form id="form">
+        <input
+          type="text"
+          id="address"
+          placeholder="office-mac.local or inbox.yourcompany.com"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button class="primary" id="go" type="submit">Connect</button>
+      </form>
+      <div class="error" id="error" role="alert"></div>
+      <div class="hint">
+        Your admin sees the address in the Comms menu on the office Mac, under <b>Team link</b>.
+      </div>
+
+      <label class="check" id="login-row" hidden>
+        <input type="checkbox" id="login" checked /> Open Comms when I sign in to this computer
+      </label>
+    </main>
+    <script src="connect.js"></script>
+  </body>
+</html>

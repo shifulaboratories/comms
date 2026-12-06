@@ -51,6 +51,27 @@ join the same inbox through Beeper's open-source bridges — optional and off by
 - 🚀 **Or in the cloud** — one-click Railway, Cloudflare Containers, or Supabase for the database
   and files ([options](#other-ways-to-host-it))
 
+## Download
+
+There are two apps, and most teams need both: one Mac runs Comms, and everyone else uses the team
+app (or just a browser).
+
+| You are…                                          | Download                                                         | What it does                                                                                             |
+| ------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Setting up the office Mac (the one with iMessage) | **Comms for Mac**: `Comms-<version>-arm64.dmg` (Intel: `x86_64`) | Runs all of Comms on that Mac: database, iMessage via BlueBubbles, the inbox. [More](apps/mac/README.md) |
+| A teammate on **Windows**                         | **Comms Desktop**: `Comms-Desktop-Setup-<version>.exe`           | The inbox in its own window, with notifications and an unread badge. [More](apps/desktop/README.md)      |
+| A teammate on a **Mac**                           | **Comms Desktop**: `Comms-Desktop-<version>-mac.dmg`             | Same, for Mac                                                                                            |
+| A teammate on **Linux**                           | **Comms Desktop**: `.AppImage` or `.deb`                         | Same, for Linux                                                                                          |
+
+All of them are on the [latest release](https://github.com/shifulaboratories/comms/releases/latest).
+Comms Desktop finds the office Mac on your Wi-Fi by itself, or takes the link your admin gives you,
+and updates itself.
+
+**Why Windows doesn't run the server:** iMessage only works on a Mac, so the Mac that sends your
+iMessages is the natural home for Comms. Windows and Linux computers connect to it. (If you'd rather
+not keep a Mac running everything, Comms can also be [hosted in the cloud](#other-ways-to-host-it);
+BlueBubbles still needs a Mac.)
+
 ## Run it on your Mac mini (recommended)
 
 iMessage only works through a Mac, so every Comms setup already has one: the Mac signed in to
@@ -72,6 +93,8 @@ all of Comms, which makes it the cheapest and simplest way to host it.
    Mac" card. Teammates on your Wi-Fi use `http://<this-mac>.local:3000`.
 4. Want it from anywhere, or in Claude and ChatGPT? Turn on **Remote access** in the app's
    settings for a free Cloudflare link.
+5. Teammates install **Comms Desktop** (Windows, Mac or Linux), which lists this Mac by itself
+   when they're on the same Wi-Fi. A browser works just as well.
 
 The app bundles and runs everything itself: Postgres for the database, Valkey (a free Redis) for
 the queue, Comms, and Cloudflare's tunnel. Photos and files are stored on the Mac's own disk.
