@@ -100,6 +100,8 @@ signs, notarizes and staples automatically:
 - `MACOS_CODESIGN_IDENTITY`, e.g. `Developer ID Application: Your Company (TEAMID)`
 - `NOTARY_APPLE_ID`, `NOTARY_TEAM_ID`, `NOTARY_PASSWORD` (an app-specific password)
 
+How to get each one: [docs/signing.md](../../docs/signing.md).
+
 ### Upgrading PostgreSQL
 
 The database files are tied to the Postgres major version (17). Moving the

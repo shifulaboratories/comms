@@ -131,7 +131,7 @@ Then:
 
 > **Windows says "Windows protected your PC"?** Click **More info → Run anyway**.
 > **macOS can't check the app?** System Settings → Privacy & Security → **Open Anyway**.
-> Both go away once the release is code-signed ([how](../apps/desktop/README.md#releases-and-signing)).
+> Both go away once the release is code-signed ([how](signing.md)).
 
 ---
 
