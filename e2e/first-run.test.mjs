@@ -145,7 +145,9 @@ test('connect BlueBubbles in one click, history imports', async () => {
   const page = await adminCtx.newPage();
   await page.goto('/settings/inboxes/setup');
   await page.getByRole('button', { name: 'Connect iMessage' }).click();
-  await page.getByText('You’re live').or(page.getByText("You're live")).waitFor();
+  // The done card's button; "You're live" alone also matches a step of the
+  // hidden manual wizard below it.
+  await page.getByRole('link', { name: 'Go to my inbox' }).waitFor();
   assert.equal(bb.hooks.length, 1, 'Comms registered its webhook with BlueBubbles');
   assert.ok(bb.hooks[0].url.startsWith(`${BASE}/api/webhooks/bluebubbles/`));
 
