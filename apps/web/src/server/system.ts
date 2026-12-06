@@ -26,7 +26,7 @@ import { version as APP_VERSION } from '../../package.json';
 
 export { APP_VERSION };
 
-const REPO = 'byw1/comms';
+const REPO = 'shifulaboratories/comms';
 const VERSION_CACHE_KEY = 'version_check';
 const VERSION_CACHE_MS = 6 * 60 * 60 * 1000;
 
