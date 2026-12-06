@@ -7,7 +7,14 @@ import { formatDistanceToNow } from 'date-fns';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { createApiToken, revokeApiToken, type ApiTokenRow } from '@/server/actions/api-tokens';
+import {
+  createApiToken,
+  revokeApiToken,
+  setApiTokenAccess,
+  type ApiTokenRow,
+} from '@/server/actions/api-tokens';
+import type { Access } from '@/lib/access';
+import { AccessSelect } from './access-select';
 import { cn } from '@/lib/utils';
 
 function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }) {
@@ -59,6 +66,7 @@ export function ApiTokensPanel({
 }) {
   const [tokens, setTokens] = useState(initial);
   const [name, setName] = useState('');
+  const [access, setAccess] = useState<Access>('full');
   const [fresh, setFresh] = useState<string | null>(null);
   const [client, setClient] = useState<Client>('claude-code');
   const [pending, start] = useTransition();
@@ -101,7 +109,7 @@ export function ApiTokensPanel({
         onSubmit={(e) => {
           e.preventDefault();
           start(async () => {
-            const res = await createApiToken(name);
+            const res = await createApiToken(name, access);
             if (!res.ok) return void toast.error(res.error);
             setTokens((t) => [res.row, ...t]);
             setFresh(res.token);
@@ -118,6 +126,7 @@ export function ApiTokensPanel({
             placeholder="e.g. Claude Desktop"
             maxLength={60}
           />
+          <AccessSelect value={access} onChange={setAccess} className="h-9" />
           <Button type="submit" disabled={pending || !name.trim()}>
             {pending ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -129,6 +138,8 @@ export function ApiTokensPanel({
         </div>
         <p className="text-muted-foreground text-xs">
           A token acts as you: same permissions, and replies it sends carry your name and signature.
+          Pick Drafts only to let an AI prepare replies that a person sends, or Read only for
+          reporting.
         </p>
       </form>
 
@@ -190,22 +201,37 @@ export function ApiTokensPanel({
                       : 'never used'}
                   </p>
                 </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={pending}
-                  onClick={() =>
-                    start(async () => {
-                      const res = await revokeApiToken(t.id);
-                      if (!res.ok) return void toast.error(res.error);
-                      setTokens((all) => all.filter((x) => x.id !== t.id));
-                      toast.success(`Revoked "${t.name}"`);
-                    })
-                  }
-                >
-                  <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-                  Revoke
-                </Button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <AccessSelect
+                    value={t.access}
+                    disabled={pending}
+                    onChange={(next) =>
+                      start(async () => {
+                        const res = await setApiTokenAccess(t.id, next);
+                        if (!res.ok) return void toast.error(res.error);
+                        setTokens((all) =>
+                          all.map((x) => (x.id === t.id ? { ...x, access: next } : x)),
+                        );
+                      })
+                    }
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() =>
+                      start(async () => {
+                        const res = await revokeApiToken(t.id);
+                        if (!res.ok) return void toast.error(res.error);
+                        setTokens((all) => all.filter((x) => x.id !== t.id));
+                        toast.success(`Revoked "${t.name}"`);
+                      })
+                    }
+                  >
+                    <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                    Revoke
+                  </Button>
+                </div>
               </div>
             ))}
           </div>

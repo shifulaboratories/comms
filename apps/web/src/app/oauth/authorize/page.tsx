@@ -7,12 +7,12 @@ import { decideAuthorization } from '@/server/actions/oauth';
 import { AuthShell } from '@/components/app/auth-shell';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { ACCESS_BLURB, ACCESS_LABEL, ACCESS_LEVELS, requestedAccess } from '@/lib/access';
 
 export const dynamic = 'force-dynamic';
 
 const CAN = [
   'Read your inbox, conversations and contacts',
-  'Reply, add notes, tag, assign and close conversations',
   'Act as you: same permissions, your name and signature',
 ];
 
@@ -83,6 +83,29 @@ export default async function AuthorizePage({
             {Object.entries(params).map(([k, v]) => (
               <input key={k} type="hidden" name={k} value={v} />
             ))}
+            <fieldset className="space-y-1.5">
+              <legend className="mb-1.5 text-[12.5px] font-medium">What it can do</legend>
+              {ACCESS_LEVELS.map((a) => (
+                <label
+                  key={a}
+                  className="has-[:checked]:border-foreground has-[:checked]:bg-secondary/40 flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5"
+                >
+                  <input
+                    type="radio"
+                    name="access"
+                    value={a}
+                    defaultChecked={a === (requestedAccess(params.scope) ?? 'full')}
+                    className="mt-1"
+                  />
+                  <span>
+                    <span className="block text-[13px] font-medium">{ACCESS_LABEL[a]}</span>
+                    <span className="text-muted-foreground block text-[12px]">
+                      {ACCESS_BLURB[a]}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
             <div className="grid grid-cols-2 gap-2">
               <Button type="submit" name="decision" value="deny" variant="outline">
                 Cancel
@@ -93,7 +116,8 @@ export default async function AuthorizePage({
             </div>
           </form>
           <p className="text-muted-foreground text-center text-[11.5px]">
-            You&apos;ll return to {host}. Disconnect any time in Settings → API &amp; MCP.
+            You&apos;ll return to {host}. Change its access or disconnect any time in Settings → API
+            &amp; MCP.
           </p>
         </CardContent>
       </Card>

@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { desc, eq, inArray } from '@comms/db';
 import { messages, macros, tags } from '@comms/db';
 import { db } from '@/server/db';
-import { requireDbUser } from '@/lib/session';
+import { customerMessagingRefusal, requireDbUser } from '@/lib/session';
+import { saveDraft } from '@/server/actions/drafts';
 import {
   getConversation,
   listAgents,
@@ -340,6 +341,7 @@ export const TOOLS: ToolDefinition[] = [
       required: ['conversationId', 'body'],
     },
     annotations: { destructiveHint: false, openWorldHint: true },
+    reachesCustomer: true,
     handler: async (args) => {
       const input = parse(
         conversationIdInput.extend({
@@ -552,7 +554,7 @@ export const TOOLS: ToolDefinition[] = [
     name: 'apply_macro',
     title: 'Apply a macro',
     description:
-      'Apply a macro to a conversation: runs its ticket actions and renders its text for this customer. By default the rendered text is also sent as a reply; pass send=false to only get the text back (e.g. to edit it first).',
+      'Apply a macro to a conversation: runs its ticket actions and renders its text for this customer. By default the rendered text is also sent as a reply (or saved as a draft if this connection cannot message customers); pass send=false to only get the text back (e.g. to edit it first).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -575,6 +577,17 @@ export const TOOLS: ToolDefinition[] = [
         await applyMacro({ macroId: input.macroId, conversationId: input.conversationId }),
       );
       let messageId: string | null = null;
+      // A drafts-only connection still gets the work done: the text lands in
+      // the composer for a person to send.
+      if (input.send && res.body.trim() && customerMessagingRefusal()) {
+        await saveDraft({ conversationId: input.conversationId, body: res.body });
+        return {
+          body: res.body,
+          appliedActions: res.appliedActions,
+          sent: false,
+          savedAsDraft: true,
+        };
+      }
       if (input.send && res.body.trim()) {
         messageId = unwrap(
           await sendMessage({ conversationId: input.conversationId, body: res.body }),
@@ -603,6 +616,7 @@ export const TOOLS: ToolDefinition[] = [
       required: ['address', 'body'],
     },
     annotations: { destructiveHint: false, openWorldHint: true },
+    reachesCustomer: true,
     handler: async (args) => {
       const input = parse(
         z.object({

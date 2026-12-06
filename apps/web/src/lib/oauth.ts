@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { SCOPE_FOR_ACCESS, type Access } from './access';
 
 /**
  * Pure OAuth 2.1 helpers (no database), shared by the authorization server
@@ -11,9 +12,12 @@ export const ACCESS_TTL_S = 60 * 60; // 1 hour
 export const REFRESH_TTL_S = 90 * 24 * 60 * 60; // 90 days
 export const CODE_TTL_S = 5 * 60;
 
-/** The one scope Comms grants, plus offline_access so Claude asks for refresh tokens. */
+/**
+ * `comms` is full access; `comms:drafts` and `comms:read` narrow it (see
+ * lib/access.ts). offline_access makes Claude ask for refresh tokens.
+ */
 export const SCOPE = 'comms';
-export const SCOPES_SUPPORTED = [SCOPE, 'offline_access'];
+export const SCOPES_SUPPORTED = [SCOPE, 'comms:drafts', 'comms:read', 'offline_access'];
 
 export function sha256Hex(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex');
@@ -109,9 +113,12 @@ export function parseBasicAuth(header: string | null): { id: string; secret: str
 }
 
 /** Normalise a requested scope string to what we grant. Unknown scopes are dropped, not fatal. */
-export function grantedScope(requested: string | null | undefined): string {
+export function grantedScope(
+  requested: string | null | undefined,
+  access: Access = 'full',
+): string {
   const asked = new Set((requested ?? '').split(/\s+/).filter(Boolean));
-  const out = [SCOPE];
+  const out = [SCOPE_FOR_ACCESS[access]];
   if (asked.has('offline_access')) out.push('offline_access');
   return out.join(' ');
 }

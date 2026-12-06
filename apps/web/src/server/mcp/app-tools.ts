@@ -5,6 +5,7 @@ import { requireDbUser } from '@/lib/session';
 import { getConversation } from '@/server/queries';
 import { ToolError, type ToolDefinition } from './protocol';
 import { TOOLS } from './tools';
+import { MORE_TOOLS } from './more-tools';
 
 /**
  * Tools backed by installed apps. Kept apart from the core inbox tools so
@@ -74,4 +75,4 @@ export const APP_TOOLS: ToolDefinition[] = [
 ];
 
 /** Every tool the MCP endpoint and the REST API expose. */
-export const ALL_TOOLS: ToolDefinition[] = [...TOOLS, ...APP_TOOLS];
+export const ALL_TOOLS: ToolDefinition[] = [...TOOLS, ...MORE_TOOLS, ...APP_TOOLS];

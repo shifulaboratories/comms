@@ -1,3 +1,5 @@
+import { refusalFor, toolAllowed, type Access } from '../../lib/access';
+
 /**
  * A minimal, dependency-free MCP server core (JSON-RPC 2.0 over the
  * Streamable HTTP transport, stateless mode).
@@ -67,6 +69,11 @@ export interface ToolDefinition {
   description: string;
   inputSchema: Record<string, unknown>;
   annotations?: ToolAnnotations;
+  /**
+   * Sends something a customer sees. Hidden from, and refused for,
+   * connections limited to drafts or reads.
+   */
+  reachesCustomer?: boolean;
   /** Return a value (serialised as JSON for the model) or throw a ToolError. */
   handler: (args: Record<string, unknown>) => Promise<unknown>;
 }
@@ -74,11 +81,34 @@ export interface ToolDefinition {
 /** A failure the model should see and can recover from (bad id, no permission…). */
 export class ToolError extends Error {}
 
+export interface PromptArgument {
+  name: string;
+  description?: string;
+  required?: boolean;
+}
+
+/**
+ * A ready-made instruction the user can pick in their AI app (Claude shows
+ * these in the "+" menu). Pure text: the model then uses the tools.
+ */
+export interface PromptDefinition {
+  name: string;
+  title?: string;
+  description: string;
+  arguments?: PromptArgument[];
+  /** Prompts that only make sense with this access or more are hidden below it. */
+  needs?: Access;
+  render: (args: Record<string, string>) => string;
+}
+
 export interface ServerOptions {
   name: string;
   version: string;
   instructions?: string;
   tools: ToolDefinition[];
+  prompts?: PromptDefinition[];
+  /** What this connection may do. Default full. */
+  access?: Access;
   /** Called with unexpected (non-ToolError) failures, for logging. */
   onError?: (err: unknown, tool: string) => void;
 }
@@ -126,6 +156,9 @@ export async function handleMessage(
   if (isNotification) return null;
   const id = msg.id ?? null;
   const params = msg.params ?? {};
+  const access = opts.access ?? 'full';
+  const tools = opts.tools.filter((t) => toolAllowed(t, access));
+  const prompts = (opts.prompts ?? []).filter((p) => !p.needs || atLeast(access, p.needs));
 
   switch (msg.method) {
     case 'initialize': {
@@ -135,7 +168,10 @@ export async function handleMessage(
         : LATEST_PROTOCOL_VERSION;
       return reply(id, {
         protocolVersion,
-        capabilities: { tools: { listChanged: false } },
+        capabilities: {
+          tools: { listChanged: false },
+          ...(opts.prompts?.length ? { prompts: { listChanged: false } } : {}),
+        },
         serverInfo: { name: opts.name, version: opts.version },
         ...(opts.instructions ? { instructions: opts.instructions } : {}),
       });
@@ -144,7 +180,7 @@ export async function handleMessage(
       return reply(id, {});
     case 'tools/list':
       return reply(id, {
-        tools: opts.tools.map((t) => ({
+        tools: tools.map((t) => ({
           name: t.name,
           ...(t.title ? { title: t.title } : {}),
           description: t.description,
@@ -156,6 +192,10 @@ export async function handleMessage(
       const name = params.name;
       const tool = opts.tools.find((t) => t.name === name);
       if (!tool) return fail(id, RPC.INVALID_PARAMS, `Unknown tool: ${String(name)}`);
+      if (!toolAllowed(tool, access)) {
+        // A result, not a protocol error, so the model reads why and adapts.
+        return reply(id, { content: [{ type: 'text', text: refusalFor(access) }], isError: true });
+      }
       const args = (params.arguments ?? {}) as Record<string, unknown>;
       if (typeof args !== 'object' || Array.isArray(args)) {
         return fail(id, RPC.INVALID_PARAMS, 'Tool arguments must be an object.');
@@ -170,14 +210,40 @@ export async function handleMessage(
         return reply(id, { content: [{ type: 'text', text: message }], isError: true });
       }
     }
-    // Comms has no resources or prompts; answer the list calls empty so
-    // clients that probe them unconditionally don't log errors.
+    // Comms has no resources; answer the list calls empty so clients that
+    // probe them unconditionally don't log errors.
     case 'resources/list':
       return reply(id, { resources: [] });
     case 'resources/templates/list':
       return reply(id, { resourceTemplates: [] });
     case 'prompts/list':
-      return reply(id, { prompts: [] });
+      return reply(id, {
+        prompts: prompts.map((p) => ({
+          name: p.name,
+          ...(p.title ? { title: p.title } : {}),
+          description: p.description,
+          ...(p.arguments?.length ? { arguments: p.arguments } : {}),
+        })),
+      });
+    case 'prompts/get': {
+      const prompt = prompts.find((p) => p.name === params.name);
+      if (!prompt) return fail(id, RPC.INVALID_PARAMS, `Unknown prompt: ${String(params.name)}`);
+      const raw = (params.arguments ?? {}) as Record<string, unknown>;
+      const args: Record<string, string> = {};
+      for (const [k, v] of Object.entries(raw)) if (v != null) args[k] = String(v);
+      const missing = (prompt.arguments ?? []).filter((a) => a.required && !args[a.name]?.trim());
+      if (missing.length) {
+        return fail(
+          id,
+          RPC.INVALID_PARAMS,
+          `Missing argument(s): ${missing.map((a) => a.name).join(', ')}`,
+        );
+      }
+      return reply(id, {
+        description: prompt.description,
+        messages: [{ role: 'user', content: { type: 'text', text: prompt.render(args) } }],
+      });
+    }
     default:
       return fail(id, RPC.METHOD_NOT_FOUND, `Method not found: ${msg.method}`);
   }
@@ -199,4 +265,9 @@ export async function handleBody(
     return out.length ? out : null;
   }
   return handleMessage(body, opts);
+}
+
+const RANK: Record<Access, number> = { read: 0, drafts: 1, full: 2 };
+function atLeast(have: Access, need: Access): boolean {
+  return RANK[have] >= RANK[need];
 }

@@ -14,7 +14,7 @@ import {
   logger,
 } from '@comms/core';
 import { db } from '@/server/db';
-import { requireUser, requireWriter } from '@/lib/session';
+import { assertMayMessageCustomers, requireUser, requireWriter } from '@/lib/session';
 import { getConnectionForInbox } from '@/server/queries';
 
 const log = logger.child({ action: 'imessage' });
@@ -75,6 +75,7 @@ export async function sendReaction(input: {
   reaction: BBReaction;
 }): Promise<ImessageResult> {
   await requireWriter();
+  assertMayMessageCustomers();
 
   const bridged = await matrixFor(input.conversationId);
   if (bridged) {
@@ -173,6 +174,7 @@ export async function sendTypingIndicator(input: {
   isTyping: boolean;
 }): Promise<ImessageResult> {
   await requireWriter();
+  assertMayMessageCustomers();
   const bridged = await matrixFor(input.conversationId);
   if (bridged) {
     if (bridged.userId) {
@@ -203,6 +205,7 @@ export async function sendTypingIndicator(input: {
 /** Mark the thread read on the Mac, so the customer sees a read receipt. */
 export async function sendReadReceipt(conversationId: string): Promise<ImessageResult> {
   await requireWriter();
+  assertMayMessageCustomers();
   const bridged = await matrixFor(conversationId);
   if (bridged) {
     const last = await db.query.messages.findFirst({

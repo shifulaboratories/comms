@@ -5,7 +5,8 @@ import { and, eq, isNull } from '@comms/db';
 import { oauthGrants } from '@comms/db';
 import { db } from '@/server/db';
 import { requireWriter, requireDbUser } from '@/lib/session';
-import { clientRedirect } from '@/lib/oauth';
+import { clientRedirect, grantedScope } from '@/lib/oauth';
+import { accessFromScope, isAccess, type Access } from '@/lib/access';
 import { publicBaseUrl } from '@/server/public-url';
 import { checkAuthorizeRequest, type AuthorizeParams } from '@/server/oauth/authorize';
 import { createAuthorizationCode } from '@/server/oauth/store';
@@ -51,7 +52,12 @@ export async function decideAuthorization(form: FormData) {
     userId: user.id,
     redirectUri: check.redirectUri,
     codeChallenge: check.codeChallenge,
-    scope: check.scope,
+    // The level picked on the consent screen; the client's own scope request
+    // only chooses the default there.
+    scope: grantedScope(
+      params.scope,
+      isAccess(form.get('access')) ? (form.get('access') as Access) : 'full',
+    ),
     resource: check.resource,
   });
   redirect(clientRedirect(check.redirectUri, { code, state: check.state, iss: issuer }));
@@ -62,6 +68,7 @@ export interface ConnectedApp {
   name: string;
   createdAt: string;
   lastUsedAt: string | null;
+  access: Access;
 }
 
 export async function listConnectedApps(): Promise<ConnectedApp[]> {
@@ -76,6 +83,7 @@ export async function listConnectedApps(): Promise<ConnectedApp[]> {
     name: g.client?.name ?? 'MCP client',
     createdAt: g.createdAt.toISOString(),
     lastUsedAt: g.lastUsedAt ? g.lastUsedAt.toISOString() : null,
+    access: accessFromScope(g.scope),
   }));
 }
 
@@ -91,6 +99,32 @@ export async function disconnectApp(
     )
     .returning({ id: oauthGrants.id });
   if (!res.length) return { ok: false, error: 'Already disconnected.' };
+  revalidatePath('/settings/api');
+  return { ok: true };
+}
+
+/**
+ * Change what a connected app may do, without reconnecting it. The new level
+ * applies from its next request: the scope is read on every call.
+ */
+export async function setConnectedAppAccess(
+  id: string,
+  access: Access,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const me = await requireWriter();
+  if (!isAccess(access)) return { ok: false, error: 'Unknown access level.' };
+  const grant = await db.query.oauthGrants.findFirst({
+    where: and(
+      eq(oauthGrants.id, id),
+      eq(oauthGrants.userId, me.id),
+      isNull(oauthGrants.revokedAt),
+    ),
+  });
+  if (!grant) return { ok: false, error: 'That app is no longer connected.' };
+  await db
+    .update(oauthGrants)
+    .set({ scope: grantedScope(grant.scope, access) })
+    .where(eq(oauthGrants.id, id));
   revalidatePath('/settings/api');
   return { ok: true };
 }

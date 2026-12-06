@@ -294,6 +294,7 @@ export async function grantForAccessToken(token: string) {
     .select({
       id: oauthGrants.id,
       userId: oauthGrants.userId,
+      scope: oauthGrants.scope,
       lastUsedAt: oauthGrants.lastUsedAt,
       status: users.status,
     })

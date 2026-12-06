@@ -7,6 +7,7 @@ import { auth } from '@/auth';
 import { db } from '@/server/db';
 import { IMPERSONATION_COOKIE, decodeTicket } from '@/lib/impersonation';
 import { getActingUser } from '@/lib/acting-user';
+import { refusalFor } from '@/lib/access';
 
 export async function getCurrentUser() {
   // A token-authenticated request (MCP / API) carries no cookie session.
@@ -128,6 +129,24 @@ const READ_ONLY_MESSAGE = 'You are viewing as another user. Stop viewing to make
 
 function assertWritable(user: CurrentDbUser) {
   if (user.impersonatedBy) throw new Error(READ_ONLY_MESSAGE);
+  const acting = getActingUser();
+  if (acting?.access === 'read') throw new Error(refusalFor('read'));
+}
+
+/**
+ * Guard for anything a customer would see: a reply, a reaction, a first
+ * message, a campaign. A connection limited to drafts (or reads) is refused
+ * here, below every tool and route, so nothing new can slip past it.
+ */
+export function assertMayMessageCustomers() {
+  const refusal = customerMessagingRefusal();
+  if (refusal) throw new Error(refusal);
+}
+
+/** The same check, as a message to return instead of throw (null when allowed). */
+export function customerMessagingRefusal(): string | null {
+  const access = getActingUser()?.access ?? 'full';
+  return access === 'full' ? null : refusalFor(access);
 }
 
 /**

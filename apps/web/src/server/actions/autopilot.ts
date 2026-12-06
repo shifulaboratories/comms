@@ -13,7 +13,7 @@ import {
   type AutopilotConfig,
 } from '@comms/ai';
 import { db } from '@/server/db';
-import { requirePermission, requireWriter } from '@/lib/session';
+import { assertMayMessageCustomers, requirePermission, requireWriter } from '@/lib/session';
 import { getSetting, setSetting } from '@/server/settings';
 
 type ActionResult = { ok: true } | { ok: false; error: string };
@@ -143,6 +143,7 @@ export async function cancelAutopilotSend(messageId: string): Promise<ActionResu
 /** Send a scheduled autopilot reply now instead of waiting out the delay. */
 export async function sendAutopilotNow(messageId: string): Promise<ActionResult> {
   await requireWriter();
+  assertMayMessageCustomers();
   const msg = await loadPendingAutopilot(messageId);
   if (!msg) return { ok: false, error: 'Message not found.' };
   if (msg.status !== 'queued') return { ok: false, error: 'Already sent.' };

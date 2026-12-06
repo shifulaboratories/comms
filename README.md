@@ -296,18 +296,39 @@ Mac Mini, a Cloudflare Tunnel does it). Connected apps are listed on the same pa
 Disconnect button. Scripts and clients without OAuth support can use a personal access token from
 the **Advanced** section there instead (`Authorization: Bearer comms_pat_…`).
 
-| Tool                                                                       | What it does                                                                      |
-| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `list_conversations`                                                       | The inbox, filtered by status, assignee, inbox, priority, tag, unread, SLA breach |
-| `search_conversations`                                                     | Full-text search over messages, contacts and titles                               |
-| `get_conversation`                                                         | Ticket state, contact, tags and recent messages (internal notes flagged)          |
-| `send_reply`                                                               | Message the customer over iMessage (respects STOP, the undo window, scheduling)   |
-| `add_internal_note`                                                        | Private note for teammates, with @mention notifications                           |
-| `update_conversation`                                                      | Status, priority, assignee, snooze                                                |
-| `tag_conversation`                                                         | Add or remove tags by name                                                        |
-| `apply_macro`                                                              | Run a macro's actions and send its rendered text                                  |
-| `start_conversation`                                                       | Text a new number or email                                                        |
-| `list_inboxes` · `list_tags` · `list_teammates` · `list_macros` · `whoami` | Lookups                                                                           |
+**Access levels.** When you click Allow you pick what the app may do, and you can change it later
+from the same page without reconnecting:
+
+- **Full access**: everything you can do, including replying to customers.
+- **Drafts only**: reads, triages, tags, assigns, adds notes and writes drafts, but never sends
+  anything a customer sees. Its replies wait in your composer (or the team's shared drafts) for a
+  person to press Send. The safe way to let an AI work the inbox.
+- **Read only**: looks, changes nothing. Good for reports and briefings.
+
+Personal tokens take the same levels. The level is enforced in the server actions themselves, so the
+MCP server, the REST API and anything added later all obey it.
+
+| Tool                                                                       | What it does                                                                       |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `inbox_overview`                                                           | What needs doing: yours, unassigned, unread and waiting, snoozed, your drafts      |
+| `list_conversations`                                                       | The inbox, filtered by status, assignee, inbox, priority, tag, unread, SLA breach  |
+| `search_conversations`                                                     | Full-text search over messages, contacts and titles                                |
+| `get_conversation`                                                         | Ticket state, contact, tags and recent messages (internal notes flagged)           |
+| `send_reply`                                                               | Message the customer over iMessage (respects STOP, the undo window, scheduling)    |
+| `draft_reply`                                                              | Leave a reply in the composer for a person to send, optionally shared for approval |
+| `add_internal_note`                                                        | Private note for teammates, with @mention notifications                            |
+| `update_conversation`                                                      | Status, priority, assignee, snooze                                                 |
+| `bulk_update_conversations`                                                | The same change on up to 100 conversations                                         |
+| `set_follow_up`                                                            | Bring a thread back if the customer hasn't replied by a time ("friday 10am" works) |
+| `tag_conversation`                                                         | Add or remove tags by name                                                         |
+| `apply_macro`                                                              | Run a macro's actions and send its text (or draft it, on a drafts-only connection) |
+| `start_conversation`                                                       | Text a new number or email                                                         |
+| `get_contact` · `update_contact`                                           | A person's details, facts and conversations; name them, add notes or facts         |
+| `lookup_customer`                                                          | What connected apps (Shopify, Stripe, CRMs) know about the person                  |
+| `list_inboxes` · `list_tags` · `list_teammates` · `list_macros` · `whoami` | Lookups                                                                            |
+
+It also ships ready-made prompts that show up in your AI app's prompt menu: **Catch me up**,
+**Triage the inbox**, **Draft replies for me** and **Summarize a conversation**.
 
 The endpoint is stateless Streamable HTTP (plain JSON responses), so it works the same on Railway,
 Cloudflare and a Mac Mini. Under the hood it is a standard OAuth 2.1 authorization server (discovery,

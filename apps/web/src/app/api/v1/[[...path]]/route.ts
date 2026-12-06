@@ -4,6 +4,7 @@ import { authenticateApiRequest } from '@/server/api-auth';
 import { publicBaseUrlFromRequest } from '@/server/public-url';
 import { ALL_TOOLS } from '@/server/mcp/app-tools';
 import { ToolError } from '@/server/mcp/protocol';
+import { refusalFor, toolAllowed } from '@/lib/access';
 import {
   coerceQuery,
   matchRoute,
@@ -152,6 +153,8 @@ async function handle(req: Request, ctx: { params: Promise<{ path?: string[] }> 
 
       const tool = TOOL_BY_NAME.get(route.tool!);
       if (!tool) return error(500, 'Route misconfigured.');
+      const access = auth.actor.access ?? 'full';
+      if (!toolAllowed(tool, access)) return error(403, refusalFor(access));
       const args =
         req.method === 'GET' || req.method === 'DELETE'
           ? coerceQuery(
@@ -164,7 +167,11 @@ async function handle(req: Request, ctx: { params: Promise<{ path?: string[] }> 
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       if (err instanceof ToolError) return error(statusForError(message), message);
-      if (/^Forbidden/.test(message) || /viewing as another user/i.test(message))
+      if (
+        /^Forbidden/.test(message) ||
+        /viewing as another user/i.test(message) ||
+        /^This connection (is read-only|can write drafts)/.test(message)
+      )
         return error(403, message);
       if (message === 'NEXT_REDIRECT') return error(401, 'Authorization required.');
       log.error(
