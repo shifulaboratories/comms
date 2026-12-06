@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { site } from '@/lib/site';
+import { useCases } from '@/lib/use-cases';
 import { Logo } from '@/components/ui/icons';
 
 export function SiteFooter() {
   return (
     <footer className="border-line relative mt-10 border-t">
-      <div className="container grid gap-10 py-14 text-sm sm:grid-cols-[1.4fr_1fr_1fr]">
+      <div className="container grid gap-10 py-14 text-sm sm:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
           <Link href="/" className="flex items-center gap-2 text-[15px] font-semibold">
             <Logo className="h-6 w-6" />
@@ -33,6 +34,18 @@ export function SiteFooter() {
           <Link href="/contact" className="text-muted-foreground hover:text-foreground block">
             Contact
           </Link>
+        </div>
+        <div className="space-y-2.5">
+          <p className="text-subtle text-xs font-medium uppercase tracking-wider">Who it&rsquo;s for</p>
+          {useCases.map((u) => (
+            <Link
+              key={u.slug}
+              href={`/for/${u.slug}`}
+              className="text-muted-foreground hover:text-foreground block"
+            >
+              {u.audience}
+            </Link>
+          ))}
         </div>
         <div className="space-y-2.5">
           <p className="text-subtle text-xs font-medium uppercase tracking-wider">Open source</p>
