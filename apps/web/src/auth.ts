@@ -4,10 +4,10 @@ import Credentials from 'next-auth/providers/credentials';
 import Google from 'next-auth/providers/google';
 import GitHub from 'next-auth/providers/github';
 import Nodemailer from 'next-auth/providers/nodemailer';
-import bcrypt from 'bcryptjs';
 import { eq } from '@comms/db';
 import { loadConfig } from '@comms/core';
 import { db } from './server/db';
+import { verifyPassword } from './server/password';
 import { users, accounts, sessions, verificationTokens } from '@comms/db';
 
 const cfg = loadConfig();
@@ -31,7 +31,7 @@ function buildProviders(): NextAuthConfig['providers'] {
         const user = await db.query.users.findFirst({ where: eq(users.email, email) });
         if (!user || !user.hashedPassword || user.status === 'disabled') return null;
 
-        const ok = await bcrypt.compare(password, user.hashedPassword);
+        const ok = await verifyPassword(password, user.hashedPassword);
         if (!ok) return null;
 
         return {

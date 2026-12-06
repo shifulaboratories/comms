@@ -8,6 +8,7 @@ import {
   enqueueMaintenance,
   enqueueIntegration,
   logger,
+  startLoopLagMonitor,
 } from '@comms/core';
 import { getDb, closeDb, ensureAppSecret, eq } from '@comms/db';
 import { channelConnections } from '@comms/db';
@@ -67,6 +68,7 @@ async function main() {
     w.on('error', (err) => log.error({ queue: w.name, err: err.message }, 'worker error'));
   }
 
+  startLoopLagMonitor('worker');
   log.info('Comms worker started');
 
   /**

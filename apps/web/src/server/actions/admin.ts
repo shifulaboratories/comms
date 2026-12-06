@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import bcrypt from 'bcryptjs';
+import { hashPassword } from '@/server/password';
 import { eq, WILDCARD_PERMISSION } from '@comms/db';
 import { users, tags, macros, roles, AGENT_ROLE_ID } from '@comms/db';
 import { db } from '@/server/db';
@@ -38,7 +38,7 @@ export async function createTeammate(input: {
   await db.insert(users).values({
     name: input.name.trim() || email,
     email,
-    hashedPassword: await bcrypt.hash(input.password, 12),
+    hashedPassword: await hashPassword(input.password),
     roleId,
     status: 'active',
     emailVerified: new Date(),

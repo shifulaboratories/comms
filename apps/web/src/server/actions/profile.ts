@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import bcrypt from 'bcryptjs';
+import { hashPassword, verifyPassword } from '@/server/password';
 import { eq } from '@comms/db';
 import { users, type UserPreferences } from '@comms/db';
 import { db } from '@/server/db';
@@ -63,12 +63,12 @@ export async function changePassword(input: {
     };
   }
 
-  const ok = await bcrypt.compare(input.currentPassword, row.hashedPassword);
+  const ok = await verifyPassword(input.currentPassword, row.hashedPassword);
   if (!ok) return { ok: false, error: 'Current password is incorrect.' };
 
   await db
     .update(users)
-    .set({ hashedPassword: await bcrypt.hash(input.newPassword, 12) })
+    .set({ hashedPassword: await hashPassword(input.newPassword) })
     .where(eq(users.id, me.id));
   return { ok: true };
 }
