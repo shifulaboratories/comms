@@ -136,7 +136,12 @@ export default async function PostPage({ params }: Props) {
       })),
     },
   ];
-  const related = posts.filter((p) => p.slug !== post.slug).slice(0, 3);
+  // Same kind and group first, so a texting comparison suggests other texting comparisons.
+  const key = (p: (typeof posts)[number]) => `${p.kind}:${p.kind === 'vs' ? (p.group ?? '') : ''}`;
+  const related = posts
+    .filter((p) => p.slug !== post.slug)
+    .sort((a, b) => Number(key(b) === key(post)) - Number(key(a) === key(post)))
+    .slice(0, 3);
 
   return (
     <article className="container pb-24 pt-36 sm:pt-44">

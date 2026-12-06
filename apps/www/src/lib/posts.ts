@@ -24,6 +24,8 @@ type Base = {
 
 export type Comparison = Base & {
   kind: 'vs';
+  /** Index section: iMessage APIs (default) or business texting and help desks. */
+  group?: 'texting';
   competitor: string;
   competitorUrl: string;
   /** Month the competitor's public pricing and docs were read. */
@@ -372,6 +374,302 @@ export const posts: Post[] = [
     ],
   },
   {
+    kind: 'vs',
+    group: 'texting',
+    slug: 'comms-vs-front',
+    competitor: 'Front',
+    competitorUrl: 'https://front.com/pricing',
+    checked: 'December 2026',
+    date: '2026-12-06',
+    title: 'Comms vs Front: a shared inbox that actually speaks iMessage',
+    description:
+      'Front charges $25 to $105 per seat and has no native iMessage. Comms is a free, self-hosted shared inbox built around your iMessage number.',
+    keywords: ['front alternative', 'front app pricing', 'shared inbox imessage', 'front imessage'],
+    tldr: 'Front is a polished shared inbox for email, priced per seat from $25 to $105 a month, with SMS and other channels through integrations. Comms is a shared inbox built for iMessage first, runs on your own Mac and number, and has no seat fees when you self-host.',
+    rows: [
+      { label: 'Built around', comms: 'iMessage, plus optional WhatsApp, Signal, SMS', them: 'Email, plus channels via integrations' },
+      { label: 'iMessage', comms: 'Native, from your own number', them: 'Not listed on its pricing page' },
+      { label: 'Price', comms: commsPrice, them: '$25, $65 or $105 per seat per month' },
+      { label: 'Seat limits', comms: 'None', them: 'Starter up to 10 seats, Professional up to 50' },
+      { label: 'Hosting', comms: 'Your Mac or your cloud', them: "Front's cloud" },
+      { label: 'AI agents (MCP)', comms: 'Built in', them: 'Paid AI add-ons' },
+    ],
+    pains: [
+      {
+        h: 'Your customers text, they don\'t email',
+        p: [
+          'Front is at its best with email. But for many businesses the conversations that matter happen in Messages, on iPhone, between a customer and someone they know. That channel is the one Front does not cover natively.',
+          'Comms starts from iMessage: every thread on your business number lands in the shared inbox in real time, with photos, reactions and history intact.',
+        ],
+      },
+      {
+        h: 'Per-seat pricing punishes "everyone helps"',
+        p: [
+          'At $65 a seat, giving ten people access to the Professional plan is $7,800 a year. Teams end up rationing logins, and the person who knows the answer can\'t see the thread.',
+          'Self-hosted Comms has no seat limit. Add the whole company, the night shift and the contractor.',
+        ],
+      },
+      {
+        h: 'Your conversations stay in your building',
+        p: [
+          'Front stores everything in its cloud. Comms runs on the office Mac or your own cloud account, so customer texts never sit with another vendor.',
+        ],
+      },
+    ],
+    fit: 'Front is the better choice if email is your main channel and you want a large hosted platform with deep email workflows and analytics.',
+    faq: [
+      {
+        q: 'Does Front support iMessage?',
+        a: 'Front does not list iMessage as a channel on its pricing page as of December 2026. Comms connects your iMessage number directly through a Mac.',
+      },
+    ],
+  },
+  {
+    kind: 'vs',
+    group: 'texting',
+    slug: 'comms-vs-zendesk',
+    competitor: 'Zendesk',
+    competitorUrl: 'https://www.zendesk.com/pricing/',
+    checked: 'December 2026',
+    date: '2026-12-06',
+    title: 'Comms vs Zendesk: iMessage support without the per-agent bill',
+    description:
+      'Zendesk messaging starts at $55 per agent and only reaches iMessage through Apple Messages for Business. Comms uses your own number, free.',
+    keywords: ['zendesk alternative', 'zendesk imessage', 'zendesk sms pricing', 'imessage help desk'],
+    tldr: 'Zendesk is the classic enterprise help desk. Messaging starts on Suite Team at $55 per agent a month, and its iMessage route is Apple Messages for Business, where the customer has to start the chat and Apple must approve you. Comms puts your normal iMessage number in a team help desk on your own Mac, free to self-host.',
+    rows: [
+      { label: 'Price', comms: commsPrice, them: '$55 to $115 per agent per month for messaging plans' },
+      { label: 'iMessage', comms: 'Your own number, you can text first', them: 'Apple Messages for Business, customer starts' },
+      { label: 'Apple approval', comms: 'Not needed', them: 'Brand and experience review' },
+      { label: 'Setup time', comms: 'About 10 minutes', them: 'Weeks for the Apple channel' },
+      { label: 'Hosting', comms: 'Your Mac or your cloud', them: "Zendesk's cloud" },
+    ],
+    pains: [
+      {
+        h: 'You can\'t text the customer first',
+        p: [
+          'Through Apple Messages for Business, conversations begin when the customer taps a Message button. Following up on an order, confirming an appointment or checking in after a sale isn\'t a fit.',
+          'With Comms you send from a normal iMessage number, so your team can start the conversation as easily as reply to one.',
+        ],
+      },
+      {
+        h: 'An approval process before your first message',
+        p: [
+          "Apple's channel needs a brand review, a reviewed conversation flow and live agents on hand, and some industries can't onboard at all. Comms needs a Mac signed in to iMessage.",
+        ],
+      },
+      {
+        h: 'Per-agent pricing plus AI add-ons',
+        p: [
+          'Every agent seat on a messaging plan costs $55 to $115 a month, with AI features layered on top. Comms is free to self-host with no seat limit, and you bring your own AI key or connect Claude or ChatGPT over MCP.',
+        ],
+      },
+    ],
+    fit: 'Zendesk is the safer pick for a large contact center that needs every channel, deep reporting and enterprise compliance from one vendor, and wants customers to find it through Apple Maps and Safari.',
+    faq: [
+      {
+        q: 'Can Zendesk send iMessage?',
+        a: 'Zendesk supports Apple Messages for Business, where customers start the conversation from Apple apps. It does not send iMessage from a regular phone number. Comms does.',
+      },
+    ],
+  },
+  {
+    kind: 'vs',
+    group: 'texting',
+    slug: 'comms-vs-podium',
+    competitor: 'Podium',
+    competitorUrl: 'https://www.podium.com/pricing',
+    checked: 'December 2026',
+    date: '2026-12-06',
+    title: 'Comms vs Podium: business texting without a 12-month contract',
+    description:
+      'Podium starts at $399 a month on an auto-renewing annual contract, with carrier fees on top. Comms is free, and your texts arrive as iMessage.',
+    keywords: ['podium alternative', 'podium pricing', 'podium contract', 'business texting for local business'],
+    tldr: 'Podium is an all-in-one platform for local businesses, from $399 a month on a 12-month contract that renews automatically, plus carrier and phone fees. Its texts go out as carrier SMS. Comms gives your team an iMessage inbox on your own number with no contract and no monthly fee when you self-host.',
+    rows: [
+      { label: 'Price', comms: commsPrice, them: 'From $399/mo; higher plans by quote' },
+      { label: 'Contract', comms: 'None', them: '12 months, auto-renews; 30 days written notice to cancel' },
+      { label: 'Extra fees', comms: 'None', them: '10DLC carrier fee, extra numbers, phone seats' },
+      { label: 'How texts arrive', comms: 'iMessage from your number', them: 'Carrier SMS/MMS' },
+      { label: 'Sign-up', comms: 'Download and install', them: 'Sales call' },
+    ],
+    pains: [
+      {
+        h: 'A year-long contract for a texting inbox',
+        p: [
+          "Podium's terms run 12 months and renew for another 12 unless you give written notice at least 30 days before the end. Fees are billed annually in advance.",
+          'Comms is open source software you install. Use it as long as it helps you.',
+        ],
+      },
+      {
+        h: 'The fees after the fee',
+        p: [
+          'Carrier registration, extra phone numbers, phone seats and usage above plan caps all add to the bill. A single location on the entry plan runs close to $5,000 in its first year by independent estimates.',
+          'Comms has no per-message, per-number or per-seat fees. iMessage goes through your own Apple ID.',
+        ],
+      },
+      {
+        h: 'Green bubbles from a number nobody knows',
+        p: [
+          'Customers already text your owner, your front desk or your techs. Comms puts that existing iMessage number in front of the whole team, so replies come from a name customers recognize.',
+        ],
+      },
+    ],
+    fit: 'Podium is worth a look if you want reviews, payments, webchat and texting bundled by one vendor and are comfortable with an annual contract.',
+    faq: [
+      {
+        q: 'Is there a Podium alternative without a contract?',
+        a: 'Comms has no contract and no subscription when you self-host. It turns your business iMessage number into a shared inbox for your team.',
+      },
+    ],
+  },
+  {
+    kind: 'vs',
+    group: 'texting',
+    slug: 'comms-vs-heymarket',
+    competitor: 'Heymarket',
+    competitorUrl: 'https://www.heymarket.com/pricing/',
+    checked: 'December 2026',
+    date: '2026-12-06',
+    title: 'Comms vs Heymarket: stop paying for every reply',
+    description:
+      'Heymarket bills per seat and per message credit, inbound included. Comms sends iMessage from your own number with no message or seat fees.',
+    keywords: ['heymarket alternative', 'heymarket pricing', 'team texting without per message fees'],
+    tldr: 'Heymarket is a team texting inbox billed per seat (two-user minimum) plus message credits that every text, inbound and outbound, draws from. Comms uses iMessage through your own Mac, so there is no per-message bill and no seat count.',
+    rows: [
+      { label: 'Seats', comms: 'Unlimited, free', them: '$20 to $62 per user per month, 2-user minimum' },
+      { label: 'Messages', comms: 'No per-message fee', them: 'Credits from about $0.03, inbound included' },
+      { label: 'Carrier registration', comms: 'Not needed for iMessage', them: '10DLC, $10 per month per campaign' },
+      { label: 'How texts arrive', comms: 'iMessage from your number', them: 'Carrier SMS, MMS and RCS' },
+      { label: 'AI', comms: 'Built in, bring your key or use MCP', them: 'Plus plan or higher, credits per AI message' },
+    ],
+    pains: [
+      {
+        h: 'Your customers\' replies cost you money',
+        p: [
+          'On a credit model, every text uses credits, including the ones customers send you. A busy week is a bigger bill, and credits don\'t roll over.',
+          'iMessage through your own Apple ID has no per-message price. A busy week is just a busy week.',
+        ],
+      },
+      {
+        h: 'AI that charges by the message',
+        p: [
+          'AI replies on credit-based platforms often cost more per message than human ones. Comms lets you plug in your own AI key, or connect Claude or ChatGPT through MCP, and set per-topic rules for draft-only or auto-send.',
+        ],
+      },
+      {
+        h: 'Carrier paperwork before you can text',
+        p: [
+          'US business SMS needs 10DLC registration, with monthly campaign fees. iMessage from your existing number doesn\'t go through carrier A2P registration.',
+        ],
+      },
+    ],
+    fit: 'Heymarket makes sense if most of your customers are on Android or you need high-volume opt-in SMS campaigns and a Salesforce integration out of the box.',
+    faq: [
+      {
+        q: 'Does Comms charge per message?',
+        a: 'No. Comms sends iMessage through the Apple ID on your Mac. There is no per-message, per-seat or per-number fee when you self-host.',
+      },
+    ],
+  },
+  {
+    kind: 'vs',
+    group: 'texting',
+    slug: 'comms-vs-textline',
+    competitor: 'Textline',
+    competitorUrl: 'https://textline.com/plan-comparison',
+    checked: 'December 2026',
+    date: '2026-12-06',
+    title: 'Comms vs Textline: add the whole team without adding agents',
+    description:
+      'Textline adds $50 to $70 a month per extra agent, plus message credits and 10DLC fees. Comms is a free iMessage team inbox with no seat limit.',
+    keywords: ['textline alternative', 'textline pricing', 'shared business texting inbox'],
+    tldr: 'Textline is a shared SMS inbox where each extra agent costs $50 to $70 a month and messages draw from credits. Comms gives an unlimited team one iMessage inbox on your own number, with no credits and no per-agent fee when you self-host.',
+    rows: [
+      { label: 'Extra agents', comms: 'Free, unlimited', them: '$50 or $70 per agent per month' },
+      { label: 'Messages', comms: 'No per-message fee', them: 'Monthly credits, then $0.03 to $0.04 each' },
+      { label: 'Numbers', comms: 'Your existing iMessage number', them: '$15 per month per extra number' },
+      { label: 'Carrier registration', comms: 'Not needed for iMessage', them: '10DLC, $15 per month per campaign' },
+      { label: 'History', comms: 'Unlimited, on your hardware', them: '3 years on Essentials, unlimited on Pro' },
+    ],
+    pains: [
+      {
+        h: 'Growing the team grows the bill',
+        p: [
+          'Every agent beyond the plan\'s included three or five adds a monthly fee. Comms has no agent count: invite everyone who might answer a customer.',
+        ],
+      },
+      {
+        h: 'Running out of credits mid-month',
+        p: [
+          'When included credits run out, add-on credits must be bought, and backup credits are auto-purchased at a higher rate. iMessage through your own Mac has no credit meter.',
+        ],
+      },
+      {
+        h: 'Blue bubbles from a number customers know',
+        p: [
+          'A new SMS number shows up as an unknown green bubble. Comms uses the iMessage number your customers already have saved.',
+        ],
+      },
+    ],
+    fit: 'Textline is a good fit for teams that need compliant SMS to Android-heavy audiences and want a hosted tool with nothing to install.',
+    faq: [
+      {
+        q: 'Can I keep my existing number with Comms?',
+        a: 'Yes. Comms uses the Apple ID and number on the Mac you connect, so the number your customers already text becomes the team inbox.',
+      },
+    ],
+  },
+  {
+    kind: 'vs',
+    group: 'texting',
+    slug: 'comms-vs-quo',
+    competitor: 'Quo (OpenPhone)',
+    competitorUrl: 'https://www.quo.com/pricing',
+    checked: 'December 2026',
+    date: '2026-12-06',
+    title: 'Comms vs Quo (OpenPhone): iMessage instead of a new green-bubble number',
+    description:
+      'Quo, formerly OpenPhone, gives each user a new business number for calls and SMS. Comms puts your existing iMessage number in a team inbox.',
+    keywords: ['openphone alternative', 'quo alternative', 'openphone imessage', 'business phone imessage'],
+    tldr: 'Quo (formerly OpenPhone) is a business phone system: a new number per user for calls and SMS, from $15 a user a month, with carrier registration needed before you can text. Comms is a team inbox for the iMessage number you already have, so customers keep seeing blue bubbles from a number they know.',
+    rows: [
+      { label: 'What it is', comms: 'Team inbox and help desk for iMessage', them: 'Business phone system for calls and SMS' },
+      { label: 'How texts arrive', comms: 'iMessage from your number', them: 'Carrier SMS/MMS from a new number' },
+      { label: 'Price', comms: commsPrice, them: '$15 to $35 per user per month, $5 per extra number' },
+      { label: 'Before you can text', comms: 'Install on the Mac', them: 'A2P 10DLC registration; no texting in the trial' },
+      { label: 'Tickets, macros, SLAs', comms: 'Built in', them: 'Shared inbox basics' },
+    ],
+    pains: [
+      {
+        h: 'A new number means starting over',
+        p: [
+          'Quo gives you a new business number. Customers who already text your personal or office iPhone have to switch, and their history stays behind.',
+          'Comms connects the iMessage number you already use. Nothing changes for customers.',
+        ],
+      },
+      {
+        h: 'Green bubbles get ignored',
+        p: [
+          'Texts from a new SMS number land as green bubbles from an unknown sender. iMessage from a number customers have saved shows up like a message from a person, with read receipts, typing indicators and full-quality photos.',
+        ],
+      },
+      {
+        h: 'A help desk, not just a phone',
+        p: [
+          'Comms turns conversations into tickets with owners, statuses, internal notes, macros and SLAs, and lets AI work the queue through MCP.',
+        ],
+      },
+    ],
+    fit: 'Quo is the better choice if you mainly need a business phone line with calling, voicemail and an AI receptionist, and texting is secondary. Comms does not do phone calls.',
+    faq: [
+      {
+        q: 'Does Quo (OpenPhone) support iMessage?',
+        a: 'Quo sends carrier SMS and MMS from its business numbers. To use iMessage from your own number as a team, connect it to Comms through a Mac.',
+      },
+    ],
+  },
+  {
     kind: 'guide',
     slug: 'how-imessage-apis-work',
     date: '2026-12-06',
@@ -472,4 +770,6 @@ export const posts: Post[] = [
 export const getPost = (slug: string) => posts.find((p) => p.slug === slug);
 
 export const comparisons = posts.filter((p): p is Comparison => p.kind === 'vs');
+export const apiComparisons = comparisons.filter((p) => !p.group);
+export const textingComparisons = comparisons.filter((p) => p.group === 'texting');
 export const guides = posts.filter((p): p is Guide => p.kind === 'guide');

@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { comparisons, guides, type Post } from '@/lib/posts';
+import { apiComparisons, textingComparisons, guides, type Post } from '@/lib/posts';
 import { Arrow } from '@/components/ui/icons';
 
 export const metadata: Metadata = {
   title: 'Blog: iMessage for business, compared',
   description:
-    'How Comms compares with Sendblue, Linq, LoopMessage, Blooio, Brevo and Text.com, and how business iMessage really works.',
+    'How Comms compares with iMessage APIs like Sendblue and Linq, and texting tools like Front, Zendesk, Podium and Quo.',
   alternates: { canonical: '/blog' },
 };
 
@@ -42,14 +42,19 @@ export default function BlogIndex() {
         </p>
       </section>
 
-      <section className="container pb-16">
-        <h2 className="text-2xl">Comparisons</h2>
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {comparisons.map((p) => (
-            <Card key={p.slug} post={p} />
-          ))}
-        </div>
-      </section>
+      {[
+        { h: 'Compared with iMessage APIs', items: apiComparisons },
+        { h: 'Compared with business texting and help desks', items: textingComparisons },
+      ].map((g) => (
+        <section key={g.h} className="container pb-16">
+          <h2 className="text-2xl">{g.h}</h2>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {g.items.map((p) => (
+              <Card key={p.slug} post={p} />
+            ))}
+          </div>
+        </section>
+      ))}
 
       <section className="container pb-24">
         <h2 className="text-2xl">Guides</h2>
