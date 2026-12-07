@@ -112,8 +112,11 @@ bundle_server() {
     cd "$stage"
     pnpm install --frozen-lockfile
     pnpm build
-    # Drop build-only dependencies (TypeScript, test runners, …).
-    pnpm install --prod --frozen-lockfile --config.confirmModulesPurge=false
+    # Drop build-only dependencies (TypeScript, test runners, …), and fetch
+    # native modules (@node-rs/bcrypt, sharp) for the target Mac rather than
+    # the build machine, so ARCH=x86_64 on Apple Silicon bundles Intel ones.
+    pnpm install --prod --frozen-lockfile --config.confirmModulesPurge=false \
+      --os=darwin --cpu="$NODE_ARCH"
   )
   rm -rf "$OUT/server"
   rsync -a "$stage/" "$OUT/server/" \
@@ -124,6 +127,33 @@ bundle_server() {
   test -f "$OUT/server/packages/db/dist/migrate.js"
   test -f "$OUT/server/apps/worker/dist/index.js"
   test -d "$OUT/server/apps/web/.next"
+}
+
+# Native password hashing (@node-rs/bcrypt) must be in the bundle for this
+# Mac's CPU. Comms would still run without it, on the bcryptjs fallback, but
+# sign-ins would freeze the server for up to a second, so a missing binary
+# fails the build instead of shipping quietly.
+check_password_hashing() {
+  step "Native password hashing ($NODE_ARCH)"
+  local binary
+  binary="$(find "$OUT/server/node_modules/.pnpm" -path "*/@node-rs/bcrypt-darwin-$NODE_ARCH/*.node" | head -1)"
+  [ -n "$binary" ] || { echo "No @node-rs/bcrypt-darwin-$NODE_ARCH binary in the bundle" >&2; exit 1; }
+  file -b "$binary" | grep -q "$ARCH" || { echo "$binary is not built for $ARCH" >&2; exit 1; }
+  # Load it with the bundled Node, from the web app's folder exactly as the
+  # server does, and check both directions with the bcryptjs fallback. A
+  # machine that can't run this CPU's Node (arm64 on Intel) skips this part.
+  if "$RUNTIME/node/bin/node" -e '' 2>/dev/null; then
+    (cd "$OUT/server/apps/web" && "$RUNTIME/node/bin/node" -e "
+      const native = require('@node-rs/bcrypt'), js = require('bcryptjs');
+      const a = native.hashSync('probe', { cost: 4 }), b = js.hashSync('probe', 4);
+      if (!native.verifySync('probe', a) || !js.compareSync('probe', a) || !native.verifySync('probe', b)) {
+        console.error('bcrypt self-check failed'); process.exit(1);
+      }
+      console.log('native bcrypt loads, and its hashes match bcryptjs');
+    ")
+  else
+    echo "Can't run $ARCH Node here; checked the binary's CPU only."
+  fi
 }
 
 # ─── The app ────────────────────────────────────────────────────────────────
@@ -218,6 +248,7 @@ fi
 if [ "${SKIP_SERVER:-0}" != 1 ] || [ ! -d "$OUT/server" ]; then
   bundle_server
 fi
+check_password_hashing
 build_app
 sign_app
 make_dmg

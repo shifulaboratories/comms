@@ -122,6 +122,13 @@ final class AppModel: ObservableObject {
     private var commsEnvironment: [String: String] {
         var env: [String: String] = [
             "NODE_ENV": "production",
+            // Cap the JavaScript heap. Without it, V8 sizes the heap from the
+            // Mac's RAM and lets it sit at ~500 MB after a burst of traffic,
+            // although only ~70 MB is live (measured: same heap snapshot size
+            // before and after 25k requests, so this is not a leak). At 384 MB
+            // the web process stays around 255 MB under the same load with no
+            // loss of throughput. The worker inherits it too.
+            "NODE_OPTIONS": "--max-old-space-size=384",
             "DATABASE_URL": "postgresql://comms:\(settings.postgresPassword)@127.0.0.1:\(settings.postgresPort)/comms",
             "REDIS_URL": "redis://:\(settings.valkeyPassword)@127.0.0.1:\(settings.valkeyPort)",
             "PORT": "\(settings.port)",
