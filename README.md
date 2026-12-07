@@ -1,109 +1,190 @@
 <div align="center">
 
+<img src="docs/assets/readme/app-icon.png" alt="" width="88" height="88" />
+
 # Comms
 
-**An open-source, self-hostable team inbox + ticketing platform for iMessage — and beyond.**
+**The shared team inbox for your business iMessage number.**
+Open source, runs on the Mac you already have.
 
-Think Beeper for enterprise, with a help desk built in. Share an iMessage number across your team,
-assign conversations as tickets, use macros, and reply together — all from a clean, fast UI you host
-yourself.
+Assign conversations as tickets, reply together without stepping on each other,
+answer in one keystroke with macros, and let Claude or ChatGPT work the inbox as a teammate.
 
-![License: AGPL v3](https://img.shields.io/badge/license-AGPLv3-black)
-![Next.js](https://img.shields.io/badge/Next.js-15-black)
-![TypeScript](https://img.shields.io/badge/TypeScript-strict-black)
+[![License: AGPL v3](https://img.shields.io/badge/license-AGPLv3-black)](./LICENSE)
 ![Self-hostable](https://img.shields.io/badge/self--hostable-Mac%20mini-black)
+![MCP built in](https://img.shields.io/badge/MCP-built%20in-black)
 ![PRs welcome](https://img.shields.io/badge/PRs-welcome-black)
+
+[**Download**](https://github.com/shifulaboratories/comms/releases/latest) ·
+[**Setup guide**](docs/setup.md) ·
+[Features](#what-you-get) ·
+[Install](#get-started) ·
+[AI and MCP](#connect-claude-or-any-agent-mcp) ·
+[Develop](#for-developers)
+
+<br />
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/inbox-dark.png" />
+  <img src="docs/assets/readme/inbox-light.png" alt="The Comms inbox: a list of customer conversations with tags, an open iMessage thread with an internal note, and the ticket panel showing assignee, status and priority" width="900" />
+</picture>
 
 </div>
 
----
+## Why Comms
 
-## What is Comms?
+- **One number, the whole team.** Customers text your business like they text a friend. Everyone on
+  your team answers from the same inbox, and nobody replies twice.
+- **A help desk, not a group chat.** Every conversation is a ticket with an owner, a status, a
+  priority and tags. Private notes stay inside the team.
+- **Runs on your own Mac.** iMessage needs a Mac anyway. That Mac runs all of Comms too: no hosting
+  bill, no cloud database, your messages never leave the office.
+- **AI that works like a teammate.** Connect Claude, ChatGPT or Cursor in one click. It triages,
+  tags, drafts and replies, with the access level you choose.
 
-Comms turns a shared iMessage number into a collaborative support inbox. It connects to
-[BlueBubbles](https://bluebubbles.app) (the open-source iMessage bridge you run on a Mac) and layers a
-real ticketing workflow on top: assignment, statuses, priorities, internal notes, tags, and macros.
+## What you get
 
-iMessage is the first channel. WhatsApp, Instagram, Messenger, Signal, Telegram, SMS and more can
-join the same inbox through Beeper's open-source bridges — optional and off by default
-([how](docs/channels.md)).
+### Reply together, live
 
-### Features
+<table>
+<tr>
+<td width="50%">
 
-- 📨 **Shared inbox** — every iMessage conversation in one place, in real time (SSE-powered live updates)
-- 🎫 **Ticketing** — status (open / pending / snoozed / closed), priority, assignment to people, tags
-- 📝 **Internal notes** — discuss a conversation privately without messaging the customer
-- ⚡ **Macros** — one-click canned responses
-- 👥 **Multi-agent safe** — per-conversation send serialization + echo reconciliation so two agents
-  on one number never collide
-- 🔌 **BlueBubbles bridge** — auto webhook registration, Private API feature detection, history backfill
-- 💬 **Other apps, optional** — WhatsApp, Instagram, Messenger, Signal, Telegram, SMS and more through
-  the mautrix bridges, each switched on individually ([setup](docs/channels.md))
-- 🤖 **MCP server built in** — connect Claude, ChatGPT, Cursor or any MCP client in a click and let it triage, reply,
-  note, tag, assign and close conversations as a teammate ([setup](#connect-claude-or-any-agent-mcp))
-- 🛫 **AI autopilot (optional, off by default)** — the AI answers routine questions from notes you write,
-  with a rule per topic: draft only, send after a delay (cancel anytime), or send immediately
-  (Settings → Autopilot)
-- 🔐 **Flexible auth** — local email + password (zero config), magic-link email, and Google/GitHub SSO
-- 🎨 **Clean, enterprise UI** — black & white, shadcn/ui + Framer Motion
-- 🖥️ **Runs on your own Mac mini** — the Mac you already need for iMessage runs all of Comms:
-  no hosting bill, no cloud database, photos stay on the Mac ([how](#run-it-on-your-mac-mini-recommended))
-- 🚀 **Or in the cloud** — one-click Railway, Cloudflare Containers, or Supabase for the database
-  and files ([options](#other-ways-to-host-it))
+<img src="docs/assets/readme/reply.gif" alt="A customer texts in, the message appears live, and an agent answers with the /hours macro in two keystrokes" width="100%" />
 
-## Download
+</td>
+<td width="50%" valign="top">
 
-There are two apps, and most teams need both: one Mac runs Comms, and everyone else uses the team
-app (or just a browser).
+New messages land in real time. Type `/` for a macro, press Enter, and the reply goes out over
+iMessage after a short undo window.
 
-| You are…                                          | Download                                                         | What it does                                                                                             |
-| ------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Setting up the office Mac (the one with iMessage) | **Comms for Mac**: `Comms-<version>-arm64.dmg` (Intel: `x86_64`) | Runs all of Comms on that Mac: database, iMessage via BlueBubbles, the inbox. [More](apps/mac/README.md) |
-| A teammate on **Windows**                         | **Comms Desktop**: `Comms-Desktop-Setup-<version>.exe`           | The inbox in its own window, with notifications and an unread badge. [More](apps/desktop/README.md)      |
-| A teammate on a **Mac**                           | **Comms Desktop**: `Comms-Desktop-<version>-mac.dmg`             | Same, for Mac                                                                                            |
-| A teammate on **Linux**                           | **Comms Desktop**: `.AppImage` or `.deb`                         | Same, for Linux                                                                                          |
+- 📨 **Shared inbox** for every iMessage conversation, updated live
+- 🎫 **Tickets**: open, pending, snoozed, closed; priority; an owner per conversation
+- 📝 **Internal notes** with @mentions, invisible to the customer
+- 👥 **Safe for many agents** on one number: sends are queued per conversation, so two people never collide
+- ⏰ **Snooze, follow-ups and scheduled sends**
 
-**New here? Follow the [step-by-step setup guide](docs/setup.md)**: the office Mac first, then
-everyone else, about ten minutes in all.
+</td>
+</tr>
+</table>
 
-All of them are on the [latest release](https://github.com/shifulaboratories/comms/releases/latest).
-Comms Desktop finds the office Mac on your Wi-Fi by itself, or takes the link your admin gives you,
-and updates itself.
+### Fast at the keyboard
 
-**Why Windows doesn't run the server:** iMessage only works on a Mac, so the Mac that sends your
-iMessages is the natural home for Comms. Windows and Linux computers connect to it. (If you'd rather
-not keep a Mac running everything, Comms can also be [hosted in the cloud](#other-ways-to-host-it);
-BlueBubbles still needs a Mac.)
+<table>
+<tr>
+<td width="50%" valign="top">
 
-## Run it on your Mac mini (recommended)
+**Macros.** Saved answers with placeholders like `{{contact.first_name}}`. Type `/` in the composer.
 
-iMessage only works through a Mac, so every Comms setup already has one: the Mac signed in to
-your business's iMessage, running [BlueBubbles](https://bluebubbles.app). That same Mac can run
-all of Comms, which makes it the cheapest and simplest way to host it.
+<img src="docs/assets/readme/macros.png" alt="The macro menu open above the composer, listing Order ready, Replacement on the way, Store hours and Warranty" width="100%" />
+
+</td>
+<td width="50%" valign="top">
+
+**Command menu.** Press <kbd>⌘</kbd> <kbd>K</kbd> to assign, close, snooze, tag or jump to any conversation.
+
+<img src="docs/assets/readme/command-menu.png" alt="The command menu filtered to 'assign', listing Assign to me, Assign to Ava Morales and Assign to Tom Becker" width="100%" />
+
+</td>
+</tr>
+</table>
+
+### Your AI, as a teammate
+
+<table>
+<tr>
+<td width="58%" valign="top">
+
+<img src="docs/assets/readme/mcp-settings.png" alt="Settings, AI assistants and MCP: one-click buttons for Claude, ChatGPT, Cursor and VS Code, plus a Claude Code command" width="100%" />
+
+</td>
+<td width="42%" valign="top">
+
+<img src="docs/assets/readme/mcp-consent.png" alt="The consent screen: Claude wants to use Comms on your behalf, with Cancel and Allow" width="100%" />
+
+Comms is an [MCP](https://modelcontextprotocol.io) server out of the box. Pick your app, click
+**Allow**, done. No API keys to copy. Choose **Full access**, **Drafts only** (a person presses
+Send) or **Read only**. [More below](#connect-claude-or-any-agent-mcp).
+
+</td>
+</tr>
+</table>
+
+### Set up in minutes, not days
+
+<table>
+<tr>
+<td width="58%" valign="top">
+
+<img src="docs/assets/readme/one-click-connect.png" alt="Connect your iMessage: BlueBubbles is ready on this Mac, with a Connect iMessage button" width="100%" />
+
+On the office Mac, Comms finds BlueBubbles by itself. Click **Connect iMessage** and your history
+imports.
+
+</td>
+<td width="42%" valign="top">
+
+<img src="docs/assets/readme/desktop-connect.png" alt="Comms Desktop on Windows: Connect to your team's Comms, with the office Mac found on this network" width="100%" />
+
+Teammates on Windows, Mac or Linux open **Comms Desktop**, and it finds the office Mac on the Wi-Fi.
+
+</td>
+</tr>
+</table>
+
+### And more
+
+|                                      |                                                                                                                                                                 |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 🛫 **AI autopilot** (off by default) | Answers routine questions from notes you write, per topic: draft only, send after a delay, or send right away                                                   |
+| 💬 **Other apps, optional**          | WhatsApp, Instagram, Messenger, Signal, Telegram and SMS in the same inbox through the mautrix bridges, each switched on individually ([how](docs/channels.md)) |
+| 🔌 **Full BlueBubbles support**      | Webhooks register themselves, Private API features are detected (reactions, typing, edits), history backfills                                                   |
+| 🛟 **Backup Macs**                   | A second Mac takes over if the first one sleeps or goes offline ([details](#how-the-imessage-bridge-works))                                                     |
+| 🧩 **Apps and API**                  | Shopify, Stripe and CRM lookups, a REST API and webhooks ([plugins](docs/plugins.md))                                                                           |
+| 🔐 **Sign-in your way**              | Email and password (zero config), magic links, Google or GitHub                                                                                                 |
+| 🌗 **Light and dark**                | A clean black-and-white UI built on shadcn/ui                                                                                                                   |
+
+## Get started
+
+There are two apps, and most teams need both: **one Mac runs Comms**, and everyone else uses the
+team app or a browser. Everything is on the
+[latest release](https://github.com/shifulaboratories/comms/releases/latest).
+
+| You are…                                             | Download                                                             | What it does                                                                                             |
+| ---------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| 🖥️ Setting up the office Mac (the one with iMessage) | **Comms for Mac**<br />`Comms-<version>-arm64.dmg` (Intel: `x86_64`) | Runs all of Comms on that Mac: database, iMessage via BlueBubbles, the inbox. [More](apps/mac/README.md) |
+| 🪟 A teammate on **Windows**                         | **Comms Desktop**<br />`Comms-Desktop-Setup-<version>.exe`           | The inbox in its own window, with notifications and an unread badge. [More](apps/desktop/README.md)      |
+| 🍎 A teammate on a **Mac**                           | **Comms Desktop**<br />`Comms-Desktop-<version>-mac.dmg`             | Same, for Mac                                                                                            |
+| 🐧 A teammate on **Linux**                           | **Comms Desktop**<br />`.AppImage` or `.deb`                         | Same, for Linux                                                                                          |
+| ☁️ Hosting in the cloud                              | Docker image                                                         | Railway, Cloudflare, or any Docker host. [See below](#other-ways-to-host-it)                             |
+
+> [!TIP]
+> **New here?** Follow the [step-by-step setup guide](docs/setup.md): the office Mac first, then
+> everyone else. About ten minutes in all.
+
+### 1. The office Mac (recommended)
 
 ```
- Customers ⇄ iMessage ⇄ BlueBubbles ⇄ Comms ──── your team, in the browser or Claude
+ Customers ⇄ iMessage ⇄ BlueBubbles ⇄ Comms ──── your team, in the app, a browser or Claude
              └──────────── all on this Mac ────────────┘          ↑
                                        free Cloudflare Tunnel ────┘ (optional, for outside access)
 ```
 
-1. Download **Comms for Mac** from the
-   [latest release](https://github.com/shifulaboratories/comms/releases/latest), drag it to
-   Applications and open it.
-2. Follow the five setup screens: sign in to Messages, install BlueBubbles (one button), keep the
-   Mac awake, start. No Terminal, no accounts, no variables.
-3. Open Comms, create your admin account, click **Connect** on the "BlueBubbles is ready on this
-   Mac" card. Teammates on your Wi-Fi use `http://<this-mac>.local:3000`.
+1. Download **Comms for Mac**, drag it to Applications and open it.
+2. Follow the setup screens: sign in to Messages, install BlueBubbles (one button), keep the Mac
+   awake, start. No Terminal, no accounts, no variables.
+3. Create your admin account and click **Connect iMessage**.
 4. Want it from anywhere, or in Claude and ChatGPT? Turn on **Remote access** in the app's
    settings for a free Cloudflare link.
-5. Teammates install **Comms Desktop** (Windows, Mac or Linux), which lists this Mac by itself
-   when they're on the same Wi-Fi. A browser works just as well.
 
-The app bundles and runs everything itself: Postgres for the database, Valkey (a free Redis) for
-the queue, Comms, and Cloudflare's tunnel. Photos and files are stored on the Mac's own disk.
-More: [Comms for Mac](apps/mac/README.md), or the [Terminal/Homebrew route](deploy/mac-mini/README.md).
+The app bundles Postgres, Valkey (a free Redis), Comms and Cloudflare's tunnel, and keeps them
+running. Photos and files stay on the Mac's own disk. Prefer Homebrew? See the
+[Terminal route](deploy/mac-mini/README.md).
 
-### What it costs
+<details>
+<summary><b>What it costs</b> (usually $0)</summary>
+
+<br />
 
 | What                                                                    | Needed?                           | Cost                                                                            |
 | ----------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------- |
@@ -117,9 +198,27 @@ More: [Comms for Mac](apps/mac/README.md), or the [Terminal/Homebrew route](depl
 
 Nothing here needs Railway, Supabase or an S3 bucket.
 
-**Backups:** turn on **Time Machine** for this Mac. Everything Comms keeps lives in
+</details>
+
+<details>
+<summary><b>Backups</b></summary>
+
+<br />
+
+Turn on **Time Machine** for the Mac. Everything Comms keeps lives in
 `~/Library/Application Support/Comms` (database, files, settings), and Time Machine copies it from
 a point-in-time snapshot, which Postgres restores from cleanly.
+
+</details>
+
+### 2. Everyone else
+
+Teammates install **Comms Desktop** (Windows, Mac or Linux). It lists the office Mac by itself when
+they're on the same Wi-Fi, or takes the link from their invite, and updates itself. A browser at
+`http://<office-mac>.local:3000` works just as well.
+
+**Why Windows doesn't run the server:** iMessage only works on a Mac, so the Mac that sends your
+iMessages is the natural home for Comms. Windows and Linux computers connect to it.
 
 ## Updating
 
@@ -135,14 +234,27 @@ Prefer the cloud, or want the inbox to keep serving while the office Mac is offl
 anywhere Docker runs. BlueBubbles still needs a Mac with iMessage; the hosted Comms reaches it
 over the internet.
 
-- **[Railway](#deploy-to-railway-step-by-step)**: one project, Postgres + Redis + Comms, two
-  variables. The step-by-step guide is below.
-- **[Cloudflare Containers](#deploy-to-cloudflare)**: Comms on Cloudflare, with Postgres and
-  Redis from providers such as Neon and Upstash, and files in R2.
-- **[Supabase](#use-supabase-for-the-database-and-files)**: use a Supabase project for the
-  database and file storage, with Comms on Railway, Cloudflare or your Mac.
+| Option                       | What you get                                                                         | Guide                                             |
+| ---------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| 🚂 **Railway**               | One project: Postgres, Redis and Comms. Two variables, both one-click references     | [Step by step](#deploy-to-railway-step-by-step)   |
+| 🟠 **Cloudflare Containers** | Comms on Cloudflare, Postgres and Redis from Neon and Upstash, files in R2           | [deploy/cloudflare](deploy/cloudflare/README.md)  |
+| 🟢 **Supabase**              | Supabase for the database and file storage, Comms on Railway, Cloudflare or your Mac | [Below](#use-supabase-for-the-database-and-files) |
+| 🐳 **Docker**                | `docker compose up --build` runs the whole stack                                     | [Local development](#for-developers)              |
 
-## Deploy to Railway (step by step)
+The whole config, on any host, is two variables:
+
+```bash
+DATABASE_URL=postgres://…
+REDIS_URL=redis://…
+```
+
+Comms generates its own app secret on first boot, works out its public URL, and runs migrations
+for you. Email, AI, files and OAuth are optional and set up later.
+
+<a id="deploy-to-railway-step-by-step"></a>
+
+<details>
+<summary><b>Deploy to Railway, step by step</b> (about 5 minutes)</summary>
 
 You'll create **one Railway project with three services**: Postgres, Redis, and **Comms**
 itself (the web server also runs the background worker). It takes about 5 minutes, and you
@@ -161,7 +273,7 @@ itself (the web server also runs the background worker). It takes about 5 minute
 > **optional** and added later from inside the app or as extra variables — never required
 > to get started.
 
-### Before you begin
+#### Before you begin
 
 You'll need:
 
@@ -173,22 +285,22 @@ You'll need:
 
 Nothing to install on your own computer — the whole app runs on Railway.
 
-### 1. Create the project from this repo
+#### 1. Create the project from this repo
 
 - Go to [railway.com](https://railway.com) → **New Project** → **Deploy from GitHub repo** → pick your fork of `comms`.
 - Railway creates one service from the repo. We'll make this the **web** service in step 4.
 
-### 2. Add Postgres
+#### 2. Add Postgres
 
 - In the project, click **New** → **Database** → **Add PostgreSQL**. Leave it named **`Postgres`**.
 
-### 3. Add Redis
+#### 3. Add Redis
 
 - Click **New** → **Database** → **Add Redis**. Leave it named **`Redis`**.
 
 > Keep the default names `Postgres` and `Redis` — the variable references below use them. If you rename a database, update the references to match.
 
-### 4. Configure the web service
+#### 4. Configure the web service
 
 Open the repo service from step 1, then:
 
@@ -209,7 +321,7 @@ REDIS_URL=${{ Redis.REDIS_URL }}
 
 **c. Give it a public URL.** Settings → **Networking** → **Generate Domain**.
 
-### 5. Deploy & finish setup
+#### 5. Deploy & finish setup
 
 - Railway builds and deploys all three services. The web service runs migrations automatically on its first deploy.
 - Open the web service's domain (e.g. `https://your-app.up.railway.app`). You'll see the **first-run setup wizard** — create your admin account.
@@ -217,7 +329,7 @@ REDIS_URL=${{ Redis.REDIS_URL }}
 
 That's it — you're live. 🎉
 
-### The minimal variables, explained
+#### The minimal variables, explained
 
 | Variable                | Required?   | What to set                                 | Why                                                                                                                      |
 | ----------------------- | ----------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -233,7 +345,7 @@ That's it — you're live. 🎉
 
 See [`.env.example`](./.env.example) for the full list with descriptions.
 
-### Optional: file attachments
+#### Optional: file attachments
 
 Attachments need S3-compatible storage. The easiest on Railway is a native **Storage Bucket**
 (**New → Storage Bucket**). Then add these to the Comms service, mapping the
@@ -253,7 +365,7 @@ No bucket? A Railway **Volume** works too while Comms runs as one service: mount
 the Comms service (say at `/data`) and set `STORAGE_DIR=/data/files`. Skip this if you run a
 separate worker service, since the two can't share one volume.
 
-### Optional: the marketing site
+#### Optional: the marketing site
 
 `apps/www` is a separate site and is not part of the services above. Nothing in the
 app needs it — skip this entirely if you're just self-hosting.
@@ -270,7 +382,7 @@ rebuilding the inbox. It needs no database, no Redis, and none of the app's vari
 `NEXT_PUBLIC_SITE_URL` is inlined at build time (it's what canonical and Open Graph tags
 resolve against), so changing it requires a redeploy, not just a restart.
 
-### Troubleshooting
+#### Troubleshooting
 
 - **Web crashes on boot with a DB/Redis error** → the variable references didn't resolve. Confirm `Postgres` and `Redis` are the exact service names, and that the three variables are set on the service.
 - **Webhook didn't register when connecting BlueBubbles** → your app needs a public URL BlueBubbles can reach. Make sure you generated a domain (step 4d); then in **Settings → Inboxes** click **Re-register webhook**.
@@ -282,7 +394,14 @@ One service is plenty for a team inbox. If you want the queues on their own mach
 second service from the same repo with config file `apps/worker/railway.json` and the same two
 variables, and set `COMMS_WORKER=separate` on the web service so it stops running its own.
 
-## Deploy to Cloudflare
+</details>
+
+<a id="deploy-to-cloudflare"></a>
+
+<details>
+<summary><b>Deploy to Cloudflare</b></summary>
+
+<br />
 
 Comms also runs on [Cloudflare Containers](https://developers.cloudflare.com/containers/): one
 Worker in front of two containers (web and worker) built from the same `Dockerfile`. Postgres and
@@ -291,7 +410,14 @@ marketing site deploys as static assets with no containers.
 
 Full guide: [`deploy/cloudflare/README.md`](deploy/cloudflare/README.md).
 
-## Use Supabase for the database and files
+</details>
+
+<a id="use-supabase-for-the-database-and-files"></a>
+
+<details>
+<summary><b>Use Supabase for the database and files</b></summary>
+
+<br />
 
 Comms needs a plain Postgres database, and a Supabase project is one, so it can stand in for
 Railway's Postgres (or the Mac's) wherever Comms runs. Redis still comes from your host (Railway
@@ -308,14 +434,13 @@ Redis, Upstash, or the Mac).
 Migrations create everything on first boot; the only extension used is `pg_trgm`, which Supabase
 includes.
 
+</details>
+
 ## Connect Claude or any agent (MCP)
 
 Comms is an [MCP](https://modelcontextprotocol.io) server out of the box, at `/api/mcp` on your
-own deployment. Nothing to install or configure on the server.
-
-Open **Settings → API & MCP** and pick your app. There are no keys to copy: the app signs in to
-Comms with OAuth, you click **Allow**, and it acts as you (same permissions, your name and
-signature on anything it sends).
+own deployment. Open **Settings → API & MCP**, pick your app, click **Allow**. The app acts as you:
+same permissions, your name and signature on anything it sends.
 
 | App                   | How                                                                                                         |
 | --------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -325,19 +450,25 @@ signature on anything it sends).
 | Claude Code           | `claude mcp add --transport http comms https://your-comms.example.com/api/mcp`                              |
 | Anything else         | Give it `https://your-comms.example.com/api/mcp`; clients that support MCP auth sign in on their own        |
 
-Claude and ChatGPT reach your instance from the internet, so it needs a public **https** URL (on a
-Mac Mini, a Cloudflare Tunnel does it). Connected apps are listed on the same page, with a
-Disconnect button. Scripts and clients without OAuth support can use a personal access token from
-the **Advanced** section there instead (`Authorization: Bearer comms_pat_…`).
+**You choose what it may do**, and can change it later without reconnecting:
 
-**Access levels.** When you click Allow you pick what the app may do, and you can change it later
-from the same page without reconnecting:
+| Level           | The app can…                                                                                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Full access** | Everything you can do, including replying to customers                                                                                                       |
+| **Drafts only** | Read, triage, tag, assign, add notes and write drafts, but never send. Its replies wait for a person to press Send. The safe way to let an AI work the inbox |
+| **Read only**   | Look, change nothing. Good for reports and briefings                                                                                                         |
 
-- **Full access**: everything you can do, including replying to customers.
-- **Drafts only**: reads, triages, tags, assigns, adds notes and writes drafts, but never sends
-  anything a customer sees. Its replies wait in your composer (or the team's shared drafts) for a
-  person to press Send. The safe way to let an AI work the inbox.
-- **Read only**: looks, changes nothing. Good for reports and briefings.
+> [!NOTE]
+> Claude and ChatGPT reach your instance from the internet, so it needs a public **https** URL.
+> On the office Mac, turn on **Remote access** (a free Cloudflare Tunnel).
+
+<details>
+<summary><b>All MCP tools, prompts and tokens</b></summary>
+
+<br />
+
+Scripts and clients without OAuth support can use a personal access token from the **Advanced**
+section of the same page (`Authorization: Bearer comms_pat_…`).
 
 Personal tokens take the same levels. The level is enforced in the server actions themselves, so the
 MCP server, the REST API and anything added later all obey it.
@@ -368,25 +499,30 @@ The endpoint is stateless Streamable HTTP (plain JSON responses), so it works th
 Cloudflare and a Mac Mini. Under the hood it is a standard OAuth 2.1 authorization server (discovery,
 dynamic client registration, client ID metadata documents, PKCE, rotating refresh tokens).
 
+</details>
+
 ## How the iMessage bridge works
 
 ```
  iPhone/Mac  ⇄  iMessage  ⇄  BlueBubbles server (your Mac)  ⇄  Comms  ⇄  your team
 ```
 
-1. You run [BlueBubbles](https://docs.bluebubbles.app) on a Mac signed into iMessage and expose it
-   (Cloudflare Tunnel, ngrok, or your own domain).
-2. In Comms, go to **Settings → Inboxes → Connect BlueBubbles** and paste the server URL + password.
-   Comms verifies the connection, detects whether the Private API is available (reactions, typing,
-   edits), registers an inbound webhook, and backfills recent history.
-3. Inbound messages flow in via webhook → worker → your shared inbox. Replies are queued and sent
-   through a per-conversation lock so multiple agents stay in sync.
+1. [BlueBubbles](https://docs.bluebubbles.app) runs on a Mac signed in to iMessage. Comms for Mac
+   installs it for you; for a cloud-hosted Comms, expose it with a Cloudflare Tunnel, ngrok or your
+   own domain.
+2. Connect it in **Settings → Inboxes** (one click on the office Mac, or paste the server URL and
+   password). Comms checks the connection, detects the Private API (reactions, typing, edits),
+   registers its webhook and imports recent history.
+3. Inbound messages arrive by webhook. Replies are queued and sent through a per-conversation lock,
+   so several agents stay in sync.
 
-For the richest feature set (reactions, typing indicators, edit/unsend, read receipts), enable the
-BlueBubbles **Private API** on the Mac. Comms automatically falls back to basic mode if it isn't
-available.
+Turn on the BlueBubbles **Private API** for reactions, typing indicators, edit and unsend, and read
+receipts. Without it, Comms falls back to basic mode by itself.
 
-### Optional: backup Macs and failover
+<details>
+<summary><b>Optional: backup Macs and failover</b></summary>
+
+<br />
 
 One Mac per number is all you need. If you can't afford replies stalling when that Mac sleeps, loses
 wifi or restarts, add a second one under **Settings → Inboxes → Add a backup Mac**:
@@ -403,7 +539,14 @@ Each Mac can be named, paused, or made primary from its card. Admins get an in-a
 a Mac goes offline or recovers, saying what happens to replies meanwhile. Paste a Slack or Discord
 incoming-webhook URL under **Outage alerts** to get the same message in a channel.
 
-## Architecture
+</details>
+
+## For developers
+
+<details>
+<summary><b>Architecture</b></summary>
+
+<br />
 
 A pnpm monorepo, one Docker image, two runtime roles. In production the web server starts the
 worker as a child process, so one service runs everything; set `COMMS_WORKER=separate` to run
@@ -411,32 +554,39 @@ the worker as its own service instead.
 
 ```
 apps/
-  web/        Next.js 15 (App Router) — UI, API routes, server actions, auth
-  worker/     BullMQ worker — inbound ingestion, outbound sends, attachments, backfill, heartbeats
-  www/        Marketing site — deploys separately, depends on no workspace package
+  web/        Next.js 15 (App Router): UI, API routes, server actions, auth
+  worker/     BullMQ worker: inbound ingestion, outbound sends, attachments, backfill, heartbeats
+  www/        Marketing site: deploys separately, depends on no workspace package
+  mac/        Comms for Mac: the menu bar app that runs the whole server on the office Mac
+  desktop/    Comms Desktop: the team app for Windows, Mac and Linux
 packages/
-  db/         Drizzle ORM schema + migrations + client (Postgres)
-  core/       Shared libs — config, crypto, Redis/queues, file storage, realtime, BlueBubbles client
+  db/         Drizzle ORM schema, migrations and client (Postgres)
+  core/       Shared libs: config, crypto, Redis/queues, file storage, realtime, BlueBubbles client
   ai/         Claude-powered features (summarize, suggest reply, triage)
-  enterprise/ Paid edition — separately licensed, never required to run Comms
+  enterprise/ Paid edition, separately licensed, never required to run Comms
 ```
 
 - **Database:** Postgres via Drizzle ORM
 - **Queues + realtime:** Redis (BullMQ for jobs, pub/sub for live UI updates over SSE)
 - **Storage:** a folder on the machine (`STORAGE_DIR`, what the Mac app uses) or any
   S3-compatible store (Railway Storage Bucket, Cloudflare R2, Supabase Storage, MinIO, AWS S3)
-- **Auth:** Auth.js (NextAuth v5) — credentials + magic-link + OAuth
-- **UI:** Tailwind CSS + shadcn/ui + Framer Motion
+- **Auth:** Auth.js (NextAuth v5): credentials, magic links and OAuth
+- **UI:** Tailwind CSS, shadcn/ui and Framer Motion
 
-## Local development
+</details>
 
-The fastest way — the whole stack (Postgres + Redis + MinIO + Comms) in one command:
+<details>
+<summary><b>Run it locally</b></summary>
+
+<br />
+
+The fastest way, the whole stack (Postgres, Redis, MinIO and Comms) in one command:
 
 ```bash
 docker compose up --build       # then open http://localhost:3000
 ```
 
-Or run it with pnpm. Prerequisites: Node 22+, pnpm 10+, and a local Postgres + Redis.
+Or with pnpm. Prerequisites: Node 22+, pnpm 10+, and a local Postgres and Redis.
 
 ```bash
 pnpm install
@@ -451,27 +601,35 @@ pnpm dev                        # runs web (http://localhost:3000) + worker
 
 Open http://localhost:3000 and complete the setup wizard to create your admin account.
 
-### Useful scripts
+</details>
 
-| Command                   | Description                                                                                              |
-| ------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `pnpm build`              | Build all packages and apps                                                                              |
-| `pnpm dev`                | Run web + worker in watch mode                                                                           |
-| `pnpm db:generate`        | Generate a Drizzle migration from schema changes                                                         |
-| `pnpm db:migrate`         | Apply pending migrations                                                                                 |
-| `pnpm db:studio`          | Open Drizzle Studio                                                                                      |
-| `pnpm typecheck`          | Type-check the whole repo                                                                                |
-| `pnpm test`               | Run the unit test suite (Vitest)                                                                         |
-| `./scripts/smoke-test.sh` | Boot the full Docker stack and verify it comes up healthy                                                |
-| `pnpm test:e2e`           | After `pnpm build`, with an empty database: walk setup, invite, join, send, receive and MCP in a browser |
+<details>
+<summary><b>Useful scripts</b></summary>
+
+<br />
+
+| Command                                | Description                                                                                               |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `pnpm build`                           | Build all packages and apps                                                                               |
+| `pnpm dev`                             | Run web + worker in watch mode                                                                            |
+| `pnpm db:generate`                     | Generate a Drizzle migration from schema changes                                                          |
+| `pnpm db:migrate`                      | Apply pending migrations                                                                                  |
+| `pnpm db:studio`                       | Open Drizzle Studio                                                                                       |
+| `pnpm typecheck`                       | Type-check the whole repo                                                                                 |
+| `pnpm test`                            | Run the unit test suite (Vitest)                                                                          |
+| `./scripts/smoke-test.sh`              | Boot the full Docker stack and verify it comes up healthy                                                 |
+| `pnpm test:e2e`                        | After `pnpm build`, with an empty database: walk setup, invite, join, send, receive and MCP in a browser  |
+| `pnpm --filter @comms/e2e screenshots` | After `pnpm build`, with an empty database: retake the README screenshots and GIF in `docs/assets/readme` |
+
+</details>
 
 ## Roadmap
 
-- [ ] Outbound attachments & reactions from the UI
-- [ ] Command palette + keyboard shortcuts
-- [ ] SLA timers & reporting
-- [ ] WhatsApp and additional channels
-- [ ] Saved views & advanced search
+- [x] Command palette and keyboard shortcuts
+- [x] WhatsApp and other channels (optional, through bridges)
+- [ ] Outbound attachments and reactions from the UI
+- [ ] SLA timers and reporting
+- [ ] Saved views and advanced search
 - [ ] Multi-tenant (hosted) mode
 
 ## License
@@ -485,7 +643,7 @@ Comms _and_ offer the modified version to other people over a network — then y
 those users your changes. Running it unmodified, or keeping your changes internal to
 your own company, requires nothing of you.
 
-### The one exception
+#### The one exception
 
 `packages/enterprise/` is **not** AGPLv3. It is source-available under the
 [Comms Enterprise Edition License](./packages/enterprise/LICENSE): free to read,

@@ -17,6 +17,8 @@ export async function startFakeBlueBubbles(opts = {}) {
   const history = [];
   /** @type {any[]} */
   const sent = [];
+  /** @type {any[]} */
+  const contacts = [];
   let n = 1;
 
   const chat = (/** @type {string} */ addr) => ({
@@ -27,7 +29,7 @@ export async function startFakeBlueBubbles(opts = {}) {
     style: 45,
   });
   const message = (
-    /** @type {{ addr: string, text: string, fromMe?: boolean, tempGuid?: string }} */ m,
+    /** @type {{ addr: string, text: string, fromMe?: boolean, tempGuid?: string, at?: number }} */ m,
   ) => ({
     guid: `e2e-msg-${n++}`,
     text: m.text,
@@ -35,7 +37,7 @@ export async function startFakeBlueBubbles(opts = {}) {
     handle: { address: m.addr, service: 'iMessage' },
     chats: [chat(m.addr)],
     attachments: [],
-    dateCreated: Date.now(),
+    dateCreated: m.at ?? Date.now(),
     tempGuid: m.tempGuid ?? null,
   });
 
@@ -100,7 +102,7 @@ export async function startFakeBlueBubbles(opts = {}) {
         );
       }
       if (/^chat\/.+\/read$/.test(path)) return reply(res, null);
-      if (path === 'contact' || path === 'contact/query') return reply(res, []);
+      if (path === 'contact' || path === 'contact/query') return reply(res, contacts);
       if (path.startsWith('message/')) {
         const guid = decodeURIComponent(path.slice('message/'.length));
         return reply(res, history.find((h) => h.guid === guid) ?? null);
@@ -121,8 +123,22 @@ export async function startFakeBlueBubbles(opts = {}) {
       return hooks;
     },
     /** A message the customer sent before Comms was connected (history import). */
-    seed(/** @type {string} */ from, /** @type {string} */ text) {
-      history.push(message({ addr: from, text }));
+    seed(
+      /** @type {string} */ from,
+      /** @type {string} */ text,
+      /** @type {{ fromMe?: boolean, at?: number }} */ opts = {},
+    ) {
+      history.push(message({ addr: from, text, ...opts }));
+    },
+    /** A name in the Mac's address book, so the inbox shows people, not numbers. */
+    contact(/** @type {string} */ address, /** @type {string} */ first, last = '') {
+      contacts.push({
+        phoneNumbers: [{ address }],
+        emails: [],
+        firstName: first,
+        lastName: last,
+        displayName: `${first} ${last}`.trim(),
+      });
     },
     /** A customer texts in now: deliver it like BlueBubbles does. */
     async inbound(/** @type {string} */ from, /** @type {string} */ text) {

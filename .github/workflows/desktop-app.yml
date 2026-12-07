@@ -33,6 +33,10 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+# Attaching installers to a release writes to it; everything else only reads.
+permissions:
+  contents: write
+
 concurrency:
   group: desktop-app-${{ github.ref }}
   cancel-in-progress: true
