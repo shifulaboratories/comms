@@ -188,8 +188,41 @@ export function HealthTab({ health, version }: { health: SystemHealth; version: 
             {!health.schema.upToDate && !health.schema.error && (
               <p className="border-warning/40 bg-warning-muted text-warning mt-1.5 rounded-lg border px-2.5 py-1.5 text-[11.5px] leading-relaxed">
                 This build expects {health.schema.expected} migrations but the database has{' '}
-                {health.schema.applied}. Run <span className="font-mono">pnpm db:migrate</span> —
-                until then, features using the newest columns will error.
+                {health.schema.applied}. Restart Comms (or run{' '}
+                <span className="font-mono">pnpm db:migrate</span>) to finish the upgrade — until
+                then, features using the newest columns will error.
+              </p>
+            )}
+            {health.schema.ahead && (
+              <p className="border-warning/40 bg-warning-muted text-warning mt-1.5 rounded-lg border px-2.5 py-1.5 text-[11.5px] leading-relaxed">
+                This database was upgraded by a newer version of Comms than the one running. Update
+                this server to the latest release.
+              </p>
+            )}
+            {health.schema.lastUpgrade && (
+              <p className="text-muted-foreground mt-1.5 text-[11.5px] leading-relaxed">
+                {health.schema.lastUpgrade.ok === false ? (
+                  <span className="text-destructive">
+                    Upgrade to v{health.schema.lastUpgrade.toVersion} failed and was rolled back
+                    {health.schema.lastUpgrade.error ? `: ${health.schema.lastUpgrade.error}` : ''}.
+                  </span>
+                ) : (
+                  <>
+                    Last upgrade:{' '}
+                    {health.schema.lastUpgrade.fromVersion
+                      ? `v${health.schema.lastUpgrade.fromVersion} → `
+                      : ''}
+                    v{health.schema.lastUpgrade.toVersion},{' '}
+                    {new Date(health.schema.lastUpgrade.at).toLocaleString()}
+                  </>
+                )}
+                {health.schema.lastUpgrade.backupPath && (
+                  <>
+                    {' '}
+                    Backup taken before it:{' '}
+                    <span className="font-mono">{health.schema.lastUpgrade.backupPath}</span>
+                  </>
+                )}
               </p>
             )}
           </div>

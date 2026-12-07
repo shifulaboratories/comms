@@ -1,5 +1,13 @@
 import 'server-only';
-import { asc, eq, inArray, sql, roleGrants, EXPECTED_MIGRATION_COUNT } from '@comms/db';
+import {
+  asc,
+  eq,
+  inArray,
+  sql,
+  roleGrants,
+  EXPECTED_MIGRATION_COUNT,
+  COMMS_VERSION as APP_VERSION,
+} from '@comms/db';
 import { aiProviders, attachments, channelConnections, inboxes, users } from '@comms/db';
 import {
   QUEUE_NAMES,
@@ -15,7 +23,6 @@ import {
 import { db } from '@/server/db';
 import { getSetting, setSetting } from '@/server/settings';
 import { isUpToDate } from '@/lib/version-compare';
-import { version as APP_VERSION } from '../../package.json';
 
 /**
  * Instance-level facts for the admin panel: what version this is, whether the
@@ -125,6 +132,17 @@ export interface SystemHealth {
     expected: number;
     pending: number;
     upToDate: boolean;
+    /** The database was upgraded by a newer Comms than this one. */
+    ahead: boolean;
+    /** The most recent upgrade the migrator recorded, if any. */
+    lastUpgrade: {
+      fromVersion: string | null;
+      toVersion: string;
+      at: string;
+      ok: boolean | null;
+      error: string | null;
+      backupPath: string | null;
+    } | null;
     error: string | null;
   };
   queues: { name: string; waiting: number; active: number; delayed: number; failed: number }[];
@@ -194,7 +212,13 @@ export async function getSystemHealth(): Promise<SystemHealth> {
         failed: counts.failed ?? 0,
       });
     } catch {
-      queues.push({ name: name.replace('comms-', ''), waiting: -1, active: -1, delayed: -1, failed: -1 });
+      queues.push({
+        name: name.replace('comms-', ''),
+        waiting: -1,
+        active: -1,
+        delayed: -1,
+        failed: -1,
+      });
     }
   }
 
@@ -266,9 +290,7 @@ async function getSchemaState(): Promise<SystemHealth['schema']> {
     // is the migration's own timestamp copied from the journal, identical
     // across every database that applies the same build — so reporting it as
     // "last applied" would state a falsehood with a confident face.
-    const res = await db.execute(
-      sql`select count(*)::int as n from drizzle.__drizzle_migrations`,
-    );
+    const res = await db.execute(sql`select count(*)::int as n from drizzle.__drizzle_migrations`);
     const row = (res as unknown as { rows?: { n?: number }[] }).rows?.[0];
     const applied = Number(row?.n ?? 0);
     return {
@@ -276,6 +298,8 @@ async function getSchemaState(): Promise<SystemHealth['schema']> {
       expected,
       pending: Math.max(0, expected - applied),
       upToDate: applied >= expected,
+      ahead: applied > expected,
+      lastUpgrade: await getLastUpgrade(),
       error: null,
     };
   } catch (err) {
@@ -284,8 +308,31 @@ async function getSchemaState(): Promise<SystemHealth['schema']> {
       expected,
       pending: 0,
       upToDate: false,
+      ahead: false,
+      lastUpgrade: null,
       error: (err as Error).message,
     };
+  }
+}
+
+/** Written by the migrator (packages/db/src/upgrade.ts); absent before it existed. */
+async function getLastUpgrade(): Promise<SystemHealth['schema']['lastUpgrade']> {
+  try {
+    const res = await db.execute(sql`
+      select from_version, to_version, coalesce(finished_at, started_at) as at, ok, error, backup_path
+      from drizzle.comms_upgrades order by id desc limit 1`);
+    const r = (res as unknown as { rows?: Record<string, unknown>[] }).rows?.[0];
+    if (!r) return null;
+    return {
+      fromVersion: (r.from_version as string | null) ?? null,
+      toVersion: String(r.to_version),
+      at: new Date(r.at as string).toISOString(),
+      ok: (r.ok as boolean | null) ?? null,
+      error: (r.error as string | null) ?? null,
+      backupPath: (r.backup_path as string | null) ?? null,
+    };
+  } catch {
+    return null;
   }
 }
 

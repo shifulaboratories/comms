@@ -65,6 +65,30 @@ CI runs all of these on every PR — run them locally first:
 - If you changed `packages/db/src/schema`, run `pnpm db:generate` and commit the
   generated migration in `packages/db/migrations`.
 
+## Database changes that survive skipped versions
+
+People update whenever they get round to it, so a server on v0.3 may jump
+straight to v0.9. The migrator runs every pending migration in order inside one
+transaction, takes a backup first when it can, and rolls everything back if any
+step fails (see `packages/db/src/upgrade.ts`). To keep that working:
+
+- **Never edit or delete a migration that has been merged.** Fix it with a new one.
+  Installs that already ran the old one will never see the edit.
+- **Assume the table has rows.** A new `NOT NULL` column needs a `DEFAULT` (or a
+  backfill in the same migration before the constraint).
+- **Don't use a new enum value in a later migration.** Every pending migration
+  runs in one transaction, and Postgres won't let a transaction use an enum value
+  it added. Add the value now; start using it in code.
+- **Keep old clients working.** Add columns, REST fields and MCP tools; don't rename
+  or remove them in the same release that stops writing them.
+- Bump `EXPECTED_MIGRATION_COUNT` in `packages/db/src/migrations-meta.ts`.
+
+CI's **Upgrade from older versions** job puts data in every table at every
+point in the migration history and at every release, then upgrades it to your
+branch. Run it locally with
+`DATABASE_URL=postgres://… scripts/upgrade-test/upgrade-from-releases.sh`
+(it wipes that database).
+
 ## Conventions
 
 - TypeScript everywhere; keep server-only code out of client components.

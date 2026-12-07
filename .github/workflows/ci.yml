@@ -98,3 +98,48 @@ jobs:
         run: pnpm build
       - name: First-run end to end
         run: pnpm test:e2e
+
+  # Updating must be safe however many versions an install skips. Brings real
+  # databases, with data in every table, up to this commit: from every point
+  # in the migration history and from every published release. Also checks
+  # that a failed upgrade rolls back, that two servers booting together take
+  # turns, and that an older build refuses a newer database.
+  # See scripts/upgrade-test/ and packages/db/src/upgrade.ts.
+  upgrade:
+    name: Upgrade from older versions (Postgres ${{ matrix.postgres }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 16: docker compose and most hosted Postgres. 17: Comms for Mac.
+        postgres: [16, 17]
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: comms
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/comms
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/comms
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the release tags
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Build the migrator
+        run: pnpm --filter @comms/db build
+      - name: Upgrade, rollback, lock and downgrade tests
+        run: pnpm vitest run packages/db/test/upgrade.test.ts
+      - name: Upgrade from every point in history and every release
+        run: scripts/upgrade-test/upgrade-from-releases.sh

@@ -1,15 +1,21 @@
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import pg from 'pg';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { upgradeDatabase, UpgradeError } from './upgrade.js';
+import { COMMS_VERSION } from './version.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 /**
- * Apply pending migrations. Runs as the web service's Railway `preDeployCommand`
- * so the schema is up to date before any container starts serving. Retries on
- * boot because Railway private DNS can lag container start by a few seconds.
+ * Bring the database up to this build. Runs before Comms serves anything:
+ * Railway's `preDeployCommand`, the `migrate` service in docker compose, the
+ * Cloudflare container's entrypoint, and Comms for Mac on every start.
+ *
+ * Exit codes: 0 ready; 1 the upgrade failed (and was rolled back);
+ * 3 the database belongs to a newer Comms (see upgrade.ts).
+ *
+ * Only connecting is retried, because Railway's private DNS can lag container
+ * start by a few seconds. A migration that fails won't pass on a retry, and
+ * the database is already back where it was.
  */
 async function main() {
   const connectionString = process.env.DATABASE_URL;
@@ -17,24 +23,33 @@ async function main() {
 
   // migrations folder ships next to the compiled output: dist/../migrations
   const migrationsFolder = join(__dirname, '..', 'migrations');
+  const backupDir = process.env.COMMS_BACKUP_DIR?.trim() || null;
+  const keep = Number.parseInt(process.env.COMMS_BACKUP_KEEP ?? '', 10);
 
+  console.log(`[migrate] Comms ${COMMS_VERSION}`);
   const maxAttempts = 8;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const pool = new pg.Pool({ connectionString, max: 1 });
+  for (let attempt = 1; ; attempt++) {
     try {
-      const db = drizzle(pool);
-      console.log(`[migrate] applying migrations from ${migrationsFolder} (attempt ${attempt})`);
-      await migrate(db, { migrationsFolder });
-      console.log('[migrate] done');
-      await pool.end();
+      const result = await upgradeDatabase({
+        connectionString,
+        migrationsFolder,
+        backupDir,
+        keepBackups: Number.isFinite(keep) && keep > 0 ? keep : 5,
+        allowDowngrade: /^(1|true|yes)$/i.test(process.env.COMMS_ALLOW_DOWNGRADE ?? ''),
+      });
+      if (result.status === 'database-newer') {
+        console.error(`[migrate] ${result.message}`);
+        process.exit(3);
+      }
       return;
     } catch (err) {
-      await pool.end().catch(() => {});
-      const isLast = attempt === maxAttempts;
+      if (err instanceof UpgradeError) {
+        console.error(`[migrate] ${err.message}`);
+        process.exit(1);
+      }
       console.error(`[migrate] attempt ${attempt} failed:`, (err as Error).message);
-      if (isLast) throw err;
-      const delayMs = Math.min(1000 * 2 ** (attempt - 1), 15_000);
-      await new Promise((r) => setTimeout(r, delayMs));
+      if (attempt >= maxAttempts) throw err;
+      await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** (attempt - 1), 15_000)));
     }
   }
 }
