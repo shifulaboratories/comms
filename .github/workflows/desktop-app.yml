@@ -1,8 +1,8 @@
 name: Desktop app
 
 # Builds Comms Desktop, the team app that connects to a Comms server:
-#   Windows  Comms-Desktop-Setup-<v>.exe   (one click, no admin prompt)
-#   Mac      Comms-Desktop-<v>-mac.dmg     (Apple silicon + Intel in one)
+#   Windows  Comms-Desktop-Setup.exe       (one click, no admin prompt)
+#   Mac      Comms-Desktop-Mac.dmg         (Apple silicon + Intel in one)
 #   Linux    .AppImage and .deb
 # and attaches them, with the files the in-app updater reads, to `v*` releases.
 #
@@ -156,26 +156,10 @@ jobs:
             apps/desktop/dist/*.zip
             apps/desktop/dist/*.AppImage
             apps/desktop/dist/*.deb
-            apps/desktop/dist/*.blockmap
             apps/desktop/dist/latest*.yml
 
-      # Copies without the version in their names, so the website and docs
-      # can link straight to releases/latest/download/<name>. The updater keeps
-      # using the versioned files named in latest*.yml.
-      - name: Names for direct download links
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        run: |
-          cd dist
-          case "${{ runner.os }}" in
-            Windows) cp Comms-Desktop-Setup-*.exe Comms-Desktop-Setup.exe ;;
-            macOS) cp Comms-Desktop-*-mac.dmg Comms-Desktop-Mac.dmg ;;
-            Linux)
-              cp Comms-Desktop-*.AppImage Comms-Desktop-Linux.AppImage
-              cp Comms-Desktop-*.deb Comms-Desktop-Linux.deb
-              ;;
-          esac
-
+      # The files have no version in their names (see electron-builder.yml),
+      # so the website links to releases/latest/download/<name>.
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -186,5 +170,4 @@ jobs:
             apps/desktop/dist/*.zip
             apps/desktop/dist/*.AppImage
             apps/desktop/dist/*.deb
-            apps/desktop/dist/*.blockmap
             apps/desktop/dist/latest*.yml

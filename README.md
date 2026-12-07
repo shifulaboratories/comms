@@ -59,8 +59,8 @@ app (or just a browser).
 | You are…                                          | Download                                                         | What it does                                                                                             |
 | ------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Setting up the office Mac (the one with iMessage) | **Comms for Mac**: `Comms-<version>-arm64.dmg` (Intel: `x86_64`) | Runs all of Comms on that Mac: database, iMessage via BlueBubbles, the inbox. [More](apps/mac/README.md) |
-| A teammate on **Windows**                         | **Comms Desktop**: `Comms-Desktop-Setup-<version>.exe`           | The inbox in its own window, with notifications and an unread badge. [More](apps/desktop/README.md)      |
-| A teammate on a **Mac**                           | **Comms Desktop**: `Comms-Desktop-<version>-mac.dmg`             | Same, for Mac                                                                                            |
+| A teammate on **Windows**                         | **Comms Desktop**: `Comms-Desktop-Setup.exe`           | The inbox in its own window, with notifications and an unread badge. [More](apps/desktop/README.md)      |
+| A teammate on a **Mac**                           | **Comms Desktop**: `Comms-Desktop-Mac.dmg`             | Same, for Mac                                                                                            |
 | A teammate on **Linux**                           | **Comms Desktop**: `.AppImage` or `.deb`                         | Same, for Linux                                                                                          |
 
 **New here? Follow the [step-by-step setup guide](docs/setup.md)**: the office Mac first, then

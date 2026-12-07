@@ -2,7 +2,9 @@
 appId: com.shifulaboratories.comms.desktop
 productName: Comms Desktop
 copyright: Copyright © Shifu Laboratories
-artifactName: Comms-Desktop-${version}-${os}-${arch}.${ext}
+# One file per platform, with no version in the name, so the website can link to
+# releases/latest/download/<name>. The update files (latest*.yml) point at these.
+artifactName: Comms-Desktop-${os}.${ext}
 directories:
   output: dist
   buildResources: resources
@@ -31,7 +33,9 @@ nsis:
   createDesktopShortcut: always
   createStartMenuShortcut: true
   shortcutName: Comms
-  artifactName: Comms-Desktop-Setup-${version}.${ext}
+  artifactName: Comms-Desktop-Setup.${ext}
+  # Updates download the whole installer; no .blockmap files on the release.
+  differentialPackage: false
 
 mac:
   category: public.app-category.business
@@ -42,6 +46,7 @@ mac:
     - target: zip
       arch: [universal]
   icon: resources/icon.png
+  artifactName: Comms-Desktop-Mac.${ext}
   hardenedRuntime: true
   entitlements: resources/entitlements.mac.plist
   entitlementsInherit: resources/entitlements.mac.plist
@@ -52,7 +57,8 @@ mac:
       - _comms._tcp
 dmg:
   title: Comms Desktop
-  artifactName: Comms-Desktop-${version}-mac.${ext}
+  artifactName: Comms-Desktop-Mac.${ext}
+  writeUpdateInfo: false
 
 linux:
   target:
@@ -60,6 +66,7 @@ linux:
       arch: [x64]
     - target: deb
       arch: [x64]
+  artifactName: Comms-Desktop-Linux.${ext}
   category: Office
   icon: resources/icon.png
   synopsis: Your team's Comms inbox
