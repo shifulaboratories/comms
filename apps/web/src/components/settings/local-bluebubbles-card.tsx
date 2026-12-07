@@ -14,7 +14,14 @@ import { connectLocalBlueBubbles } from '@/server/actions/connections';
  * BlueBubbles on this Mac. Everything the wizard asks for is known, so this is
  * one button. The wizard stays one click away for a BlueBubbles on another Mac.
  */
-export function LocalBlueBubblesCard({ serverUrl }: { serverUrl: string }) {
+export function LocalBlueBubblesCard({
+  serverUrl,
+  connected = false,
+}: {
+  serverUrl: string;
+  /** Already connected: show the finished state (also what a refresh lands on). */
+  connected?: boolean;
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [name, setName] = useState('iMessage');
@@ -33,7 +40,7 @@ export function LocalBlueBubblesCard({ serverUrl }: { serverUrl: string }) {
     });
   }
 
-  if (done) {
+  if (done || connected) {
     return (
       <div className="border-border-strong bg-surface space-y-3 rounded-xl border p-4 text-[13.5px] leading-relaxed shadow-sm">
         <div className="flex items-center gap-2 font-semibold">

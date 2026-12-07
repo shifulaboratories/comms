@@ -445,16 +445,17 @@ Open http://localhost:3000 and complete the setup wizard to create your admin ac
 
 ### Useful scripts
 
-| Command                   | Description                                               |
-| ------------------------- | --------------------------------------------------------- |
-| `pnpm build`              | Build all packages and apps                               |
-| `pnpm dev`                | Run web + worker in watch mode                            |
-| `pnpm db:generate`        | Generate a Drizzle migration from schema changes          |
-| `pnpm db:migrate`         | Apply pending migrations                                  |
-| `pnpm db:studio`          | Open Drizzle Studio                                       |
-| `pnpm typecheck`          | Type-check the whole repo                                 |
-| `pnpm test`               | Run the unit test suite (Vitest)                          |
-| `./scripts/smoke-test.sh` | Boot the full Docker stack and verify it comes up healthy |
+| Command                   | Description                                                                                              |
+| ------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `pnpm build`              | Build all packages and apps                                                                              |
+| `pnpm dev`                | Run web + worker in watch mode                                                                           |
+| `pnpm db:generate`        | Generate a Drizzle migration from schema changes                                                         |
+| `pnpm db:migrate`         | Apply pending migrations                                                                                 |
+| `pnpm db:studio`          | Open Drizzle Studio                                                                                      |
+| `pnpm typecheck`          | Type-check the whole repo                                                                                |
+| `pnpm test`               | Run the unit test suite (Vitest)                                                                         |
+| `./scripts/smoke-test.sh` | Boot the full Docker stack and verify it comes up healthy                                                |
+| `pnpm test:e2e`           | After `pnpm build`, with an empty database: walk setup, invite, join, send, receive and MCP in a browser |
 
 ## Roadmap
 

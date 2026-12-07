@@ -16,18 +16,33 @@ export default async function JoinPage({ params }: { params: Promise<{ token: st
     getOrgSettings(),
   ]);
   const workspace = org.orgName || 'Comms';
-  const state = invite ? inviteState(invite) : 'expired';
+  const state = invite ? inviteState(invite) : 'unknown';
 
   if (!invite || state !== 'pending') {
+    // A link pasted from Slack or email often loses its last characters, and an
+    // admin can cancel an invite: neither is "expired", so say what happened.
+    const copy = {
+      accepted: {
+        title: 'You’re already set up',
+        subtitle:
+          'This invite was used to create an account. Sign in with that email and password.',
+      },
+      revoked: {
+        title: 'This invite was cancelled',
+        subtitle: 'Ask whoever invited you for a new link.',
+      },
+      expired: {
+        title: 'This invite has expired',
+        subtitle: 'Invite links work once, for two weeks. Ask whoever invited you for a new one.',
+      },
+      unknown: {
+        title: 'This invite link doesn’t work',
+        subtitle:
+          'Check that you copied the whole link, or ask whoever invited you to send it again.',
+      },
+    }[state === 'pending' ? 'unknown' : state];
     return (
-      <AuthShell
-        title={state === 'accepted' ? 'You’re already set up' : 'This invite has expired'}
-        subtitle={
-          state === 'accepted'
-            ? 'This invite was used to create an account. Sign in with that email and password.'
-            : 'Invite links work once, for two weeks. Ask whoever invited you for a new one.'
-        }
-      >
+      <AuthShell title={copy.title} subtitle={copy.subtitle}>
         <Link
           href="/login"
           className="bg-primary text-primary-foreground block w-full rounded-md px-4 py-2 text-center text-sm font-medium hover:opacity-90"
