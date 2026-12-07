@@ -28,6 +28,8 @@ struct MenuContent: View {
                 Text(message).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
 
+            UpdateBanner()
+
             Divider()
 
             if model.isRunning {
@@ -196,5 +198,40 @@ struct MenuLink: View {
         }
         .buttonStyle(.plain)
         .padding(.vertical, 2)
+    }
+}
+
+/// Shown in the menu only when there is something to say about updates.
+struct UpdateBanner: View {
+    @EnvironmentObject var updater: Updater
+
+    var body: some View {
+        switch updater.state {
+        case .available(let release):
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Comms \(release.version) is available", systemImage: "arrow.down.circle.fill")
+                    .font(.callout.weight(.semibold))
+                Text("Installing restarts Comms for about a minute. Your messages and settings stay.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button("Install and restart") { Task { await updater.install() } }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    Button("What's new") { NSWorkspace.shared.open(release.notesURL) }
+                        .controlSize(.small)
+                }
+            }
+            .padding(10)
+            .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+        case .downloading:
+            HStack { ProgressView().controlSize(.small); Text("Downloading the update…").font(.callout) }
+        case .installing:
+            HStack { ProgressView().controlSize(.small); Text("Installing. Comms will restart…").font(.callout) }
+        case .failed(let message):
+            Text(message).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+        default:
+            EmptyView()
+        }
     }
 }

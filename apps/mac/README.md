@@ -89,6 +89,18 @@ while you work on the Swift side. CI (`.github/workflows/mac-app.yml`) builds
 arm64 and Intel disk images, runs the self-test on each, and attaches them to
 `v*` releases.
 
+### Updates
+
+The app checks GitHub Releases on launch and every six hours (Settings →
+Updates can switch that off) and shows **Comms x.y.z is available** in the
+menu. Nothing installs until someone clicks **Install and restart**. The app
+then downloads the disk image for this Mac's chip, checks GitHub's SHA-256 for
+it, its code signature, its bundle id and version, and (when this copy is
+Developer ID signed) that the same team signed it. It quits Comms cleanly,
+swaps the app, and opens the new one. Data is outside the app, so it carries
+over; the replaced app stays in `Application Support/Comms/previous/` for a
+manual roll back. Log: `~/Library/Logs/Comms/update.log`.
+
 ### Signing and notarization
 
 Without a Developer ID the app is signed ad hoc. It works, but the first launch
