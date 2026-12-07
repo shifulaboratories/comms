@@ -82,5 +82,8 @@ Signing is optional and switches on when the secrets exist:
   base64 and `WINDOWS_CERTIFICATE_PASSWORD`), or Azure Trusted Signing
   (secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`;
   variables `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`,
-  `AZURE_SIGNING_PROFILE`, `AZURE_SIGNING_PUBLISHER`). Signed installers skip
-  the SmartScreen warning.
+  `AZURE_SIGNING_PROFILE`, `AZURE_SIGNING_PUBLISHER`). Signed installers show
+  your name as publisher; SmartScreen can still warn on a new version until it
+  has enough downloads.
+
+Step-by-step account setup and where to paste each value: [docs/signing.md](../../docs/signing.md).
