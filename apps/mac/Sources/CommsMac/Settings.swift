@@ -29,6 +29,10 @@ struct AppSettings: Codable, Equatable {
     var tunnelToken: String?
     var tunnelHostname: String?
 
+    /// The Comms for Mac version that last started successfully. A different
+    /// version starting means an update: back up the database first.
+    var lastRunVersion: String?
+
     enum RemoteAccess: String, Codable {
         case off
         /// A free, temporary https://….trycloudflare.com address.

@@ -121,6 +121,14 @@ Nothing here needs Railway, Supabase or an S3 bucket.
 `~/Library/Application Support/Comms` (database, files, settings), and Time Machine copies it from
 a point-in-time snapshot, which Postgres restores from cleanly.
 
+## Updating
+
+One click on the Mac (menu bar → **Install update and restart**), one command on Docker
+(`docker compose pull && docker compose up -d`), automatic on Railway. Skipping versions is
+fine: the database is backed up, then every change in between is applied in one go and rolled
+back if anything fails. Admins see when a new version is out, with its release notes. Details
+for every setup: **[docs/updating.md](docs/updating.md)**.
+
 ## Other ways to host it
 
 Prefer the cloud, or want the inbox to keep serving while the office Mac is offline? Comms runs

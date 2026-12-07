@@ -67,7 +67,12 @@ export class CommsWeb extends Container<Env> {
     super(ctx, env);
     // The web container sleeps when idle; the always-on CommsWorker container
     // runs the queues, so the web server must not start its own.
-    this.envVars = { ...containerEnv(env), PORT: '3000', COMMS_WORKER: 'separate' };
+    this.envVars = {
+      ...containerEnv(env),
+      PORT: '3000',
+      COMMS_WORKER: 'separate',
+      COMMS_INSTALL: 'cloudflare',
+    };
   }
 }
 
@@ -92,7 +97,7 @@ export class CommsWorker extends Container<Env> {
 }
 
 // One web and one worker instance, matching `numReplicas: 1` on Railway —
-// migrations run on web boot and assume nothing else is booting alongside.
+// migrations run on web boot (an advisory lock makes concurrent boots take turns).
 const SINGLETON = 'comms';
 
 export default {

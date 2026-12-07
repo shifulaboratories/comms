@@ -1,8 +1,17 @@
-# One-command local stack for Comms: Postgres + Redis + MinIO (S3) + Comms.
+# One-command stack for Comms: Postgres + Redis + MinIO (S3) + Comms.
 # The web service also runs the background worker (single-process mode).
 #
-#   docker compose up --build
+#   docker compose up -d
 #   → open http://localhost:3000 and run the setup wizard
+#
+# Updating, from any older version:
+#
+#   docker compose pull && docker compose up -d
+#
+# The migrate step backs up the database to ./backups, then applies every
+# pending migration in one transaction (rolled back if anything fails).
+# Pin a version with COMMS_TAG=0.2.0 in a .env file next to this one; build
+# from this checkout instead with `docker compose up --build`.
 #
 # Note: no APP_SECRET is set — the app generates and stores one on first boot,
 # demonstrating the minimal-config setup. Attachments use the bundled MinIO.
@@ -11,7 +20,7 @@ x-app: &app
   build:
     context: .
     dockerfile: Dockerfile
-  image: comms:local
+  image: ghcr.io/shifulaboratories/comms:${COMMS_TAG:-latest}
   environment: &app-env
     NODE_ENV: production
     DATABASE_URL: postgres://postgres:postgres@postgres:5432/comms
@@ -75,6 +84,11 @@ services:
   migrate:
     <<: *app
     command: ['node', 'packages/db/dist/migrate.js']
+    environment:
+      <<: *app-env
+      COMMS_BACKUP_DIR: /backups
+    volumes:
+      - ./backups:/backups
     depends_on:
       postgres:
         condition: service_healthy

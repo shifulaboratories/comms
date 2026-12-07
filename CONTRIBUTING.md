@@ -89,6 +89,18 @@ branch. Run it locally with
 `DATABASE_URL=postgres://… scripts/upgrade-test/upgrade-from-releases.sh`
 (it wipes that database).
 
+## Cutting a release
+
+1. Bump the version in `package.json`, `apps/desktop/package.json` and
+   `PACKAGE_VERSION` in `packages/db/src/version.ts` (a test checks they agree).
+   Raise `MIN_DESKTOP_VERSION` (server) or `MIN_SERVER_VERSION`
+   (`apps/desktop/src/servers.js`) only when one side truly needs the other's new version.
+2. Merge, then publish a GitHub release tagged `vX.Y.Z`. CI builds the Mac app, the team
+   app and the server image (`ghcr.io/shifulaboratories/comms`), and refuses a tag that
+   doesn't match `package.json`.
+3. Write the release notes for someone deciding whether to update. They appear in the
+   admin panel of every server older than the release.
+
 ## Conventions
 
 - TypeScript everywhere; keep server-only code out of client components.
