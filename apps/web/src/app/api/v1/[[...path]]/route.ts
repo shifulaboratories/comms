@@ -21,7 +21,7 @@ import {
   updateWebhook,
   webhookDeliveries,
 } from '@/server/actions/apps';
-import { version } from '../../../../../package.json';
+import { COMMS_VERSION as version } from '@comms/db';
 
 /**
  * Comms REST API v1.

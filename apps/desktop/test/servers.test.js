@@ -91,3 +91,45 @@ test('a pasted link to a page opens that page after connecting', () => {
   assert.equal(routeFrom('https://inbox.acme.com/'), null);
   assert.equal(routeFrom('https://inbox.acme.com/api/health'), null);
 });
+
+const {
+  compareVersions,
+  compatibility,
+  serverInfo,
+  MIN_SERVER_VERSION,
+} = require('../src/servers');
+
+test('versions compare as numbers, pre-releases below their release', () => {
+  assert.ok(compareVersions('0.10.0', '0.9.3') > 0);
+  assert.equal(compareVersions('v1.2.0', '1.2'), 0);
+  assert.ok(compareVersions('1.0.0-rc.1', '1.0.0') < 0);
+});
+
+test('the app and server agree, or one of them is told to update', () => {
+  assert.equal(compatibility('0.2.0', { version: '0.2.0', minDesktopVersion: '0.1.0' }), 'ok');
+  assert.equal(
+    compatibility('0.1.0', { version: '0.5.0', minDesktopVersion: '0.3.0' }),
+    'update-app',
+  );
+  assert.equal(
+    compatibility('9.0.0', { version: '0.0.1', minDesktopVersion: '0.0.1' }),
+    'update-server',
+  );
+  assert.equal(
+    compatibility('0.1.0', { version: MIN_SERVER_VERSION, minDesktopVersion: '0.1.0' }),
+    'ok',
+  );
+});
+
+test('a server from before the handshake counts as 0.1.0', async () => {
+  /** @type {any} */
+  const fetchImpl = async () =>
+    new Response(JSON.stringify({ status: 'ok', service: 'comms-web' }));
+  assert.deepEqual(await serverInfo('http://x', { fetchImpl }), {
+    version: '0.1.0',
+    minDesktopVersion: '0.1.0',
+  });
+  /** @type {any} */
+  const notComms = async () => new Response(JSON.stringify({ ok: true }));
+  assert.equal(await serverInfo('http://x', { fetchImpl: notComms }), null);
+});

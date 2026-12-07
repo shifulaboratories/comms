@@ -7,7 +7,7 @@ import { handleBody, RPC } from '@/server/mcp/protocol';
 import { ALL_TOOLS as TOOLS } from '@/server/mcp/app-tools';
 import { PROMPTS } from '@/server/mcp/prompts';
 import type { Access } from '@/lib/access';
-import { version } from '../../../../package.json';
+import { COMMS_VERSION as version } from '@comms/db';
 
 /**
  * Comms as an MCP server — Streamable HTTP transport, stateless JSON mode.

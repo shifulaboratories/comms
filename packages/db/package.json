@@ -15,6 +15,10 @@
     "./query": {
       "types": "./dist/schema/query.d.ts",
       "import": "./dist/schema/query.js"
+    },
+    "./version": {
+      "types": "./dist/version.d.ts",
+      "import": "./dist/version.js"
     }
   },
   "main": "./dist/index.js",

@@ -1,0 +1,129 @@
+{
+  "rest": [
+    "DELETE /webhooks/:webhookId",
+    "GET /contacts/:contactId",
+    "GET /contacts/:contactId/apps",
+    "GET /conversations",
+    "GET /conversations/:conversationId",
+    "GET /conversations/:conversationId/apps",
+    "GET /conversations/search",
+    "GET /inboxes",
+    "GET /macros",
+    "GET /me",
+    "GET /overview",
+    "GET /tags",
+    "GET /teammates",
+    "GET /webhooks",
+    "GET /webhooks/:webhookId/deliveries",
+    "PATCH /contacts/:contactId",
+    "PATCH /conversations/:conversationId",
+    "PATCH /webhooks/:webhookId",
+    "POST /conversations",
+    "POST /conversations/:conversationId/draft",
+    "POST /conversations/:conversationId/follow-up",
+    "POST /conversations/:conversationId/macros",
+    "POST /conversations/:conversationId/messages",
+    "POST /conversations/:conversationId/notes",
+    "POST /conversations/:conversationId/tags",
+    "POST /conversations/bulk",
+    "POST /webhooks",
+    "POST /webhooks/:webhookId/rotate-secret",
+    "POST /webhooks/:webhookId/test"
+  ],
+  "mcp": {
+    "add_internal_note": {
+      "params": ["body", "conversationId"],
+      "required": ["body", "conversationId"]
+    },
+    "apply_macro": {
+      "params": ["conversationId", "macroId", "send"],
+      "required": ["conversationId", "macroId"]
+    },
+    "bulk_update_conversations": {
+      "params": ["assignee", "conversationIds", "priority", "snoozedUntil", "status"],
+      "required": ["conversationIds"]
+    },
+    "draft_reply": {
+      "params": ["body", "conversationId", "replace", "share"],
+      "required": ["body", "conversationId"]
+    },
+    "get_contact": {
+      "params": ["contactId", "conversationId"],
+      "required": []
+    },
+    "get_conversation": {
+      "params": ["conversationId", "messageLimit"],
+      "required": ["conversationId"]
+    },
+    "inbox_overview": {
+      "params": [],
+      "required": []
+    },
+    "list_conversations": {
+      "params": [
+        "assignee",
+        "inboxId",
+        "kind",
+        "limit",
+        "priority",
+        "slaBreached",
+        "status",
+        "tag",
+        "unreadOnly"
+      ],
+      "required": []
+    },
+    "list_inboxes": {
+      "params": [],
+      "required": []
+    },
+    "list_macros": {
+      "params": [],
+      "required": []
+    },
+    "list_tags": {
+      "params": [],
+      "required": []
+    },
+    "list_teammates": {
+      "params": [],
+      "required": []
+    },
+    "lookup_customer": {
+      "params": ["contactId", "conversationId", "fresh"],
+      "required": []
+    },
+    "search_conversations": {
+      "params": ["query"],
+      "required": ["query"]
+    },
+    "send_reply": {
+      "params": ["body", "conversationId", "scheduledFor"],
+      "required": ["body", "conversationId"]
+    },
+    "set_follow_up": {
+      "params": ["at", "conversationId"],
+      "required": ["at", "conversationId"]
+    },
+    "start_conversation": {
+      "params": ["address", "body", "inboxId"],
+      "required": ["address", "body"]
+    },
+    "tag_conversation": {
+      "params": ["add", "conversationId", "remove"],
+      "required": ["conversationId"]
+    },
+    "update_contact": {
+      "params": ["company", "contactId", "conversationId", "fact", "name", "notes"],
+      "required": []
+    },
+    "update_conversation": {
+      "params": ["assignee", "conversationId", "priority", "snoozedUntil", "status"],
+      "required": ["conversationId"]
+    },
+    "whoami": {
+      "params": [],
+      "required": []
+    }
+  }
+}

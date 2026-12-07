@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'"
+    />
+    <title>Comms</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <img class="logo" src="../../resources/icon.png" alt="" />
+      <h1>Your team’s Comms server needs an update</h1>
+      <p>
+        Comms at <code id="server"></code> is on version <code id="serverVersion"></code>. This
+        app needs version <code id="needed"></code> or newer.
+      </p>
+      <p>
+        Ask whoever runs Comms to update it. On the office Mac that’s one click: the Comms icon in
+        the menu bar → <b>Install update and restart</b>. The update keeps all your conversations.
+      </p>
+      <div class="row">
+        <button class="primary" id="retry">Check again</button>
+        <button id="anyway">Open it anyway</button>
+        <button id="change">Use a different address</button>
+      </div>
+    </main>
+    <script src="outdated.js"></script>
+  </body>
+</html>
