@@ -110,8 +110,8 @@ jobs:
           path: apps/mac/build/Comms-*.dmg
           if-no-files-found: error
 
-      # A copy without the version in its name, so the website and docs can
-      # link straight to releases/latest/download/<name>.
+      # Renamed without the version, so the website, docs and the app's own
+      # updater can find it at releases/latest/download/<name>.
       - name: Name for direct download links
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
@@ -119,11 +119,11 @@ jobs:
             arm64) name=Comms-for-Mac-Apple-Silicon.dmg ;;
             *) name=Comms-for-Mac-Intel.dmg ;;
           esac
-          cp apps/mac/build/Comms-*.dmg "apps/mac/build/$name"
+          mv apps/mac/build/Comms-*-*.dmg "apps/mac/build/$name"
 
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            apps/mac/build/Comms-*.dmg
+            apps/mac/build/Comms-for-Mac-*.dmg

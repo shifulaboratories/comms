@@ -18,8 +18,8 @@ From the [latest release](https://github.com/shifulaboratories/comms/releases/la
 
 | Computer | File                                | Then                                                               |
 | -------- | ----------------------------------- | ------------------------------------------------------------------ |
-| Windows  | `Comms-Desktop-Setup-<version>.exe` | Double-click. It installs and opens; no admin password.            |
-| Mac      | `Comms-Desktop-<version>-mac.dmg`   | Drag Comms Desktop to Applications and open it.                    |
+| Windows  | `Comms-Desktop-Setup.exe` | Double-click. It installs and opens; no admin password.            |
+| Mac      | `Comms-Desktop-Mac.dmg`   | Drag Comms Desktop to Applications and open it.                    |
 | Linux    | `.AppImage` (any distro) or `.deb`  | Make the AppImage executable and run it, or `apt install ./….deb`. |
 
 On first launch it lists the Comms servers it finds on your network (Comms
