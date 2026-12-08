@@ -220,6 +220,14 @@ they're on the same Wi-Fi, or takes the link from their invite, and updates itse
 **Why Windows doesn't run the server:** iMessage only works on a Mac, so the Mac that sends your
 iMessages is the natural home for Comms. Windows and Linux computers connect to it.
 
+## Updating
+
+One click on the Mac (menu bar → **Install update and restart**), one command on Docker
+(`docker compose pull && docker compose up -d`), automatic on Railway. Skipping versions is
+fine: the database is backed up, then every change in between is applied in one go and rolled
+back if anything fails. Admins see when a new version is out, with its release notes. Details
+for every setup: **[docs/updating.md](docs/updating.md)**.
+
 ## Other ways to host it
 
 Prefer the cloud, or want the inbox to keep serving while the office Mac is offline? Comms runs

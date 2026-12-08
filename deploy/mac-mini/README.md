@@ -109,6 +109,9 @@ cd ~/comms && git pull && pnpm install && pnpm build
 launchctl kickstart -k gui/$(id -u)/com.comms.server
 ```
 
+The database upgrades itself on start, from any older version. See
+[docs/updating.md](../../docs/updating.md) for backups and rolling back.
+
 ## Troubleshooting
 
 - **"BlueBubbles is unreachable"** → is BlueBubbles Server open and running? Try

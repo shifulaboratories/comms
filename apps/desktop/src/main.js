@@ -23,7 +23,15 @@ const {
   dialog,
 } = require('electron');
 const { SettingsStore } = require('./settings');
-const { resolveServer, discover, isComms, routeFrom } = require('./servers');
+const {
+  resolveServer,
+  discover,
+  isComms,
+  routeFrom,
+  serverInfo,
+  compatibility,
+  MIN_SERVER_VERSION,
+} = require('./servers');
 
 const isMac = process.platform === 'darwin';
 const isWindows = process.platform === 'win32';
@@ -158,6 +166,36 @@ function sameOrigin(url) {
 function openServer(origin, route = '/inbox') {
   clearRetry();
   win?.loadURL(new URL(route, origin).toString());
+  void checkVersions(origin, route);
+}
+
+/** Servers this session chose to open even though they're older than we'd like. */
+const openedAnyway = new Set();
+
+/**
+ * Check this app and the server can work together. A server that is too old
+ * gets a plain explanation instead of a broken inbox; an app that is too old
+ * fetches its update straight away (the page shows an "Update now" bar).
+ *
+ * @param {string} origin @param {string} route
+ */
+async function checkVersions(origin, route) {
+  const info = await serverInfo(origin);
+  if (!info || settings.data.serverUrl !== origin) return;
+  const verdict = compatibility(app.getVersion(), info);
+  if (verdict === 'update-server' && !openedAnyway.has(origin)) {
+    win?.loadFile(path.join(PAGES, 'outdated.html'), {
+      query: {
+        who: 'server',
+        server: origin,
+        route,
+        serverVersion: info.version,
+        needed: MIN_SERVER_VERSION,
+      },
+    });
+  } else if (verdict === 'update-app') {
+    checkForUpdates(false);
+  }
 }
 
 function showConnect() {
@@ -396,6 +434,37 @@ async function checkForUpdates(interactive) {
   }
 }
 
+/**
+ * "Update now": fetch the latest and restart into it. Where this copy can't
+ * update itself (a .deb install, an unsigned Mac build), open the download page.
+ */
+async function updateNow() {
+  const releases = 'https://github.com/shifulaboratories/comms/releases/latest';
+  if (!updater) {
+    await shell.openExternal(releases);
+    return;
+  }
+  try {
+    const result = await updater.checkForUpdates();
+    if (!result?.isUpdateAvailable) {
+      await dialog.showMessageBox({
+        message: `Comms is up to date (version ${app.getVersion()}).`,
+      });
+      return;
+    }
+    await updater.downloadUpdate();
+    updater.quitAndInstall();
+  } catch (err) {
+    const { response } = await dialog.showMessageBox({
+      type: 'warning',
+      message: "Comms couldn't update itself.",
+      detail: `${String(err)}\n\nYou can download the new version and install it over this one.`,
+      buttons: ['Open download page', 'Not now'],
+    });
+    if (response === 0) await shell.openExternal(releases);
+  }
+}
+
 // ─── Messages from the pages ─────────────────────────────────────────────────
 
 // From the Comms web app (see preload.js).
@@ -404,6 +473,18 @@ ipcMain.on('comms:badge', (e, count) => {
 });
 ipcMain.on('comms:focus', (e) => {
   if (e.sender === win?.webContents) showWindow();
+});
+ipcMain.on('comms:version', (e) => {
+  e.returnValue = app.getVersion();
+});
+ipcMain.on('comms:update', (e) => {
+  if (e.sender === win?.webContents) void updateNow();
+});
+ipcMain.handle('connect:open-anyway', (e, route) => {
+  const server = settings.data.serverUrl;
+  if (!fromOwnPage(e) || !server) return;
+  openedAnyway.add(server);
+  openServer(server, typeof route === 'string' && route.startsWith('/') ? route : '/inbox');
 });
 
 // From the connect and offline screens (local files only).

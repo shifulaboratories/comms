@@ -1,5 +1,14 @@
 import 'server-only';
-import { asc, eq, inArray, sql, roleGrants, EXPECTED_MIGRATION_COUNT } from '@comms/db';
+import {
+  asc,
+  eq,
+  inArray,
+  sql,
+  roleGrants,
+  EXPECTED_MIGRATION_COUNT,
+  COMMS_VERSION as APP_VERSION,
+  compareVersions,
+} from '@comms/db';
 import { aiProviders, attachments, channelConnections, inboxes, users } from '@comms/db';
 import {
   QUEUE_NAMES,
@@ -15,7 +24,6 @@ import {
 import { db } from '@/server/db';
 import { getSetting, setSetting } from '@/server/settings';
 import { isUpToDate } from '@/lib/version-compare';
-import { version as APP_VERSION } from '../../package.json';
 
 /**
  * Instance-level facts for the admin panel: what version this is, whether the
@@ -30,6 +38,19 @@ const REPO = 'shifulaboratories/comms';
 const VERSION_CACHE_KEY = 'version_check';
 const VERSION_CACHE_MS = 6 * 60 * 60 * 1000;
 
+/** How this server was installed, which decides how it updates. */
+export type { InstallType } from '@/lib/update-steps';
+import { detectInstall, type InstallType } from '@/lib/update-steps';
+
+/** One release newer than this server, for "what's new since your version". */
+export interface ReleaseNote {
+  tag: string;
+  name: string | null;
+  url: string;
+  publishedAt: string | null;
+  body: string;
+}
+
 export interface VersionInfo {
   current: string;
   /** Newest published release tag, or null when none exist / check failed. */
@@ -39,6 +60,9 @@ export interface VersionInfo {
   checkedAt: string | null;
   /** Human note when latest is null ("no releases yet", "couldn't reach GitHub"). */
   note: string | null;
+  /** Every release newer than this one, newest first: a jump of several versions shows all of them. */
+  newer: ReleaseNote[];
+  install: InstallType;
 }
 
 interface VersionCache {
@@ -46,46 +70,66 @@ interface VersionCache {
   latestUrl: string | null;
   note: string | null;
   checkedAt: string;
+  releases?: ReleaseNote[];
 }
 
-export async function getVersionInfo(force = false): Promise<VersionInfo> {
-  let cached = await getSetting<VersionCache>(VERSION_CACHE_KEY);
-  const stale =
-    !cached?.checkedAt || Date.now() - new Date(cached.checkedAt).getTime() > VERSION_CACHE_MS;
+interface GithubRelease {
+  tag_name?: string;
+  name?: string | null;
+  html_url?: string;
+  published_at?: string | null;
+  body?: string | null;
+  draft?: boolean;
+  prerelease?: boolean;
+}
 
-  if (force || stale) {
-    const fresh: VersionCache = {
-      latest: null,
-      latestUrl: null,
-      note: null,
-      checkedAt: new Date().toISOString(),
-    };
-    try {
-      const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-        headers: { Accept: 'application/vnd.github+json' },
-        signal: AbortSignal.timeout(6000),
-        cache: 'no-store',
-      });
-      if (res.status === 404) {
-        fresh.note = 'No releases published yet.';
-      } else if (!res.ok) {
-        fresh.note = `GitHub answered HTTP ${res.status}.`;
-      } else {
-        const data = (await res.json()) as { tag_name?: string; html_url?: string };
-        fresh.latest = data.tag_name ?? null;
-        fresh.latestUrl = data.html_url ?? null;
-      }
-    } catch {
-      fresh.note = 'Could not reach GitHub to check.';
+const MAX_NOTES = 12;
+const MAX_BODY = 6000;
+
+async function refreshVersionCache(cached: VersionCache | null): Promise<VersionCache> {
+  const fresh: VersionCache = {
+    latest: null,
+    latestUrl: null,
+    note: null,
+    checkedAt: new Date().toISOString(),
+    releases: [],
+  };
+  try {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=30`, {
+      headers: { Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(6000),
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      fresh.note = `GitHub answered HTTP ${res.status}.`;
+    } else {
+      const published = ((await res.json()) as GithubRelease[])
+        .filter((r) => !r.draft && !r.prerelease && r.tag_name)
+        .sort((a, b) => compareVersions(b.tag_name!, a.tag_name!));
+      if (published.length === 0) fresh.note = 'No releases published yet.';
+      fresh.latest = published[0]?.tag_name ?? null;
+      fresh.latestUrl = published[0]?.html_url ?? null;
+      fresh.releases = published.slice(0, MAX_NOTES).map((r) => ({
+        tag: r.tag_name!,
+        name: r.name ?? null,
+        url: r.html_url ?? `https://github.com/${REPO}/releases/tag/${r.tag_name}`,
+        publishedAt: r.published_at ?? null,
+        body: (r.body ?? '').slice(0, MAX_BODY),
+      }));
     }
-    // A failed check must not erase a previous good answer.
-    cached =
-      fresh.latest === null && cached?.latest
-        ? { ...cached, note: fresh.note, checkedAt: fresh.checkedAt }
-        : fresh;
-    await setSetting(VERSION_CACHE_KEY, cached);
+  } catch {
+    fresh.note = 'Could not reach GitHub to check.';
   }
+  // A failed check must not erase a previous good answer.
+  const next =
+    fresh.latest === null && cached?.latest
+      ? { ...cached, note: fresh.note, checkedAt: fresh.checkedAt }
+      : fresh;
+  await setSetting(VERSION_CACHE_KEY, next);
+  return next;
+}
 
+function toVersionInfo(cached: VersionCache | null): VersionInfo {
   const latest = cached?.latest ?? null;
   return {
     current: APP_VERSION,
@@ -94,7 +138,36 @@ export async function getVersionInfo(force = false): Promise<VersionInfo> {
     upToDate: latest ? isUpToDate(APP_VERSION, latest) : null,
     checkedAt: cached?.checkedAt ?? null,
     note: cached?.note ?? null,
+    newer: (cached?.releases ?? []).filter((r) => compareVersions(r.tag, APP_VERSION) > 0),
+    install: detectInstall(),
   };
+}
+
+export async function getVersionInfo(force = false): Promise<VersionInfo> {
+  let cached = (await getSetting<VersionCache>(VERSION_CACHE_KEY)) ?? null;
+  const stale =
+    !cached?.checkedAt || Date.now() - new Date(cached.checkedAt).getTime() > VERSION_CACHE_MS;
+  if (force || stale) cached = await refreshVersionCache(cached);
+  return toVersionInfo(cached);
+}
+
+let refreshing: Promise<unknown> | null = null;
+
+/**
+ * For every page load (the admins' "update available" strip): answers from
+ * the cache at once and refreshes it in the background when stale, so a slow
+ * GitHub never slows the inbox.
+ */
+export async function getCachedVersionInfo(): Promise<VersionInfo> {
+  const cached = (await getSetting<VersionCache>(VERSION_CACHE_KEY).catch(() => null)) ?? null;
+  const stale =
+    !cached?.checkedAt || Date.now() - new Date(cached.checkedAt).getTime() > VERSION_CACHE_MS;
+  if (stale && !refreshing) {
+    refreshing = refreshVersionCache(cached)
+      .catch(() => {})
+      .finally(() => (refreshing = null));
+  }
+  return toVersionInfo(cached);
 }
 
 // ---- Health -----------------------------------------------------------------
@@ -125,6 +198,17 @@ export interface SystemHealth {
     expected: number;
     pending: number;
     upToDate: boolean;
+    /** The database was upgraded by a newer Comms than this one. */
+    ahead: boolean;
+    /** The most recent upgrade the migrator recorded, if any. */
+    lastUpgrade: {
+      fromVersion: string | null;
+      toVersion: string;
+      at: string;
+      ok: boolean | null;
+      error: string | null;
+      backupPath: string | null;
+    } | null;
     error: string | null;
   };
   queues: { name: string; waiting: number; active: number; delayed: number; failed: number }[];
@@ -194,7 +278,13 @@ export async function getSystemHealth(): Promise<SystemHealth> {
         failed: counts.failed ?? 0,
       });
     } catch {
-      queues.push({ name: name.replace('comms-', ''), waiting: -1, active: -1, delayed: -1, failed: -1 });
+      queues.push({
+        name: name.replace('comms-', ''),
+        waiting: -1,
+        active: -1,
+        delayed: -1,
+        failed: -1,
+      });
     }
   }
 
@@ -266,9 +356,7 @@ async function getSchemaState(): Promise<SystemHealth['schema']> {
     // is the migration's own timestamp copied from the journal, identical
     // across every database that applies the same build — so reporting it as
     // "last applied" would state a falsehood with a confident face.
-    const res = await db.execute(
-      sql`select count(*)::int as n from drizzle.__drizzle_migrations`,
-    );
+    const res = await db.execute(sql`select count(*)::int as n from drizzle.__drizzle_migrations`);
     const row = (res as unknown as { rows?: { n?: number }[] }).rows?.[0];
     const applied = Number(row?.n ?? 0);
     return {
@@ -276,6 +364,8 @@ async function getSchemaState(): Promise<SystemHealth['schema']> {
       expected,
       pending: Math.max(0, expected - applied),
       upToDate: applied >= expected,
+      ahead: applied > expected,
+      lastUpgrade: await getLastUpgrade(),
       error: null,
     };
   } catch (err) {
@@ -284,8 +374,31 @@ async function getSchemaState(): Promise<SystemHealth['schema']> {
       expected,
       pending: 0,
       upToDate: false,
+      ahead: false,
+      lastUpgrade: null,
       error: (err as Error).message,
     };
+  }
+}
+
+/** Written by the migrator (packages/db/src/upgrade.ts); absent before it existed. */
+async function getLastUpgrade(): Promise<SystemHealth['schema']['lastUpgrade']> {
+  try {
+    const res = await db.execute(sql`
+      select from_version, to_version, coalesce(finished_at, started_at) as at, ok, error, backup_path
+      from drizzle.comms_upgrades order by id desc limit 1`);
+    const r = (res as unknown as { rows?: Record<string, unknown>[] }).rows?.[0];
+    if (!r) return null;
+    return {
+      fromVersion: (r.from_version as string | null) ?? null,
+      toVersion: String(r.to_version),
+      at: new Date(r.at as string).toISOString(),
+      ok: (r.ok as boolean | null) ?? null,
+      error: (r.error as string | null) ?? null,
+      backupPath: (r.backup_path as string | null) ?? null,
+    };
+  } catch {
+    return null;
   }
 }
 

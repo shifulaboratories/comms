@@ -21,6 +21,7 @@ import type { VersionInfo } from '@/server/system';
 import { relativeTime } from '@/lib/format';
 import { cn, initials } from '@/lib/utils';
 import { DataRow } from './shared';
+import { UpdateCard } from './update-card';
 
 export interface AdminUserRow {
   id: string;
@@ -142,6 +143,8 @@ export function GeneralTab({
               Check now
             </Button>
           </div>
+
+          {version.upToDate === false && <UpdateCard version={version} />}
 
           <div className="space-y-1.5 border-t pt-3">
             <DataRow label="Running version" value={`v${version.current}`} mono />

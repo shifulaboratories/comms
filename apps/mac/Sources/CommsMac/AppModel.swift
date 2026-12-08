@@ -80,7 +80,17 @@ final class AppModel: ObservableObject {
             if port != settings.port { settings.port = port }
 
             phase = .starting("Preparing the database…")
+            let hadDatabase = FileManager.default.fileExists(
+                atPath: Paths.postgresData.appendingPathComponent("PG_VERSION").path
+            )
             try await ensureDatabaseCluster()
+            try await DatabaseUpgrade.checkPostgresVersion()
+            // First start after an update: copy the database before it changes.
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+            if hadDatabase, settings.lastRunVersion != version {
+                phase = .starting("Backing up before the update…")
+                try await DatabaseUpgrade.snapshot(label: settings.lastRunVersion ?? "before-\(version)")
+            }
             try await postgres.start()
 
             phase = .starting("Starting the message queue…")
@@ -88,6 +98,7 @@ final class AppModel: ObservableObject {
 
             phase = .starting("Updating the database…")
             try await migrate()
+            if settings.lastRunVersion != version { settings.lastRunVersion = version }
 
             phase = .starting("Starting Comms…")
             try await comms.start()
@@ -144,6 +155,9 @@ final class AppModel: ObservableObject {
             // Invite links made by an admin on this Mac (at localhost) point here instead.
             "COMMS_LAN_URL": teamURL,
             "NEXT_TELEMETRY_DISABLED": "1",
+            // How the admin panel explains updating, and the version it reports.
+            "COMMS_INSTALL": "mac",
+            "COMMS_VERSION": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
             "HOME": NSHomeDirectory(),
             "PATH": "\(Paths.node.deletingLastPathComponent().path):/usr/bin:/bin:/usr/sbin:/sbin",
             "LANG": "en_US.UTF-8",
@@ -295,6 +309,16 @@ final class AppModel: ObservableObject {
                 logTo: log
             )
             if result.status == 0 { return }
+            // A real failure (rolled back) or a database from a newer Comms:
+            // retrying won't change the answer, and the migrator says why.
+            if result.status == DatabaseUpgrade.MigrateExit.failedAndRolledBack.rawValue
+                || result.status == DatabaseUpgrade.MigrateExit.databaseIsNewer.rawValue {
+                let reason = result.output
+                    .split(separator: "\n")
+                    .last(where: { $0.contains("[migrate]") })
+                    .map { String($0).replacingOccurrences(of: "[migrate] ", with: "") }
+                throw ServiceError.failed(reason ?? "Couldn't update the database: \(result.output.suffix(400))")
+            }
             last = result.output
             try? await Task.sleep(nanoseconds: UInt64(attempt) * 1_500_000_000)
         }

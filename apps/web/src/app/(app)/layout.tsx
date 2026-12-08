@@ -12,6 +12,9 @@ import { Sidebar } from '@/components/app/sidebar';
 import { RealtimeProvider } from '@/components/app/realtime-provider';
 import { ChannelHealthBanner } from '@/components/app/channel-health-banner';
 import { ImpersonationBanner } from '@/components/app/impersonation-banner';
+import { UpdateBanner } from '@/components/app/update-banner';
+import { DesktopVersionCheck } from '@/components/app/desktop-version-check';
+import { getCachedVersionInfo } from '@/server/system';
 import { CommandPalette } from '@/components/app/command-palette';
 import { pendingCount } from '@/server/actions/scheduled';
 import { KeymapProvider } from '@/components/app/keymap-provider';
@@ -23,7 +26,7 @@ import { localCacheEnabled } from '@/server/settings';
 import { NewConversation } from '@/components/inbox/new-conversation';
 import { MobileTopBar, SidebarShell } from '@/components/app/mobile-shell';
 import { FeaturesProvider } from '@/components/app/features-provider';
-import { getOptionalFeatures } from '@comms/db';
+import { getOptionalFeatures, MIN_DESKTOP_VERSION } from '@comms/db';
 import { db } from '@/server/db';
 import type { KeymapPreference } from '@/lib/keymap';
 
@@ -44,6 +47,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     agentRows,
     macroRows,
     localCache,
+    version,
   ] = await Promise.all([
     inboxCounts(user.id),
     listInboxes(),
@@ -57,6 +61,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     listAgents(),
     listMacros(),
     localCacheEnabled(),
+    // Admins only; answered from the cache, never waits on GitHub.
+    can(user, 'system.admin') ? getCachedVersionInfo().catch(() => null) : null,
   ]);
 
   /**
@@ -112,7 +118,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             actorName={user.impersonatedBy.name ?? user.impersonatedBy.email}
           />
         )}
+        <DesktopVersionCheck minVersion={MIN_DESKTOP_VERSION} />
         <ChannelHealthBanner initial={unhealthy} />
+        {version?.upToDate === false && version.latest && (
+          <UpdateBanner latest={version.latest} current={version.current} />
+        )}
         <MobileTopBar />
         <div className="flex min-h-0 flex-1">
           <SidebarShell>

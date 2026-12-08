@@ -65,6 +65,42 @@ CI runs all of these on every PR — run them locally first:
 - If you changed `packages/db/src/schema`, run `pnpm db:generate` and commit the
   generated migration in `packages/db/migrations`.
 
+## Database changes that survive skipped versions
+
+People update whenever they get round to it, so a server on v0.3 may jump
+straight to v0.9. The migrator runs every pending migration in order inside one
+transaction, takes a backup first when it can, and rolls everything back if any
+step fails (see `packages/db/src/upgrade.ts`). To keep that working:
+
+- **Never edit or delete a migration that has been merged.** Fix it with a new one.
+  Installs that already ran the old one will never see the edit.
+- **Assume the table has rows.** A new `NOT NULL` column needs a `DEFAULT` (or a
+  backfill in the same migration before the constraint).
+- **Don't use a new enum value in a later migration.** Every pending migration
+  runs in one transaction, and Postgres won't let a transaction use an enum value
+  it added. Add the value now; start using it in code.
+- **Keep old clients working.** Add columns, REST fields and MCP tools; don't rename
+  or remove them in the same release that stops writing them.
+- Bump `EXPECTED_MIGRATION_COUNT` in `packages/db/src/migrations-meta.ts`.
+
+CI's **Upgrade from older versions** job puts data in every table at every
+point in the migration history and at every release, then upgrades it to your
+branch. Run it locally with
+`DATABASE_URL=postgres://… scripts/upgrade-test/upgrade-from-releases.sh`
+(it wipes that database).
+
+## Cutting a release
+
+1. Bump the version in `package.json`, `apps/desktop/package.json` and
+   `PACKAGE_VERSION` in `packages/db/src/version.ts` (a test checks they agree).
+   Raise `MIN_DESKTOP_VERSION` (server) or `MIN_SERVER_VERSION`
+   (`apps/desktop/src/servers.js`) only when one side truly needs the other's new version.
+2. Merge, then publish a GitHub release tagged `vX.Y.Z`. CI builds the Mac app, the team
+   app and the server image (`ghcr.io/shifulaboratories/comms`), and refuses a tag that
+   doesn't match `package.json`.
+3. Write the release notes for someone deciding whether to update. They appear in the
+   admin panel of every server older than the release.
+
 ## Conventions
 
 - TypeScript everywhere; keep server-only code out of client components.

@@ -17,6 +17,7 @@ export {
 } from './features.js';
 export { recordConsent } from './consent.js';
 export { EXPECTED_MIGRATION_COUNT } from './migrations-meta.js';
+export { COMMS_VERSION, PACKAGE_VERSION, MIN_DESKTOP_VERSION, compareVersions } from './version.js';
 export * as tables from './schema/index.js';
 export * from './schema/index.js';
 

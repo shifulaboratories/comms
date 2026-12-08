@@ -19,6 +19,8 @@ if (location.protocol === 'file:') {
       ipcRenderer.invoke('connect:use', input, openAtLogin),
     retry: () => ipcRenderer.invoke('connect:retry'),
     change: () => ipcRenderer.invoke('connect:change'),
+    update: () => ipcRenderer.send('comms:update'),
+    openAnyway: (/** @type {string} */ route) => ipcRenderer.invoke('connect:open-anyway', route),
   });
 } else {
   contextBridge.exposeInMainWorld('commsDesktop', {
@@ -26,5 +28,9 @@ if (location.protocol === 'file:') {
     setBadge: (/** @type {number} */ count) => ipcRenderer.send('comms:badge', Number(count) || 0),
     /** Show and focus the Comms window. */
     focus: () => ipcRenderer.send('comms:focus'),
+    /** This app's version, so the server can say when it is too old. */
+    version: ipcRenderer.sendSync('comms:version'),
+    /** Download and install the latest version, then restart. */
+    update: () => ipcRenderer.send('comms:update'),
   });
 }
