@@ -1,4 +1,6 @@
-import { resolvePreferences } from '@comms/db';
+import { getOptionalFeatures, resolvePreferences } from '@comms/db';
+import { db } from '@/server/db';
+import { AssignmentAvailability } from '@/components/settings/assignment-availability';
 import { requireDbUser } from '@/lib/session';
 import { AppearanceForm } from '@/components/settings/appearance-form';
 import { NotificationPreferences } from '@/components/settings/notification-preferences';
@@ -10,12 +12,13 @@ export const dynamic = 'force-dynamic';
 export default async function PreferencesSettingsPage() {
   const me = await requireDbUser();
   const prefs = resolvePreferences(me.preferences);
+  const { assignmentRules } = await getOptionalFeatures(db);
 
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-lg font-semibold">Preferences</h2>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-muted-foreground text-sm">
           How Comms looks and when it interrupts you. These apply to your account only.
         </p>
       </div>
@@ -37,6 +40,17 @@ export default async function PreferencesSettingsPage() {
           <TimeZoneForm current={me.preferences?.timeZone ?? null} />
         </CardContent>
       </Card>
+
+      {assignmentRules && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Assignments</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <AssignmentAvailability available={prefs.availableForAssignment} />
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

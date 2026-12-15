@@ -15,6 +15,7 @@ export * from './media.js';
 export * from './transcribe.js';
 export * from './ai-attribution.js';
 export * from './campaigns.js';
+export * from './sla-policy.js';
 export * from './bluebubbles/index.js';
 export * from './channels/index.js';
 export * from './matrix/index.js';

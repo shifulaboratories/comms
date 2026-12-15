@@ -7,6 +7,7 @@ import { users, tags, macros, roles, AGENT_ROLE_ID } from '@comms/db';
 import { db } from '@/server/db';
 import { requirePermission } from '@/lib/session';
 import { getOrgSettings, setSetting } from '@/server/settings';
+import { SLA_PRIORITIES, type SlaSettings, type AssignmentSettings } from '@comms/core';
 import { macroHasActions, normalizeMacroShortcut, sanitizeMacroActions } from '@/lib/macro-actions';
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -141,21 +142,38 @@ export async function updateSignatureSettings(input: { enabled: boolean }): Prom
   return { ok: true };
 }
 
-export async function updateSlaSettings(input: {
-  firstResponseMinutes?: number;
-  nextResponseMinutes?: number;
-}): Promise<ActionResult> {
+export async function updateSlaSettings(input: SlaSettings): Promise<ActionResult> {
   await requirePermission('workspace.manage');
+  const mins = (n: unknown) =>
+    typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.round(n) : undefined;
+  const byPriority: NonNullable<SlaSettings['byPriority']> = {};
+  for (const p of SLA_PRIORITIES) {
+    const t = input.byPriority?.[p];
+    const first = mins(t?.firstResponseMinutes);
+    const next = mins(t?.nextResponseMinutes);
+    if (first || next) byPriority[p] = { firstResponseMinutes: first, nextResponseMinutes: next };
+  }
   await setSetting('sla', {
-    firstResponseMinutes:
-      input.firstResponseMinutes && input.firstResponseMinutes > 0
-        ? input.firstResponseMinutes
-        : undefined,
-    nextResponseMinutes:
-      input.nextResponseMinutes && input.nextResponseMinutes > 0
-        ? input.nextResponseMinutes
-        : undefined,
-  });
+    firstResponseMinutes: mins(input.firstResponseMinutes),
+    nextResponseMinutes: mins(input.nextResponseMinutes),
+    byPriority,
+    businessHoursOnly: Boolean(input.businessHoursOnly),
+    warnBeforeMinutes: mins(input.warnBeforeMinutes),
+  } satisfies SlaSettings);
+  revalidatePath('/settings/workspace');
+  revalidatePath('/inbox', 'layout');
+  return { ok: true };
+}
+
+/** Assignment rules (optional feature): capacity cap and reassign-on-breach. */
+export async function updateAssignmentSettings(input: AssignmentSettings): Promise<ActionResult> {
+  await requirePermission('workspace.manage');
+  const cap = input.maxOpenPerAgent;
+  await setSetting('assignment', {
+    maxOpenPerAgent:
+      typeof cap === 'number' && Number.isFinite(cap) && cap > 0 ? Math.round(cap) : undefined,
+    reassignOnBreach: Boolean(input.reassignOnBreach),
+  } satisfies AssignmentSettings);
   revalidatePath('/settings/workspace');
   return { ok: true };
 }

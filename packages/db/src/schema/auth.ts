@@ -52,6 +52,11 @@ export interface UserPreferences {
    * for you; unset falls back to the workspace's business-hours zone.
    */
   timeZone?: string;
+  /**
+   * Off pauses new auto-assignments to this person (holiday, heads-down day)
+   * while assignment rules are on. Manual assignment still works.
+   */
+  availableForAssignment?: boolean;
 }
 
 /** Defaults applied when a user has never touched their settings. */
@@ -66,6 +71,7 @@ export const notificationDefaults = {
   // A pin is "deal with this"; closing it IS dealing with it, so the pin has
   // done its job. Off keeps pins as long-lived bookmarks instead.
   unpinOnDone: true,
+  availableForAssignment: true,
 } satisfies Omit<Required<UserPreferences>, 'keymap' | 'signature' | 'timeZone'>;
 
 export type ResolvedPreferences = Omit<
