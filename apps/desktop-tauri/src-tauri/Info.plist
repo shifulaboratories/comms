@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Comms uses the microphone when you record a voice note.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Comms looks for your office's Comms server on this network.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_comms._tcp</string>
+  </array>
+  <!-- The office Mac is usually plain http on the local network
+       (http://office-mac.local:3000), which the web view refuses otherwise. -->
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsArbitraryLoads</key>
+    <true/>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
+</dict>
+</plist>

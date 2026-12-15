@@ -562,7 +562,8 @@ apps/
   worker/     BullMQ worker: inbound ingestion, outbound sends, attachments, backfill, heartbeats
   www/        Marketing site: deploys separately, depends on no workspace package
   mac/        Comms for Mac: the menu bar app that runs the whole server on the office Mac
-  desktop/    Comms Desktop: the team app for Windows, Mac and Linux
+  desktop/    Comms Desktop: the team app for Windows, Mac and Linux (Electron)
+  desktop-tauri/  The same team app on the system web view (Tauri), a few MB instead of ~100
 packages/
   db/         Drizzle ORM schema, migrations and client (Postgres)
   core/       Shared libs: config, crypto, Redis/queues, file storage, realtime, BlueBubbles client
