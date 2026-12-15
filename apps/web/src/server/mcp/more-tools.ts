@@ -6,11 +6,13 @@ import { publishEvent } from '@comms/core';
 import { db } from '@/server/db';
 import { requireDbUser } from '@/lib/session';
 import { parseNaturalTime } from '@/lib/parse-time';
-import { getConversation, getPersonProfile, inboxCounts, listAgents } from '@/server/queries';
+import { getPersonProfile, inboxCounts, listAgents } from '@/server/queries';
+import { findConversation, requireConversation } from './lookup';
 import { setFollowUp, updateConversation } from '@/server/actions/inbox';
 import { saveDraft, shareMyDraft } from '@/server/actions/drafts';
 import { addContactFact, nameContact, updateContactDetails } from '@/server/actions/contacts';
 import { ToolError, type ToolDefinition } from './protocol';
+import { CONVERSATION_ID } from './refs';
 
 /**
  * The second wave of MCP tools: a morning overview, bulk triage, drafts a
@@ -65,15 +67,18 @@ async function resolveAssignee(value: string | null): Promise<string | null> {
 
 async function contactIdFrom(input: { contactId?: string; conversationId?: string }) {
   if (input.contactId) return input.contactId;
-  const conv = input.conversationId ? await getConversation(input.conversationId) : null;
-  if (!conv) throw new ToolError(`No conversation with id "${input.conversationId}".`);
+  if (!input.conversationId) throw new ToolError('Pass contactId or conversationId.');
+  const conv = await requireConversation(input.conversationId);
   if (!conv.contactId) throw new ToolError('That conversation is a group with no single contact.');
   return conv.contactId;
 }
 
 const contactRef = {
   contactId: { type: 'string' },
-  conversationId: { type: 'string', description: 'Or the conversation whose contact you mean.' },
+  conversationId: {
+    type: 'string',
+    description: 'Or the conversation (id or "#1042") whose contact you mean.',
+  },
 };
 
 export const MORE_TOOLS: ToolDefinition[] = [
@@ -109,7 +114,13 @@ export const MORE_TOOLS: ToolDefinition[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        conversationIds: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 100 },
+        conversationIds: {
+          type: 'array',
+          items: { type: 'string' },
+          minItems: 1,
+          maxItems: 100,
+          description: 'Conversation ids or ticket numbers like "#1042".',
+        },
         status: { type: 'string', enum: STATUS },
         priority: { type: 'string', enum: PRIORITY },
         assignee: { type: ['string', 'null'] },
@@ -142,7 +153,13 @@ export const MORE_TOOLS: ToolDefinition[] = [
       const ids = [...new Set(input.conversationIds)];
       const updated: string[] = [];
       const failed: { id: string; error: string }[] = [];
-      for (const id of ids) {
+      for (const ref of ids) {
+        const conv = await findConversation(ref);
+        if (!conv) {
+          failed.push({ id: ref, error: 'No such conversation.' });
+          continue;
+        }
+        const id = conv.id;
         const res = await updateConversation({
           id,
           status,
@@ -164,7 +181,7 @@ export const MORE_TOOLS: ToolDefinition[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        conversationId: { type: 'string' },
+        conversationId: CONVERSATION_ID,
         body: { type: 'string', minLength: 1 },
         share: { type: 'boolean', default: false },
         replace: { type: 'boolean', default: false },
@@ -183,8 +200,7 @@ export const MORE_TOOLS: ToolDefinition[] = [
         args,
       );
       const me = await requireDbUser();
-      const conv = await getConversation(input.conversationId);
-      if (!conv) throw new ToolError(`No conversation with id "${input.conversationId}".`);
+      const conv = await requireConversation(input.conversationId);
       if (!input.replace) {
         const existing = await db.query.drafts.findFirst({
           where: and(eq(drafts.conversationId, conv.id), eq(drafts.userId, me.id)),
@@ -326,7 +342,7 @@ export const MORE_TOOLS: ToolDefinition[] = [
       'Bring a conversation back to you at a time if the customer has not replied by then (unlike snooze, a reply cancels it). "at" is an ISO timestamp or words like "friday 10am" / "in 3 days"; null cancels.',
     inputSchema: {
       type: 'object',
-      properties: { conversationId: { type: 'string' }, at: { type: ['string', 'null'] } },
+      properties: { conversationId: CONVERSATION_ID, at: { type: ['string', 'null'] } },
       required: ['conversationId', 'at'],
     },
     annotations: { idempotentHint: true, destructiveHint: false },
@@ -335,8 +351,7 @@ export const MORE_TOOLS: ToolDefinition[] = [
         z.object({ conversationId: z.string().min(1), at: z.string().nullable() }),
         args,
       );
-      const conv = await getConversation(input.conversationId);
-      if (!conv) throw new ToolError(`No conversation with id "${input.conversationId}".`);
+      const conv = await requireConversation(input.conversationId);
       const at = input.at ? parseWhen(input.at) : null;
       if (at && at.getTime() <= Date.now()) throw new ToolError('Pick a time in the future.');
       unwrap(await setFollowUp(conv.id, at ? at.toISOString() : null));

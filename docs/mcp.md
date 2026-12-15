@@ -43,24 +43,34 @@ The level is enforced on the server, in the same actions the app uses, so the MC
 
 ## Tools
 
-| Tool                                                                   | What it does                                                                       |
-| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `inbox_overview`                                                       | What needs doing: yours, unassigned, unread and waiting, snoozed, your drafts      |
-| `list_conversations`                                                   | The inbox, filtered by status, assignee, inbox, priority, tag, unread, SLA breach  |
-| `search_conversations`                                                 | Full-text search over messages, contacts and titles                                |
-| `get_conversation`                                                     | Ticket state, contact, tags and recent messages (internal notes flagged)           |
-| `send_reply`                                                           | Message the customer over iMessage (respects STOP, the undo window, scheduling)    |
-| `draft_reply`                                                          | Leave a reply in the composer for a person to send, optionally shared for approval |
-| `add_internal_note`                                                    | Private note for teammates, with @mention notifications                            |
-| `update_conversation`                                                  | Status, priority, assignee, snooze                                                 |
-| `bulk_update_conversations`                                            | The same change on up to 100 conversations                                         |
-| `set_follow_up`                                                        | Bring a thread back if the customer hasn't replied by a time ("friday 10am" works) |
-| `tag_conversation`                                                     | Add or remove tags by name                                                         |
-| `apply_macro`                                                          | Run a macro's actions and send its text (or draft it, on a drafts-only connection) |
-| `start_conversation`                                                   | Text a new number or email                                                         |
-| `get_contact`, `update_contact`                                        | A person's details, facts and conversations; name them, add notes or facts         |
-| `lookup_customer`                                                      | What [connected apps](plugins.md) (Shopify, Stripe, CRMs) know about the person    |
-| `list_inboxes`, `list_tags`, `list_teammates`, `list_macros`, `whoami` | Lookups                                                                            |
+| Tool                                                    | What it does                                                                               |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `inbox_overview`                                        | What needs doing: yours, unassigned, unread and waiting, snoozed, your drafts              |
+| `list_conversations`                                    | The inbox, filtered by status, assignee, inbox, priority, tag, unread, SLA breach          |
+| `search_conversations`                                  | Full-text search over messages, contacts, numbers and titles, optionally by status         |
+| `get_conversation`                                      | Ticket state, contact, tags and recent messages (internal notes flagged)                   |
+| `get_messages`                                          | Page back through older history                                                            |
+| `send_reply`                                            | Message the customer over iMessage (respects STOP, the undo window, scheduling)            |
+| `cancel_message`                                        | Stop a scheduled reply, or one still in its undo window                                    |
+| `draft_reply`                                           | Leave a reply in the composer for a person to send, optionally shared for approval         |
+| `list_drafts`, `send_shared_draft`                      | Your drafts and the team's shared ones; approve and send a shared draft                    |
+| `add_internal_note`                                     | Private note for teammates, with @mention notifications                                    |
+| `react_to_message`                                      | Send or remove an iMessage tapback (👍 ❤️ 😂 ‼️ ❓ 👎)                                     |
+| `update_conversation`                                   | Status, priority, assignee, snooze                                                         |
+| `bulk_update_conversations`                             | The same change on up to 100 conversations                                                 |
+| `mark_conversation`                                     | Mark read or unread, mute, pin                                                             |
+| `set_follow_up`                                         | Bring a thread back if the customer hasn't replied by a time ("friday 10am" works)         |
+| `list_scheduled`                                        | Scheduled replies, follow-ups and snoozes, soonest first                                   |
+| `tag_conversation`                                      | Add or remove tags by name (can create new ones, with permission)                          |
+| `list_macros`, `apply_macro`                            | Find a macro; run its actions and send its text (or draft it, on a drafts-only connection) |
+| `start_conversation`                                    | Text a new number or email                                                                 |
+| `find_contacts`                                         | Find people by name, company, phone (any format) or email                                  |
+| `get_contact`, `update_contact`                         | A person's details, facts and conversations; name them, add notes or facts                 |
+| `lookup_customer`                                       | What [connected apps](plugins.md) (Shopify, Stripe, CRMs) know about the person            |
+| `get_report`                                            | Volume, response times, SLA, CSAT, AI share and per-teammate numbers (needs View reports)  |
+| `list_inboxes`, `list_tags`, `list_teammates`, `whoami` | Lookups                                                                                    |
+
+Every tool that takes a conversation also accepts its ticket number, like `#1042`.
 
 Tools that would message a customer are hidden from drafts-only and read-only connections.
 
@@ -72,6 +82,7 @@ Comms also ships ready-made prompts that show up in your AI app's prompt menu:
 - **Triage the inbox**: sort unassigned conversations: tag, prioritise, assign or close the noise.
 - **Draft replies for me**: drafts for conversations waiting on you. Nothing is sent.
 - **Summarize a conversation**: one thread and the customer behind it.
+- **How is the team doing?**: response times, SLA, CSAT and AI share, with what changed and what to fix.
 
 ## Personal access tokens
 

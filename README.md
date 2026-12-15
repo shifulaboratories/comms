@@ -151,13 +151,13 @@ There are two apps, and most teams need both: **one Mac runs Comms**, and everyo
 team app or a browser. Everything is on the
 [latest release](https://github.com/shifulaboratories/comms/releases/latest).
 
-| You are…                                             | Download                                                             | What it does                                                                                             |
-| ---------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| You are…                                             | Download                                                               | What it does                                                                                             |
+| ---------------------------------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | 🖥️ Setting up the office Mac (the one with iMessage) | **Comms for Mac**<br />`Comms-for-Mac-Apple-Silicon.dmg` (or `-Intel`) | Runs all of Comms on that Mac: database, iMessage via BlueBubbles, the inbox. [More](apps/mac/README.md) |
-| 🪟 A teammate on **Windows**                         | **Comms Desktop**<br />`Comms-Desktop-Setup.exe`           | The inbox in its own window, with notifications and an unread badge. [More](apps/desktop/README.md)      |
-| 🍎 A teammate on a **Mac**                           | **Comms Desktop**<br />`Comms-Desktop-Mac.dmg`             | Same, for Mac                                                                                            |
-| 🐧 A teammate on **Linux**                           | **Comms Desktop**<br />`.AppImage` or `.deb`                         | Same, for Linux                                                                                          |
-| ☁️ Hosting in the cloud                              | Docker image                                                         | Railway, Cloudflare, or any Docker host. [See below](#other-ways-to-host-it)                             |
+| 🪟 A teammate on **Windows**                         | **Comms Desktop**<br />`Comms-Desktop-Setup.exe`                       | The inbox in its own window, with notifications and an unread badge. [More](apps/desktop/README.md)      |
+| 🍎 A teammate on a **Mac**                           | **Comms Desktop**<br />`Comms-Desktop-Mac.dmg`                         | Same, for Mac                                                                                            |
+| 🐧 A teammate on **Linux**                           | **Comms Desktop**<br />`.AppImage` or `.deb`                           | Same, for Linux                                                                                          |
+| ☁️ Hosting in the cloud                              | Docker image                                                           | Railway, Cloudflare, or any Docker host. [See below](#other-ways-to-host-it)                             |
 
 > [!TIP]
 > **New here?** Follow the [step-by-step setup guide](docs/setup.md): the office Mac first, then
@@ -466,27 +466,38 @@ section of the same page (`Authorization: Bearer comms_pat_…`).
 Personal tokens take the same levels. The level is enforced in the server actions themselves, so the
 MCP server, the REST API and anything added later all obey it.
 
-| Tool                                                                       | What it does                                                                       |
-| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `inbox_overview`                                                           | What needs doing: yours, unassigned, unread and waiting, snoozed, your drafts      |
-| `list_conversations`                                                       | The inbox, filtered by status, assignee, inbox, priority, tag, unread, SLA breach  |
-| `search_conversations`                                                     | Full-text search over messages, contacts and titles                                |
-| `get_conversation`                                                         | Ticket state, contact, tags and recent messages (internal notes flagged)           |
-| `send_reply`                                                               | Message the customer over iMessage (respects STOP, the undo window, scheduling)    |
-| `draft_reply`                                                              | Leave a reply in the composer for a person to send, optionally shared for approval |
-| `add_internal_note`                                                        | Private note for teammates, with @mention notifications                            |
-| `update_conversation`                                                      | Status, priority, assignee, snooze                                                 |
-| `bulk_update_conversations`                                                | The same change on up to 100 conversations                                         |
-| `set_follow_up`                                                            | Bring a thread back if the customer hasn't replied by a time ("friday 10am" works) |
-| `tag_conversation`                                                         | Add or remove tags by name                                                         |
-| `apply_macro`                                                              | Run a macro's actions and send its text (or draft it, on a drafts-only connection) |
-| `start_conversation`                                                       | Text a new number or email                                                         |
-| `get_contact` · `update_contact`                                           | A person's details, facts and conversations; name them, add notes or facts         |
-| `lookup_customer`                                                          | What connected apps (Shopify, Stripe, CRMs) know about the person                  |
-| `list_inboxes` · `list_tags` · `list_teammates` · `list_macros` · `whoami` | Lookups                                                                            |
+| Tool                                                       | What it does                                                                               |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `inbox_overview`                                           | What needs doing: yours, unassigned, unread and waiting, snoozed, your drafts              |
+| `list_conversations`                                       | The inbox, filtered by status, assignee, inbox, priority, tag, unread, SLA breach          |
+| `search_conversations`                                     | Full-text search over messages, contacts, numbers and titles, optionally by status         |
+| `get_conversation`                                         | Ticket state, contact, tags and recent messages (internal notes flagged)                   |
+| `get_messages`                                             | Page back through older history                                                            |
+| `send_reply`                                               | Message the customer over iMessage (respects STOP, the undo window, scheduling)            |
+| `cancel_message`                                           | Stop a scheduled reply, or one still in its undo window                                    |
+| `draft_reply`                                              | Leave a reply in the composer for a person to send, optionally shared for approval         |
+| `list_drafts` · `send_shared_draft`                        | Your drafts and the team's shared ones; approve and send a shared draft                    |
+| `add_internal_note`                                        | Private note for teammates, with @mention notifications                                    |
+| `react_to_message`                                         | Send or remove an iMessage tapback (👍 ❤️ 😂 ‼️ ❓ 👎)                                     |
+| `update_conversation`                                      | Status, priority, assignee, snooze                                                         |
+| `bulk_update_conversations`                                | The same change on up to 100 conversations                                                 |
+| `mark_conversation`                                        | Mark read or unread, mute, pin                                                             |
+| `set_follow_up`                                            | Bring a thread back if the customer hasn't replied by a time ("friday 10am" works)         |
+| `list_scheduled`                                           | Scheduled replies, follow-ups and snoozes, soonest first                                   |
+| `tag_conversation`                                         | Add or remove tags by name (can create new ones, with permission)                          |
+| `list_macros` · `apply_macro`                              | Find a macro; run its actions and send its text (or draft it, on a drafts-only connection) |
+| `start_conversation`                                       | Text a new number or email                                                                 |
+| `find_contacts`                                            | Find people by name, company, phone (any format) or email                                  |
+| `get_contact` · `update_contact`                           | A person's details, facts and conversations; name them, add notes or facts                 |
+| `lookup_customer`                                          | What connected apps (Shopify, Stripe, CRMs) know about the person                          |
+| `get_report`                                               | Volume, response times, SLA, CSAT, AI share and per-teammate numbers (needs View reports)  |
+| `list_inboxes` · `list_tags` · `list_teammates` · `whoami` | Lookups                                                                                    |
+
+Every tool that takes a conversation also accepts its ticket number, like `#1042`.
 
 It also ships ready-made prompts that show up in your AI app's prompt menu: **Catch me up**,
-**Triage the inbox**, **Draft replies for me** and **Summarize a conversation**.
+**Triage the inbox**, **Draft replies for me**, **Summarize a conversation** and **How is the team
+doing?**.
 
 The endpoint is stateless Streamable HTTP (plain JSON responses), so it works the same on Railway,
 Cloudflare and a Mac Mini. Under the hood it is a standard OAuth 2.1 authorization server (discovery,

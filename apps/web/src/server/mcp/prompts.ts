@@ -68,8 +68,21 @@ Finish with a list of the drafts you left, so I can open each one, check it and 
       },
     ],
     render: ({ conversation }) =>
-      `Summarize the Comms conversation "${conversation}". If that isn't an id, find it with search_conversations or list_conversations first.
+      `Summarize the Comms conversation "${conversation}". An id or a number like "#1042" works directly; for a name, find it with find_contacts or search_conversations first.
 Read it with get_conversation (messageLimit 200) and the person with get_contact.
 Give me: who they are, what they want, what we've promised, what's still open, and a suggested next step. Keep it under 120 words. Don't change anything.`,
+  },
+  {
+    name: 'team_report',
+    title: 'How is the team doing?',
+    description: 'Response times, SLA, CSAT and AI share, with what changed and what to fix.',
+    arguments: [{ name: 'days', description: 'How far back. Default 7.' }],
+    render: ({ days }) => {
+      const n = Number(days) > 0 ? Math.min(Number(days), 365) : 7;
+      return `Report on how the team handled Comms over the last ${n} days.
+1. get_report with days ${n}, then again with days ${n * 2} so you can compare with the period before.
+2. If SLA breaches are high, list_conversations with slaBreached true to see which ones.
+Give me: volume, median first response, SLA breaches, CSAT, how much the AI did, and who carried the load. Then the one or two things most worth fixing. Keep it short and don't change anything. If reports are switched off or I lack permission, say so and stop.`;
+    },
   },
 ];

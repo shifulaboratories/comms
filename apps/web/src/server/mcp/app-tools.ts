@@ -2,10 +2,11 @@ import 'server-only';
 import { z } from 'zod';
 import { lookupContact, crmLinksForContact } from '@comms/plugins';
 import { requireDbUser } from '@/lib/session';
-import { getConversation } from '@/server/queries';
+import { findConversation } from './lookup';
 import { ToolError, type ToolDefinition } from './protocol';
 import { TOOLS } from './tools';
 import { MORE_TOOLS } from './more-tools';
+import { OPS_TOOLS } from './ops-tools';
 
 /**
  * Tools backed by installed apps. Kept apart from the core inbox tools so
@@ -31,7 +32,7 @@ export const APP_TOOLS: ToolDefinition[] = [
       properties: {
         conversationId: {
           type: 'string',
-          description: 'The conversation whose contact to look up.',
+          description: 'The conversation (id or "#1042") whose contact to look up.',
         },
         contactId: { type: 'string', description: 'Or a contact id directly.' },
         fresh: { type: 'boolean', default: false, description: 'Skip the 2-minute cache.' },
@@ -44,7 +45,7 @@ export const APP_TOOLS: ToolDefinition[] = [
       if (!r.success) throw new ToolError(r.error.issues.map((i) => i.message).join('; '));
       let contactId = r.data.contactId ?? null;
       if (!contactId && r.data.conversationId) {
-        const conv = await getConversation(r.data.conversationId);
+        const conv = await findConversation(r.data.conversationId);
         if (!conv) throw new ToolError(`No conversation with id "${r.data.conversationId}".`);
         contactId = conv.contact?.id ?? null;
         if (!contactId)
@@ -75,4 +76,4 @@ export const APP_TOOLS: ToolDefinition[] = [
 ];
 
 /** Every tool the MCP endpoint and the REST API expose. */
-export const ALL_TOOLS: ToolDefinition[] = [...TOOLS, ...MORE_TOOLS, ...APP_TOOLS];
+export const ALL_TOOLS: ToolDefinition[] = [...TOOLS, ...MORE_TOOLS, ...OPS_TOOLS, ...APP_TOOLS];
