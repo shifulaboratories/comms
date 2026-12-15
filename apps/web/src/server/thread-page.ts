@@ -25,6 +25,7 @@ import type { ThreadPageData } from '@/components/inbox/thread-view';
 import { can, type CurrentDbUser } from '@/lib/session';
 import { extractSelfIntroduction } from '@/lib/intro';
 import { DEFAULT_BUSINESS_HOURS, type BusinessHours } from '@/lib/availability';
+import { toMacroOption } from '@/lib/macro-options';
 import { addressFromChatGuid, conversationName, formatAddress } from '@/lib/naming';
 
 /**
@@ -128,13 +129,12 @@ export async function loadThreadPage(
     pinned: pinnedIds.includes(conversation.id),
     nudge,
     shell: {
-      macros: macros.map((m) => ({
-        id: m.id,
-        name: m.name,
-        body: m.body,
-        shortcut: m.shortcut,
-        hasActions: Object.keys(m.actions ?? {}).length > 0,
-      })),
+      macros: macros.map((m) =>
+        toMacroOption(m, {
+          agents: new Map(agents.map((a) => [a.id, a.name ?? a.email])),
+          tags: new Map(tags.map((t) => [t.id, t.name])),
+        }),
+      ),
       aiEnabled,
       aiDraft: ai?.draft ?? null,
       initialDraft: draft,

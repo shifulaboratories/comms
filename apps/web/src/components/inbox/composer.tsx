@@ -394,21 +394,68 @@ export function Composer({
   };
 
   function pickMacro(m: MacroOption) {
+    // Slash-invoked macros replace the "/query"; button-invoked ones append.
+    const base = /^\/[\w-]*$/.test(body) ? '' : body;
+    // A sending macro only sends when nothing else is at stake: not over a
+    // half-written reply, not into an internal note, and not while a teammate
+    // is typing. Otherwise it degrades to a normal insert for a final look.
+    const canSend = m.sendNow && !base.trim() && !isNote && typingPeers.length === 0;
+    if (m.sendNow && !canSend) {
+      toast('Macro inserted instead of sent', {
+        description: base.trim()
+          ? 'The composer already had text in it.'
+          : isNote
+            ? 'Internal notes never send a macro reply.'
+            : 'A teammate is replying too.',
+      });
+    }
     start(async () => {
+      if (canSend) {
+        const r = await applyMacro({ macroId: m.id, conversationId, phase: 'render' });
+        if (!r.ok) {
+          toast.error(r.error);
+          return;
+        }
+        const text = r.body.trim();
+        if (!text) return;
+        setBody('');
+        savedBody.current = '';
+        const ok = await onSubmit(text, false, undefined, undefined);
+        if (!ok) {
+          setBody(text);
+          return;
+        }
+        void clearDraft(conversationId).catch(() => {});
+        // Only once the reply is out: a failed send leaves the thread as it was.
+        const a = await applyMacro({ macroId: m.id, conversationId, phase: 'actions' });
+        if (!a.ok) toast.error(a.error);
+        else
+          toast.success(
+            a.appliedActions.length > 0
+              ? `${m.name} sent — ${a.appliedActions.join(', ')}`
+              : `${m.name} sent`,
+          );
+        return;
+      }
+
       const res = await applyMacro({ macroId: m.id, conversationId });
       if (!res.ok) {
         toast.error(res.error);
         return;
       }
-      setBody((b) => {
-        // Slash-invoked macros replace the "/query"; button-invoked ones append.
-        const base = /^\/[\w-]*$/.test(b) ? '' : b;
-        return base ? `${base}\n${res.body}` : res.body;
-      });
+      const prefix = base ? `${base}\n` : '';
+      setBody(prefix + res.body);
       if (res.appliedActions.length > 0) {
         toast.success(`Macro applied — ${res.appliedActions.join(', ')}`);
       }
-      ref.current?.focus();
+      // Land the caret on {{cursor}} when the macro has one, else at the end.
+      const caret = prefix.length + (res.cursor ?? res.body.length);
+      requestAnimationFrame(() => {
+        const el = ref.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(caret, caret);
+      });
     });
   }
 
