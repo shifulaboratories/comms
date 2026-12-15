@@ -1,12 +1,11 @@
 import 'server-only';
 import { z } from 'zod';
-import { desc, eq, inArray } from '@comms/db';
+import { desc, eq, inArray, sql } from '@comms/db';
 import { messages, macros, tags } from '@comms/db';
 import { db } from '@/server/db';
 import { customerMessagingRefusal, requireDbUser } from '@/lib/session';
 import { saveDraft } from '@/server/actions/drafts';
 import {
-  getConversation,
   listAgents,
   listConversations,
   listInboxes,
@@ -15,10 +14,13 @@ import {
   type ConversationFilter,
 } from '@/server/queries';
 import { sendMessage, updateConversation, toggleTag } from '@/server/actions/inbox';
-import { searchConversations } from '@/server/actions/search';
+import { findSearchMatches } from '@/server/search';
 import { applyMacro } from '@/server/actions/macros';
+import { createAndApplyTag } from '@/server/actions/views';
 import { startConversation } from '@/server/actions/new-conversation';
 import { ToolError, type ToolDefinition } from './protocol';
+import { CONVERSATION_ID } from './refs';
+import { requireConversation } from './lookup';
 
 /**
  * The tools Comms exposes over MCP.
@@ -86,13 +88,6 @@ function summarizeRow(c: ListRow) {
     responseDueAt: iso(c.nextResponseDueAt),
     snoozedUntil: iso(c.snoozedUntil),
   };
-}
-
-async function requireConversation(id: string) {
-  const conv = await getConversation(id);
-  if (!conv)
-    throw new ToolError(`No conversation with id "${id}". Use list_conversations to find one.`);
-  return conv;
 }
 
 /** Accept a user id, an email, a name, or "me"; null/"none" unassigns. */
@@ -237,16 +232,52 @@ export const TOOLS: ToolDefinition[] = [
     name: 'search_conversations',
     title: 'Search conversations',
     description:
-      'Full-text search across message bodies, contact names and conversation titles. Supports quoted phrases, OR, and -exclusions.',
+      'Full-text search across message bodies, contact names, phone numbers, emails and conversation titles. Supports "quoted phrases", OR, and -exclusions. Newest activity first. Optionally keep only one status ("active" = open + pending). Use get_conversation on a hit to read it.',
     inputSchema: {
       type: 'object',
-      properties: { query: { type: 'string', minLength: 2 } },
+      properties: {
+        query: { type: 'string', minLength: 2 },
+        status: {
+          type: 'string',
+          enum: ['active', 'open', 'pending', 'snoozed', 'closed', 'all'],
+          default: 'all',
+        },
+        limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 },
+      },
       required: ['query'],
     },
     annotations: { readOnlyHint: true },
     handler: async (args) => {
-      const { query } = parse(z.object({ query: z.string().min(2) }), args);
-      return { results: await searchConversations(query) };
+      await requireDbUser();
+      const input = parse(
+        z.object({
+          query: z.string().trim().min(2),
+          status: z.enum(['active', 'open', 'pending', 'snoozed', 'closed', 'all']).default('all'),
+          limit: z.number().int().min(1).max(50).default(20),
+        }),
+        args,
+      );
+      const keep = (status: string) =>
+        input.status === 'all' ||
+        status === input.status ||
+        (input.status === 'active' && (status === 'open' || status === 'pending'));
+      // Over-fetch when filtering so a status filter still fills the page.
+      const rows = await findSearchMatches(input.query, input.status === 'all' ? input.limit : 100);
+      const hits = rows.filter((c) => keep(c.status));
+      return {
+        results: hits.slice(0, input.limit).map((c) => ({
+          id: c.id,
+          number: c.number,
+          title: c.contact?.displayName?.trim() || c.title?.trim() || 'Unknown contact',
+          status: c.status,
+          priority: c.priority,
+          assigneeId: c.assigneeId,
+          isGroup: c.isGroup,
+          lastMessageAt: iso(c.lastMessageAt),
+          lastMessagePreview: c.lastMessagePreview,
+        })),
+        truncated: hits.length > input.limit,
+      };
     },
   },
   {
@@ -257,7 +288,7 @@ export const TOOLS: ToolDefinition[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        conversationId: { type: 'string' },
+        conversationId: CONVERSATION_ID,
         messageLimit: { type: 'integer', minimum: 1, maximum: 200, default: 40 },
       },
       required: ['conversationId'],
@@ -337,7 +368,7 @@ export const TOOLS: ToolDefinition[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        conversationId: { type: 'string' },
+        conversationId: CONVERSATION_ID,
         body: { type: 'string', minLength: 1 },
         scheduledFor: { type: 'string', format: 'date-time' },
       },
@@ -353,10 +384,10 @@ export const TOOLS: ToolDefinition[] = [
         }),
         args,
       );
-      await requireConversation(input.conversationId);
+      const conv = await requireConversation(input.conversationId);
       const res = unwrap(
         await sendMessage({
-          conversationId: input.conversationId,
+          conversationId: conv.id,
           body: input.body,
           scheduledFor: input.scheduledFor,
           // Written by an AI agent with no human edit in between — Reports
@@ -380,7 +411,7 @@ export const TOOLS: ToolDefinition[] = [
       'Add a private note to a conversation for teammates. Never sent to the customer. @mention a teammate (by name without spaces, or email) to notify them.',
     inputSchema: {
       type: 'object',
-      properties: { conversationId: { type: 'string' }, body: { type: 'string', minLength: 1 } },
+      properties: { conversationId: CONVERSATION_ID, body: { type: 'string', minLength: 1 } },
       required: ['conversationId', 'body'],
     },
     annotations: { destructiveHint: false, openWorldHint: false },
@@ -389,10 +420,10 @@ export const TOOLS: ToolDefinition[] = [
         conversationIdInput.extend({ body: z.string().min(1).max(10_000) }),
         args,
       );
-      await requireConversation(input.conversationId);
+      const conv = await requireConversation(input.conversationId);
       const res = unwrap(
         await sendMessage({
-          conversationId: input.conversationId,
+          conversationId: conv.id,
           body: input.body,
           isPrivateNote: true,
         }),
@@ -408,7 +439,7 @@ export const TOOLS: ToolDefinition[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        conversationId: { type: 'string' },
+        conversationId: CONVERSATION_ID,
         status: { type: 'string', enum: STATUS },
         priority: { type: 'string', enum: PRIORITY },
         assignee: { type: ['string', 'null'] },
@@ -430,10 +461,10 @@ export const TOOLS: ToolDefinition[] = [
       if (input.status === 'snoozed' && !input.snoozedUntil) {
         throw new ToolError('Snoozing needs snoozedUntil (when it should come back).');
       }
-      await requireConversation(input.conversationId);
+      const before = await requireConversation(input.conversationId);
       unwrap(
         await updateConversation({
-          id: input.conversationId,
+          id: before.id,
           status: input.status,
           priority: input.priority,
           assigneeId:
@@ -441,7 +472,7 @@ export const TOOLS: ToolDefinition[] = [
           snoozedUntil: input.snoozedUntil,
         }),
       );
-      const conv = await requireConversation(input.conversationId);
+      const conv = await requireConversation(before.id);
       return {
         id: conv.id,
         status: conv.status,
@@ -455,13 +486,14 @@ export const TOOLS: ToolDefinition[] = [
     name: 'tag_conversation',
     title: 'Tag a conversation',
     description:
-      'Add and/or remove tags on a conversation, by tag name. Tags must already exist (see list_tags).',
+      'Add and/or remove tags on a conversation, by tag name (case-insensitive). Tags must already exist (see list_tags) unless createMissing=true, which creates new ones and needs the "Manage workspace" permission — prefer existing tags so the list stays tidy.',
     inputSchema: {
       type: 'object',
       properties: {
-        conversationId: { type: 'string' },
+        conversationId: CONVERSATION_ID,
         add: { type: 'array', items: { type: 'string' } },
         remove: { type: 'array', items: { type: 'string' } },
+        createMissing: { type: 'boolean', default: false },
       },
       required: ['conversationId'],
     },
@@ -471,37 +503,56 @@ export const TOOLS: ToolDefinition[] = [
         conversationIdInput.extend({
           add: z.array(z.string()).default([]),
           remove: z.array(z.string()).default([]),
+          createMissing: z.boolean().default(false),
         }),
         args,
       );
       const conv = await requireConversation(input.conversationId);
       const names = [...input.add, ...input.remove];
-      const found = names.length
-        ? await db.query.tags.findMany({ where: inArray(tags.name, names) })
+      const lower = [...new Set(names.map((n) => n.trim().toLowerCase()))];
+      const found = lower.length
+        ? await db.query.tags.findMany({ where: inArray(sql`lower(${tags.name})`, lower) })
         : [];
-      const byName = new Map(found.map((t) => [t.name.toLowerCase(), t]));
-      const missing = names.filter((n) => !byName.has(n.toLowerCase()));
-      if (missing.length)
-        throw new ToolError(`Unknown tag(s): ${missing.join(', ')}. Use list_tags.`);
-
+      const key = (n: string) => n.trim().toLowerCase();
+      const byName = new Map(found.map((t) => [t.name.toLowerCase(), t.id]));
+      const unknown = (list: string[]) => list.filter((n) => !byName.has(key(n)));
+      if (unknown(input.remove).length) {
+        throw new ToolError(`Unknown tag(s): ${unknown(input.remove).join(', ')}. Use list_tags.`);
+      }
+      const toCreate = [...new Set(unknown(input.add).map((n) => n.trim()))];
+      if (toCreate.length && !input.createMissing) {
+        throw new ToolError(
+          `Unknown tag(s): ${toCreate.join(', ')}. Use list_tags, or pass createMissing=true to create them.`,
+        );
+      }
       const current = new Set(conv.tags.map((t) => t.tag.id));
+      // createAndApplyTag checks the permission and applies the new tag too.
+      for (const name of toCreate) {
+        const { tagId } = unwrap(await createAndApplyTag({ conversationId: conv.id, name }));
+        byName.set(key(name), tagId);
+        current.add(tagId);
+      }
       // toggleTag flips, so only call it where the state actually differs.
       for (const n of input.add) {
-        const t = byName.get(n.toLowerCase())!;
-        if (!current.has(t.id)) {
-          unwrap(await toggleTag(conv.id, t.id));
-          current.add(t.id);
+        const id = byName.get(key(n))!;
+        if (!current.has(id)) {
+          unwrap(await toggleTag(conv.id, id));
+          current.add(id);
         }
       }
       for (const n of input.remove) {
-        const t = byName.get(n.toLowerCase())!;
-        if (current.has(t.id)) {
-          unwrap(await toggleTag(conv.id, t.id));
-          current.delete(t.id);
+        const id = byName.get(key(n))!;
+        if (current.has(id)) {
+          unwrap(await toggleTag(conv.id, id));
+          current.delete(id);
         }
       }
       const after = await requireConversation(conv.id);
-      return { id: conv.id, tags: after.tags.map((t) => t.tag.name) };
+      return {
+        id: conv.id,
+        tags: after.tags.map((t) => t.tag.name),
+        ...(toCreate.length ? { created: toCreate } : {}),
+      };
     },
   },
   {
@@ -537,13 +588,25 @@ export const TOOLS: ToolDefinition[] = [
     name: 'list_macros',
     title: 'List macros',
     description:
-      'List macros (canned responses). Each has a template body and may carry ticket actions (close, tag, assign) that run when applied.',
-    inputSchema: { type: 'object', properties: {} },
+      'List macros (canned responses). Each has a template body and may carry ticket actions (close, tag, assign) that run when applied with apply_macro. Pass query to filter by name, shortcut or text.',
+    inputSchema: {
+      type: 'object',
+      properties: { query: { type: 'string', description: 'Words to look for' } },
+    },
     annotations: { readOnlyHint: true },
-    handler: async () => {
+    handler: async (args) => {
       await requireDbUser();
+      const { query } = parse(z.object({ query: z.string().optional() }), args);
+      const words = (query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+      const all = await listMacros();
+      const hits = words.length
+        ? all.filter((m) => {
+            const hay = `${m.name} ${m.shortcut ?? ''} ${m.body}`.toLowerCase();
+            return words.every((w) => hay.includes(w));
+          })
+        : all;
       return {
-        macros: (await listMacros()).map((m) => ({
+        macros: hits.map((m) => ({
           id: m.id,
           name: m.name,
           shortcut: m.shortcut,
@@ -561,7 +624,7 @@ export const TOOLS: ToolDefinition[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        conversationId: { type: 'string' },
+        conversationId: CONVERSATION_ID,
         macroId: { type: 'string' },
         send: { type: 'boolean', default: true },
       },
@@ -575,15 +638,13 @@ export const TOOLS: ToolDefinition[] = [
       );
       const exists = await db.query.macros.findFirst({ where: eq(macros.id, input.macroId) });
       if (!exists) throw new ToolError(`No macro with id "${input.macroId}". Use list_macros.`);
-      await requireConversation(input.conversationId);
-      const res = unwrap(
-        await applyMacro({ macroId: input.macroId, conversationId: input.conversationId }),
-      );
+      const conv = await requireConversation(input.conversationId);
+      const res = unwrap(await applyMacro({ macroId: input.macroId, conversationId: conv.id }));
       let messageId: string | null = null;
       // A drafts-only connection still gets the work done: the text lands in
       // the composer for a person to send.
       if (input.send && res.body.trim() && customerMessagingRefusal()) {
-        await saveDraft({ conversationId: input.conversationId, body: res.body });
+        await saveDraft({ conversationId: conv.id, body: res.body });
         return {
           body: res.body,
           appliedActions: res.appliedActions,
@@ -593,7 +654,7 @@ export const TOOLS: ToolDefinition[] = [
       }
       if (input.send && res.body.trim()) {
         messageId = unwrap(
-          await sendMessage({ conversationId: input.conversationId, body: res.body }),
+          await sendMessage({ conversationId: conv.id, body: res.body }),
         ).messageId;
       }
       return {

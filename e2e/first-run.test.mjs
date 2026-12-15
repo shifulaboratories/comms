@@ -339,4 +339,53 @@ test('an agent connects over MCP with OAuth and reads the inbox', async () => {
   assert.ok(tools.tools.some((/** @type {any} */ t) => t.name === 'send_reply'));
   const list = await rpc('tools/call', { name: 'list_conversations', arguments: {} });
   assert.match(list.content[0].text, /Great, are you open Sunday\?/);
+  mcpCall = async (name, args = {}) => {
+    const r = await rpc('tools/call', { name, arguments: args });
+    assert.ok(!r.isError, `${name}: ${r.content?.[0]?.text}`);
+    return r.structuredContent;
+  };
+});
+
+/** @type {(name: string, args?: Record<string, unknown>) => Promise<any>} */
+let mcpCall = async () => {
+  throw new Error('MCP is not connected');
+};
+
+test('an agent runs the inbox over MCP: find, read, tag, mark, report', async () => {
+  // A person, found by their number typed the way people type it.
+  const found = await mcpCall('find_contacts', { query: '(555) 765-4321' });
+  assert.equal(found.contacts.length, 1);
+  const conv = found.contacts[0].recentConversations[0];
+  assert.ok(conv?.number, 'the contact links to their conversation');
+
+  // The ticket number works where an id does.
+  const ref = `#${conv.number}`;
+  const read = await mcpCall('get_conversation', { conversationId: ref });
+  assert.equal(read.conversation.id, conv.id);
+  const page = await mcpCall('get_messages', { conversationId: ref, limit: 1 });
+  assert.equal(page.messages.length, 1);
+
+  const hits = await mcpCall('search_conversations', { query: 'Sunday', status: 'active' });
+  assert.ok(hits.results.some((/** @type {any} */ r) => r.id === conv.id));
+
+  // A new tag, created on the spot (the owner may), then matched case-insensitively.
+  const tagged = await mcpCall('tag_conversation', {
+    conversationId: ref,
+    add: ['E2E Weekend'],
+    createMissing: true,
+  });
+  assert.deepEqual(tagged.created, ['E2E Weekend']);
+  const again = await mcpCall('tag_conversation', { conversationId: ref, add: ['e2e weekend'] });
+  assert.deepEqual(again.tags, ['E2E Weekend']);
+
+  await mcpCall('mark_conversation', { conversationId: ref, read: true, pinned: true });
+  const drafts = await mcpCall('list_drafts');
+  assert.ok(Array.isArray(drafts.mine) && Array.isArray(drafts.sharedForApproval));
+  const scheduled = await mcpCall('list_scheduled');
+  assert.ok(Array.isArray(scheduled.items));
+
+  // Reports are optional: either numbers, or a clear reason they're off.
+  const r = await mcpCall('get_report', { days: 7 }).catch((/** @type {Error} */ e) => e);
+  if (r instanceof Error) assert.match(r.message, /switched off/);
+  else assert.equal(typeof r.volume.inbound, 'number');
 });
