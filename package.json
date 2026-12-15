@@ -41,6 +41,7 @@
     "lint": "pnpm -r --no-bail lint",
     "typecheck": "pnpm -r --no-bail typecheck",
     "test": "vitest run",
+    "test:db": "vitest run --config vitest.db.config.ts",
     "test:watch": "vitest",
     "test:e2e": "pnpm --filter @comms/e2e test",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,css}\"",
