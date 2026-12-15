@@ -5,6 +5,8 @@ import { signaturesEnabled } from '@/server/signature';
 import { getSplitInboxState } from '@/server/actions/views';
 import { GeneralForm } from '@/components/settings/general-form';
 import { SlaForm } from '@/components/settings/sla-form';
+import { AssignmentRulesForm } from '@/components/settings/assignment-rules-form';
+import type { AssignmentSettings, SlaSettings } from '@comms/core/sla-policy';
 import { SignatureSettings } from '@/components/settings/signature-settings';
 import { SplitInboxSettings } from '@/components/settings/split-inbox-settings';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -18,9 +20,8 @@ export const dynamic = 'force-dynamic';
 export default async function WorkspaceSettingsPage() {
   await requirePermissionPage('workspace.manage');
   const org = await getOrgSettings();
-  const sla =
-    (await getSetting<{ firstResponseMinutes?: number; nextResponseMinutes?: number }>('sla')) ??
-    {};
+  const sla = (await getSetting<SlaSettings>('sla')) ?? {};
+  const assignment = (await getSetting<AssignmentSettings>('assignment')) ?? {};
   const sigEnabled = await signaturesEnabled();
   const splitState = await getSplitInboxState();
   const [features, transcription, localCache] = await Promise.all([
@@ -33,7 +34,7 @@ export default async function WorkspaceSettingsPage() {
     <div className="space-y-6">
       <div>
         <h2 className="text-lg font-semibold">Workspace</h2>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-muted-foreground text-sm">
           Settings that apply to everyone on this workspace.
         </p>
       </div>
@@ -84,7 +85,7 @@ export default async function WorkspaceSettingsPage() {
         </CardHeader>
         <CardContent>
           <SignatureSettings enabled={sigEnabled} />
-          <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">
+          <p className="text-muted-foreground mt-3 border-t pt-3 text-xs">
             People write their personal signature under Settings → Profile; each inbox's fallback
             signature lives under Settings → Inboxes.
           </p>
@@ -96,9 +97,20 @@ export default async function WorkspaceSettingsPage() {
           <CardTitle className="text-base">Service-level targets (SLA)</CardTitle>
         </CardHeader>
         <CardContent>
-          <SlaForm sla={sla} />
+          <SlaForm sla={sla} policies={features.slaPolicies} />
         </CardContent>
       </Card>
+
+      {features.assignmentRules && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Assignment rules</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <AssignmentRulesForm settings={assignment} />
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

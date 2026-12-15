@@ -7,6 +7,8 @@ const FeaturesContext = createContext<OptionalFeatures>({
   voiceTranscription: false,
   reports: false,
   campaigns: false,
+  slaPolicies: false,
+  assignmentRules: false,
 });
 
 /**

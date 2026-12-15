@@ -27,6 +27,10 @@
     "./template": {
       "types": "./dist/template.d.ts",
       "import": "./dist/template.js"
+    },
+    "./sla-policy": {
+      "types": "./dist/sla-policy.d.ts",
+      "import": "./dist/sla-policy.js"
     }
   },
   "main": "./dist/index.js",
