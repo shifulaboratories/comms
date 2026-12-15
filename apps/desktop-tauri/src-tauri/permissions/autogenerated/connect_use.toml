@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-connect-use"
+description = "Enables the connect_use command without any pre-configured scope."
+commands.allow = ["connect_use"]
+
+[[permission]]
+identifier = "deny-connect-use"
+description = "Denies the connect_use command without any pre-configured scope."
+commands.deny = ["connect_use"]
