@@ -1,3 +1,4 @@
+import { toMacroOption } from '@/lib/macro-options';
 import { isAiConfigured } from '@comms/ai';
 import { resolvePreferences } from '@comms/db';
 import {
@@ -110,13 +111,7 @@ export default async function FocusPage({
           isGroup: conversation.isGroup,
         }),
         status: conversation.status,
-        macros: macros.map((m) => ({
-          id: m.id,
-          name: m.name,
-          body: m.body,
-          shortcut: m.shortcut,
-          hasActions: Object.keys(m.actions ?? {}).length > 0,
-        })),
+        macros: macros.map((m) => toMacroOption(m)),
         aiEnabled: await isAiConfigured(),
         aiDraft: ai?.draft ?? null,
         initialDraft: draft,

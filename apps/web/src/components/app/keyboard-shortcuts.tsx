@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useInboxRouter } from '@/lib/soft-nav';
 import { toast } from 'sonner';
-import { Keyboard } from 'lucide-react';
+import { Keyboard, Search } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { updateConversation } from '@/lib/offline-queue';
 import { siblingConversationId } from '@/lib/inbox-nav';
@@ -18,14 +18,8 @@ import { useCurrentUser } from '@/components/app/realtime-provider';
 import { markUnread } from '@/server/actions/inbox';
 import { useKeymap } from '@/components/app/keymap-provider';
 import { useGlobalShortcuts } from '@/lib/use-global-shortcuts';
-import {
-  FOLDER_SLOTS,
-  KEY_ACTIONS,
-  formatBinding,
-  isMacPlatform,
-  type KeyActionGroup,
-  type FolderActionId,
-} from '@/lib/keymap';
+import { cheatSheetGroups, composerRows } from '@/lib/cheat-sheet';
+import { FOLDER_SLOTS, formatBinding, isMacPlatform, type FolderActionId } from '@/lib/keymap';
 
 /**
  * The one global shortcut listener.
@@ -40,7 +34,18 @@ export function KeyboardShortcuts() {
   const router = useInboxRouter();
   const pathname = usePathname();
   const [helpOpen, setHelpOpen] = useState(false);
-  const { keymap } = useKeymap();
+  const [filter, setFilter] = useState('');
+  const { keymap, enterSends } = useKeymap();
+
+  // The palette's "Keyboard shortcuts" command opens this sheet by event.
+  useEffect(() => {
+    const open = () => setHelpOpen(true);
+    window.addEventListener('comms:open-shortcuts', open);
+    return () => window.removeEventListener('comms:open-shortcuts', open);
+  }, []);
+  useEffect(() => {
+    if (!helpOpen) setFilter('');
+  }, [helpOpen]);
 
   const activeId = pathname.startsWith('/inbox/')
     ? (pathname.split('/inbox/')[1]?.split('/')[0] ?? null)
@@ -173,6 +178,8 @@ export function KeyboardShortcuts() {
           'go.mine': () => router.push('/inbox?assignee=me'),
           'go.unassigned': () => router.push('/inbox?assignee=unassigned'),
           'go.closed': () => router.push('/inbox?status=closed'),
+          'go.snoozed': () => router.push('/inbox?status=snoozed'),
+          'go.focus': () => router.push('/focus'),
 
           'compose.new': () => window.dispatchEvent(new Event('comms:new-conversation')),
           'app.search': () => window.dispatchEvent(new Event('comms:open-palette')),
@@ -186,20 +193,13 @@ export function KeyboardShortcuts() {
   );
 
   const isMac = isMacPlatform();
-  // Nine folder rows would bury everything else in the cheat sheet: show the
-  // first as the pattern for all of them.
-  const groups = KEY_ACTIONS.filter(
-    (a) => !a.id.startsWith('go.folder') || a.id === 'go.folder1',
-  ).reduce<Record<string, typeof KEY_ACTIONS>>((acc, action) => {
-    const shown =
-      action.id === 'go.folder1' ? { ...action, label: 'Folder 1 to 9 (by number)' } : action;
-    acc[action.group] = [...(acc[action.group] ?? []), shown];
-    return acc;
-  }, {});
+  const groups = useMemo(() => cheatSheetGroups(keymap, filter), [keymap, filter]);
+  const composer = useMemo(() => composerRows(enterSends, filter), [enterSends, filter]);
+  const empty = groups.length === 0 && composer.length === 0;
 
   return (
     <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
-      <DialogContent className="max-h-[80dvh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="max-h-[80dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <span className="bg-brand-muted text-brand grid h-7 w-7 place-items-center rounded-lg">
@@ -209,15 +209,28 @@ export function KeyboardShortcuts() {
           </DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4 pt-1">
-          {(Object.keys(groups) as KeyActionGroup[]).map((group) => (
+        <div className="relative">
+          <Search className="text-muted-foreground pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2" />
+          <input
+            autoFocus
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Find a shortcut: snooze, assign, g…"
+            aria-label="Find a shortcut"
+            className="bg-surface-sunken placeholder:text-muted-foreground/70 h-8 w-full rounded-lg border pl-8 pr-2 text-[12.5px] outline-none"
+          />
+        </div>
+
+        <div className="space-y-4 pt-1 sm:columns-2 sm:gap-6 [&>div]:break-inside-avoid">
+          {groups.map(({ group, actions }) => (
             <div key={group}>
               <p className="type-micro text-muted-foreground/70 px-2 pb-1">{group}</p>
-              {groups[group]!.map((action) => {
+              {actions.map((action) => {
                 const bindings = keymap[action.id] ?? [];
                 return (
                   <div
                     key={action.id}
+                    title={action.hint}
                     className="hover:bg-accent/60 flex items-center justify-between gap-4 rounded-lg px-2 py-1.5 text-[13px]"
                   >
                     <span className="min-w-0 truncate">{action.label}</span>
@@ -235,27 +248,29 @@ export function KeyboardShortcuts() {
           ))}
 
           {/* Context-specific keys the global map doesn't own. */}
-          <div>
-            <p className="type-micro text-muted-foreground/70 px-2 pb-1">In the composer</p>
-            {[
-              { label: 'Macros', keys: [['/']] },
-              { label: 'Accept AI draft', keys: [['⇥']] },
-              { label: 'Send', keys: [['↵']] },
-              { label: 'New line', keys: [['⇧', '↵']] },
-            ].map((row) => (
-              <div
-                key={row.label}
-                className="hover:bg-accent/60 flex items-center justify-between rounded-lg px-2 py-1.5 text-[13px]"
-              >
-                <span>{row.label}</span>
-                <span className="flex items-center gap-1">
-                  {row.keys[0]!.map((k) => (
-                    <Kbd key={k}>{k}</Kbd>
-                  ))}
-                </span>
-              </div>
-            ))}
-          </div>
+          {composer.length > 0 && (
+            <div>
+              <p className="type-micro text-muted-foreground/70 px-2 pb-1">In the composer</p>
+              {composer.map((row) => (
+                <div
+                  key={row.label}
+                  className="hover:bg-accent/60 flex items-center justify-between rounded-lg px-2 py-1.5 text-[13px]"
+                >
+                  <span>{row.label}</span>
+                  <span className="flex items-center gap-1">
+                    {row.keys.map((k) => (
+                      <Kbd key={k}>{k === 'mod' ? (isMac ? '⌘' : 'Ctrl') : k}</Kbd>
+                    ))}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          {empty && (
+            <p className="text-muted-foreground py-6 text-center text-[13px]">
+              No shortcut matches “{filter}”.
+            </p>
+          )}
         </div>
 
         <Link
