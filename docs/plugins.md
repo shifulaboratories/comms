@@ -10,8 +10,7 @@ nothing for them until an admin turns one on.
 - [Installing an app](#installing-an-app)
 - [Building your own app](#building-your-own-app)
 - [CRM sync](#crm-sync)
-- [REST API](#rest-api)
-- [Webhooks](#webhooks)
+- [REST API and webhooks](#rest-api-and-webhooks)
 - [For Comms contributors](#for-comms-contributors)
 
 ## What ships
@@ -203,79 +202,9 @@ crm: {
 - Each built-in CRM has switches for creating contacts, logging conversations
   and pulling changes.
 
-## REST API
+## REST API and webhooks
 
-`/api/v1` is the MCP server's toolset over plain HTTP. Authenticate with a
-personal access token (**Settings → API & MCP → Advanced**):
-
-```sh
-curl -H "Authorization: Bearer $COMMS_TOKEN" https://comms.example.com/api/v1/conversations?assignee=me
-```
-
-Requests act as the token's owner, with their permissions, signature and audit
-trail. `GET /api/v1` lists the routes and `GET /api/v1/openapi.json` is the
-OpenAPI 3.1 document (no auth needed for either).
-
-| Method | Path                                            | What it does                                               |
-| ------ | ----------------------------------------------- | ---------------------------------------------------------- |
-| GET    | `/me`                                           | The teammate this token acts as                            |
-| GET    | `/inboxes`, `/teammates`, `/tags`, `/macros`    | Workspace lists                                            |
-| GET    | `/conversations`                                | List (`status`, `assignee`, `tag`, `priority`, `limit`, …) |
-| GET    | `/conversations/search?query=`                  | Full-text search                                           |
-| POST   | `/conversations`                                | Message someone new (`address`, `body`)                    |
-| GET    | `/conversations/:id`                            | Conversation + recent messages                             |
-| PATCH  | `/conversations/:id`                            | `status`, `priority`, `assignee`, `snoozedUntil`           |
-| POST   | `/conversations/:id/messages`                   | Send a reply (`body`, `scheduledFor`)                      |
-| POST   | `/conversations/:id/notes`                      | Internal note (`body`)                                     |
-| POST   | `/conversations/:id/tags`                       | `add[]`, `remove[]`                                        |
-| POST   | `/conversations/:id/macros`                     | Apply a macro (`macroId`, `send`)                          |
-| GET    | `/conversations/:id/apps`, `/contacts/:id/apps` | Connected-app lookups                                      |
-| \*     | `/webhooks…`                                    | Manage webhook endpoints (admins)                          |
-
-Errors are `{ "error": { "status": 400, "message": "…" } }`.
-
-## Webhooks
-
-**Settings → API & MCP → Webhooks** (admins), or `POST /api/v1/webhooks`.
-Comms POSTs JSON to your URL for these events:
-
-| Event                  | When                                                                         |
-| ---------------------- | ---------------------------------------------------------------------------- |
-| `message.received`     | A customer sent a message                                                    |
-| `message.sent`         | A teammate, macro or the API sent one                                        |
-| `conversation.created` | A new conversation started                                                   |
-| `conversation.updated` | Status, priority, assignee or tags changed (`data.changes` has before/after) |
-| `conversation.closed`  | A conversation was closed                                                    |
-
-```jsonc
-{
-  "id": "evt_…",            // de-duplicate retries on this
-  "type": "message.received",
-  "createdAt": "2026-11-29T20:00:00.000Z",
-  "data": { "conversation": { … , "contact": { … } }, "message": { … } }
-}
-```
-
-Every delivery is signed: `Comms-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">`
-with the endpoint's `whsec_…` secret (shown once; rotate any time).
-
-```ts
-import { verifySignature } from '@comms/plugin-sdk';
-const raw = await req.text();
-if (
-  !(await verifySignature(
-    process.env.COMMS_WEBHOOK_SECRET!,
-    raw,
-    req.headers.get('comms-signature'),
-  ))
-) {
-  return new Response('bad signature', { status: 401 });
-}
-```
-
-Failed deliveries (non-2xx, timeout after 10 s) retry with exponential backoff
-for about 40 minutes. After 25 consecutive failed events the endpoint is paused
-and shown as such; switching it back on resumes delivery.
+The REST API and outgoing webhooks have their own page: [REST API and webhooks](api.md).
 
 ## For Comms contributors
 

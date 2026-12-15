@@ -1,0 +1,60 @@
+// The docs site's table of contents. Each page is a Markdown file somewhere in
+// the repo, so the same file reads well on GitHub and here. Paths are relative
+// to the repo root. A link from one of these files to another becomes a link
+// between pages; a link to any other repo file goes to GitHub.
+
+export const site = {
+  title: 'Comms docs',
+  repo: 'https://github.com/shifulaboratories/comms',
+  branch: 'main',
+};
+
+export const nav = [
+  {
+    section: 'Get started',
+    pages: [
+      { slug: 'index', file: 'docs/index.md', title: 'Overview' },
+      { slug: 'setup', file: 'docs/setup.md', title: 'Set up Comms' },
+      { slug: 'installers', file: 'docs/installers.md', title: 'Downloads and installers' },
+    ],
+  },
+  {
+    section: 'Hosting',
+    pages: [
+      { slug: 'hosting', file: 'docs/hosting.md', title: 'Choose where it runs' },
+      { slug: 'mac-mini', file: 'deploy/mac-mini/README.md', title: 'Mac mini, by hand' },
+      { slug: 'railway', file: 'docs/railway.md', title: 'Railway' },
+      { slug: 'cloudflare', file: 'deploy/cloudflare/README.md', title: 'Cloudflare' },
+      { slug: 'docker', file: 'docs/docker.md', title: 'Docker and Supabase' },
+      {
+        slug: 'configuration',
+        file: '.env.example',
+        title: 'Configuration reference',
+        generated: 'env',
+      },
+    ],
+  },
+  {
+    section: 'Messaging',
+    pages: [
+      { slug: 'bluebubbles', file: 'docs/bluebubbles.md', title: 'iMessage and BlueBubbles' },
+      { slug: 'channels', file: 'docs/channels.md', title: 'WhatsApp, Signal and more' },
+    ],
+  },
+  {
+    section: 'AI and developers',
+    pages: [
+      { slug: 'mcp', file: 'docs/mcp.md', title: 'Claude, ChatGPT and MCP' },
+      { slug: 'api', file: 'docs/api.md', title: 'REST API and webhooks' },
+      { slug: 'plugins', file: 'docs/plugins.md', title: 'Apps and CRM integrations' },
+    ],
+  },
+  {
+    section: 'Run it',
+    pages: [
+      { slug: 'updates', file: 'docs/updates.md', title: 'Updates' },
+      { slug: 'troubleshooting', file: 'docs/troubleshooting.md', title: 'Troubleshooting' },
+      { slug: 'signing', file: 'docs/signing.md', title: 'Signing the installers' },
+    ],
+  },
+];

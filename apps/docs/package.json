@@ -1,0 +1,15 @@
+{
+  "name": "@comms/docs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The Comms documentation site: the Markdown in docs/ (and the deploy guides) built into static HTML. Depends on no workspace package.",
+  "scripts": {
+    "build": "node src/build.mjs",
+    "dev": "node src/build.mjs --serve",
+    "deploy:cloudflare": "node src/build.mjs && npx wrangler@4 deploy"
+  },
+  "dependencies": {
+    "marked": "^18.0.0"
+  }
+}

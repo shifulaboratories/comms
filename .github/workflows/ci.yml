@@ -38,6 +38,11 @@ jobs:
       - name: Build marketing site
         run: pnpm build:www
 
+      # The docs site: fails on a broken link, heading anchor or image across
+      # docs/, deploy/ and .env.example. See apps/docs/README.md.
+      - name: Build docs site
+        run: pnpm build:docs
+
       - name: Typecheck
         run: pnpm typecheck
 
