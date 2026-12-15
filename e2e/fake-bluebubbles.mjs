@@ -96,10 +96,18 @@ export async function startFakeBlueBubbles(opts = {}) {
       const chatMessages = /^chat\/(.+)\/message$/.exec(path);
       if (chatMessages) {
         const guid = decodeURIComponent(chatMessages[1]);
-        return reply(
-          res,
-          history.filter((h) => h.chats[0].guid === guid),
-        );
+        // Like the real server: `after`, `sort`, `offset` and `limit`. The
+        // history API never reports tempGuids — only live webhooks do.
+        const after = Number(url.searchParams.get('after') ?? '') || 0;
+        const desc = url.searchParams.get('sort') === 'DESC';
+        const offset = Number(url.searchParams.get('offset') ?? '') || 0;
+        const limit = Number(url.searchParams.get('limit') ?? '') || 100;
+        const matching = history
+          .filter((h) => h.chats[0].guid === guid && h.dateCreated > after)
+          .sort((a, b) => (desc ? b.dateCreated - a.dateCreated : a.dateCreated - b.dateCreated))
+          .slice(offset, offset + limit)
+          .map((h) => ({ ...h, tempGuid: null }));
+        return reply(res, matching);
       }
       if (/^chat\/.+\/read$/.test(path)) return reply(res, null);
       if (path === 'contact' || path === 'contact/query') return reply(res, contacts);
@@ -139,6 +147,21 @@ export async function startFakeBlueBubbles(opts = {}) {
         lastName: last,
         displayName: `${first} ${last}`.trim(),
       });
+    },
+    /** Everything the Mac has, in the order it arrived. */
+    history,
+    /**
+     * A customer texts in while the webhook can't reach Comms (Mac restarting,
+     * server down): the Mac has it, Comms doesn't yet. Returns the message.
+     */
+    missed(/** @type {string} */ from, /** @type {string} */ text, at = Date.now()) {
+      const msg = message({ addr: from, text, at });
+      history.push(msg);
+      return msg;
+    },
+    /** Forget every registered webhook, as a reinstalled BlueBubbles does. */
+    forgetWebhooks() {
+      hooks = [];
     },
     /** A customer texts in now: deliver it like BlueBubbles does. */
     async inbound(/** @type {string} */ from, /** @type {string} */ text) {

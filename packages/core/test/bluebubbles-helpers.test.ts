@@ -5,6 +5,8 @@ import {
   reactionFromAssociatedType,
   parseTextTapback,
   bbDate,
+  advanceStatus,
+  isEchoOfSend,
 } from '../src/bluebubbles/helpers';
 
 describe('normalizeAddress', () => {
@@ -164,5 +166,48 @@ describe('reactionFromAssociatedType on non-reactions', () => {
     expect(reactionFromAssociatedType(2000)).toBe('love');
     expect(reactionFromAssociatedType('2000')).toBe('love');
     expect(reactionFromAssociatedType(3000)).toBe('-love');
+  });
+});
+
+describe('advanceStatus', () => {
+  it('only moves forward', () => {
+    expect(advanceStatus('sending', 'sent')).toBe('sent');
+    expect(advanceStatus('sent', 'delivered')).toBe('delivered');
+    expect(advanceStatus('read', 'delivered')).toBe('read');
+    expect(advanceStatus('delivered', 'sent')).toBe('delivered');
+  });
+
+  it('lets proof of delivery override a failure, but not the other way round', () => {
+    expect(advanceStatus('failed', 'delivered')).toBe('delivered');
+    expect(advanceStatus('failed', 'sent')).toBe('sent');
+    expect(advanceStatus('sent', 'failed')).toBe('failed');
+    expect(advanceStatus('delivered', 'failed')).toBe('delivered');
+    expect(advanceStatus('read', 'failed')).toBe('read');
+  });
+});
+
+describe('isEchoOfSend', () => {
+  const send = { body: 'on its way', attemptedAt: 1_000_000 };
+
+  it('matches our own message with the same text from around the attempt', () => {
+    expect(isEchoOfSend({ isFromMe: true, text: 'on its way', dateCreated: 1_000_500 }, send)).toBe(
+      true,
+    );
+    // The Mac's clock may be a little behind ours.
+    expect(isEchoOfSend({ isFromMe: true, text: 'on its way', dateCreated: 990_000 }, send)).toBe(
+      true,
+    );
+  });
+
+  it('rejects other text, their messages, and older sends', () => {
+    expect(
+      isEchoOfSend({ isFromMe: true, text: 'on its way!', dateCreated: 1_000_500 }, send),
+    ).toBe(false);
+    expect(
+      isEchoOfSend({ isFromMe: false, text: 'on its way', dateCreated: 1_000_500 }, send),
+    ).toBe(false);
+    expect(isEchoOfSend({ isFromMe: true, text: 'on its way', dateCreated: 500_000 }, send)).toBe(
+      false,
+    );
   });
 });

@@ -1,6 +1,7 @@
 import type { Job } from 'bullmq';
 import {
   type MaintenanceJob,
+  type BBChat,
   COMMS_WEBHOOK_EVENTS,
   COMMS_WEBHOOK_VERSION,
   addressFromChatGuid,
@@ -54,7 +55,7 @@ import { connectionProvider } from '../lib/matrix.js';
 import { postAlertWebhook } from '../lib/alerts.js';
 import { sendCampaign, startDueCampaigns } from '../lib/campaigns.js';
 import { backfillVoiceTranscripts, transcribeStoredVoiceMemo } from './attachments.js';
-import { ingestNewMessage } from '../lib/ingest.js';
+import { ingestBackfilledMessage } from '../lib/ingest.js';
 import { checkSlaBreaches } from '../lib/sla.js';
 
 const log = logger.child({ module: 'maintenance' });
@@ -223,6 +224,12 @@ async function heartbeat(connectionId: string) {
           ? `${connectionDisplayName(self)} is back online${outageLength(prior.downSince)} — ${queued}`
           : `bridge recovered — ${queued}`;
       await notifyAdminsOfTransition(connectionId, prior.inboxId, body).catch(() => {});
+
+      // Whatever reached the Mac while we couldn't reach it never came through
+      // the webhook either. Catch up now rather than at the next periodic
+      // sweep, which could be half an hour away. The backfill also checks the
+      // webhook is still registered (a reinstalled server forgets it).
+      await enqueueMaintenance({ type: 'backfill', connectionId }).catch(() => {});
     }
 
     // Self-heal a stale webhook subscription: an install created before an
@@ -279,6 +286,20 @@ function outageLength(downSince: Date | null | undefined): string {
   return ` after ${Math.round(mins / 60)} h`;
 }
 
+/** Chats per page, and messages per page within a chat, when backfilling. */
+const BACKFILL_CHAT_PAGE = 500;
+const BACKFILL_MESSAGE_PAGE = 200;
+/** Hard ceiling per chat per run, so one enormous thread can't stall the sweep. */
+const BACKFILL_MAX_PER_CHAT = 5_000;
+/**
+ * How far before the last sync to look again. Covers a message that landed on
+ * the Mac while the previous run was in flight, and a Mac clock that runs a
+ * little behind ours. Re-reading is free: ingest dedups by provider guid.
+ */
+const BACKFILL_OVERLAP_MS = 10 * 60_000;
+/** Longest a failing chat may hold the sync cursor back. */
+const BACKFILL_MAX_HOLD_MS = 24 * 60 * 60_000;
+
 /**
  * Reconcile messages the webhook may have missed.
  *
@@ -290,22 +311,44 @@ function outageLength(downSince: Date | null | undefined): string {
  * `queryChats` already returns each chat's last message, so a chat with no
  * activity since our last sync can be skipped without asking about it. On a
  * quiet interval this drops from 500 requests to zero.
+ *
+ * The sync cursor only moves to when this run STARTED (minus an overlap), and
+ * not at all if any chat failed, so a partial run is retried rather than
+ * silently skipped. Messages we already have are still looked at: a delivery
+ * or read receipt, edit or unsend that happened while the webhook was down
+ * only reaches us this way.
  */
 async function backfill(connectionId: string, since?: number) {
   const db = getDb();
+  const startedAt = Date.now();
   const { client, connection } = await loadConnection(connectionId);
-  const after = since ?? connection.lastSyncedAt?.getTime();
+  const cursor = since ?? connection.lastSyncedAt?.getTime();
+  const after = cursor !== undefined ? cursor - BACKFILL_OVERLAP_MS : undefined;
 
-  const chats = await client.queryChats({ limit: 500, with: ['lastMessage', 'participants'] });
+  /** True when a chat's newest message predates the window. */
+  const quietSince = (chat: BBChat) => {
+    const last = (chat as { lastMessage?: { dateCreated?: number } }).lastMessage;
+    // No timestamp available → can't rule it out, so check it.
+    return (
+      after !== undefined && typeof last?.dateCreated === 'number' && last.dateCreated <= after
+    );
+  };
 
-  const stale = after
-    ? chats.filter((chat) => {
-        const last = (chat as { lastMessage?: { dateCreated?: number } }).lastMessage;
-        // No timestamp available → can't rule it out, so check it.
-        if (!last?.dateCreated) return true;
-        return last.dateCreated > after;
-      })
-    : chats;
+  // Chats come newest-first, so stop paging at the first page that reaches
+  // back past the window.
+  const chats: BBChat[] = [];
+  for (let offset = 0; ; offset += BACKFILL_CHAT_PAGE) {
+    const page = await client.queryChats({
+      limit: BACKFILL_CHAT_PAGE,
+      offset,
+      with: ['lastMessage', 'participants'],
+    });
+    chats.push(...page);
+    if (page.length < BACKFILL_CHAT_PAGE || after === undefined) break;
+    if (page.some(quietSince)) break;
+  }
+
+  const stale = chats.filter((chat) => !quietSince(chat));
 
   log.info(
     { connectionId, chats: chats.length, checking: stale.length },
@@ -313,39 +356,84 @@ async function backfill(connectionId: string, since?: number) {
   );
 
   let ingested = 0;
+  let refreshed = 0;
+  let failedChats = 0;
   for (const chat of stale) {
     try {
-      const msgs = await client.getChatMessages(chat.guid, {
-        after,
-        limit: 200,
-        sort: 'ASC',
-        with: ['attachment', 'handle'],
-      });
-      for (const m of msgs) {
-        // ingestNewMessage dedups by provider guid, so re-runs are safe.
-        // `??` would keep an EMPTY array, leaving chats[0] undefined and
-        // making ingest drop the message as "not from a chat".
-        const msgChats = m.chats?.length ? m.chats : [chat];
-        // The message query returns chats without participants; the chat query
-        // above asked for them. Carry them over, or ingest can't name a group.
-        const first = msgChats[0];
-        if (first && first.guid === chat.guid && !first.participants?.length) {
-          msgChats[0] = { ...first, participants: chat.participants };
+      // Page through, oldest first, so a long outage in a busy thread isn't
+      // capped at the first page.
+      for (let offset = 0; offset < BACKFILL_MAX_PER_CHAT; offset += BACKFILL_MESSAGE_PAGE) {
+        const msgs = await client.getChatMessages(chat.guid, {
+          after,
+          limit: BACKFILL_MESSAGE_PAGE,
+          offset,
+          sort: 'ASC',
+          with: ['attachment', 'handle'],
+        });
+        for (const m of msgs) {
+          // `??` would keep an EMPTY array, leaving chats[0] undefined and
+          // making ingest drop the message as "not from a chat".
+          const msgChats = m.chats?.length ? m.chats : [chat];
+          // The message query returns chats without participants; the chat
+          // query above asked for them. Carry them over, or ingest can't name
+          // a group.
+          const first = msgChats[0];
+          if (first && first.guid === chat.guid && !first.participants?.length) {
+            msgChats[0] = { ...first, participants: chat.participants };
+          }
+          if (await ingestBackfilledMessage(connectionId, { ...m, chats: msgChats })) ingested += 1;
+          else refreshed += 1;
         }
-        await ingestNewMessage(connectionId, { ...m, chats: msgChats });
-        ingested += 1;
+        if (msgs.length < BACKFILL_MESSAGE_PAGE) break;
       }
     } catch (err) {
+      failedChats += 1;
       log.warn({ chat: chat.guid, err: (err as Error).message }, 'backfill chat failed');
     }
   }
 
-  if (ingested > 0) log.info({ connectionId, ingested }, 'backfill: ingested messages');
+  if (ingested > 0 || failedChats > 0) {
+    log.info({ connectionId, ingested, refreshed, failedChats }, 'backfill: done');
+  }
 
-  await db
-    .update(channelConnections)
-    .set({ lastSyncedAt: new Date() })
-    .where(eq(channelConnections.id, connectionId));
+  // A chat that failed keeps the old cursor so the next run covers it again —
+  // but not forever: a chat the Mac can never serve mustn't pin every future
+  // run to rescanning a growing window.
+  const heldFor = cursor !== undefined ? startedAt - cursor : 0;
+  if (failedChats > 0 && heldFor > BACKFILL_MAX_HOLD_MS) {
+    log.warn({ connectionId, failedChats }, 'backfill: giving up on chats that keep failing');
+  }
+  if (failedChats === 0 || heldFor > BACKFILL_MAX_HOLD_MS) {
+    await db
+      .update(channelConnections)
+      .set({ lastSyncedAt: new Date(startedAt) })
+      .where(eq(channelConnections.id, connectionId));
+  }
+
+  await ensureWebhookRegistered(connectionId, client);
+}
+
+/**
+ * Re-register our webhook if the Mac no longer has it.
+ *
+ * BlueBubbles keeps webhooks in its own database, so a reinstall, a reset or
+ * restoring the Mac from a backup silently drops ours. Nothing errors: the
+ * heartbeat stays green while every message goes unseen until a backfill. One
+ * cheap request per backfill closes that gap.
+ */
+async function ensureWebhookRegistered(
+  connectionId: string,
+  client: { listWebhooks(): Promise<{ url: string }[]> },
+) {
+  try {
+    const hooks = await client.listWebhooks();
+    const ours = hooks.some((h) => h.url?.includes(`/api/webhooks/bluebubbles/${connectionId}`));
+    if (ours) return;
+    log.warn({ connectionId }, 'webhook missing on the Mac; re-registering');
+    await enqueueMaintenance({ type: 'reregister', connectionId });
+  } catch (err) {
+    log.debug({ connectionId, err: (err as Error).message }, 'could not list webhooks');
+  }
 }
 
 /**

@@ -146,7 +146,8 @@ describe('ingesting a new message', () => {
     const rows = await messagesIn(conv!.id);
     expect(rows.filter((m) => m.direction === 'outbound')).toHaveLength(1);
     const sent = rows.find((m) => m.id === pending!.id)!;
-    expect(sent).toMatchObject({ status: 'sent', providerMessageGuid: echo.guid });
+    // The echo already carries a delivery receipt, so the status says so too.
+    expect(sent).toMatchObject({ status: 'delivered', providerMessageGuid: echo.guid });
     expect(sent.deliveredAt).toBeInstanceOf(Date);
   });
 

@@ -1,8 +1,9 @@
-import { getDb, eq, and, desc, gte, inArray, isNull, isNotNull, ne } from '@comms/db';
+import { getDb, eq, and, desc, inArray, isNull, isNotNull, ne, sql } from '@comms/db';
 import { conversations, messages, attachments, contacts, channelConnections } from '@comms/db';
 import {
   type BBMessage,
   bbDate,
+  advanceStatus,
   parseChatGuid,
   addressFromChatGuid,
   reactionFromAssociatedType,
@@ -284,43 +285,21 @@ export async function ingestNewMessage(connectionId: string, bb: BBMessage): Pro
       where: eq(messages.tempGuid, bb.tempGuid),
     });
     if (pending) {
-      await db
-        .update(messages)
-        .set({
-          providerMessageGuid: bb.guid,
-          status: 'sent',
-          sentAt,
-          deliveredAt: bbDate(bb.dateDelivered),
-          readAt: bbDate(bb.dateRead),
-        })
-        .where(eq(messages.id, pending.id));
-      await publishEvent({
-        type: 'message.updated',
-        conversationId: pending.conversationId,
-        inboxId: conn.inboxId,
-        messageId: pending.id,
-      });
+      await reconcileSend(conn.inboxId, pending, bb, sentAt);
       return;
     }
   }
 
-  // Case 2b: the same send, echoed by a SIBLING Mac on the same Apple ID.
-  // Only the Mac that sent a message reports its tempGuid; a backup Mac on the
-  // same number sees the same message as "sent from another device". Without
-  // this it would land a second time as an external message.
-  if (bb.isFromMe && bb.guid && (await inboxHasSiblings(conn.inboxId))) {
+  // Case 2b: our send, echoed WITHOUT its tempGuid. Two ways this happens:
+  //  - a SIBLING Mac on the same Apple ID sees the message as "sent from
+  //    another device" (only the Mac that sent it knows the tempGuid);
+  //  - the echo comes from a backfill, or the send request timed out before
+  //    BlueBubbles answered, so we never learned the provider guid.
+  // Without this the reply would land a second time as an external message.
+  if (bb.isFromMe && bb.guid) {
     const twin = await findUnreconciledSend(conn.inboxId, chatGuid, bb.text ?? null);
     if (twin) {
-      await db
-        .update(messages)
-        .set({ providerMessageGuid: bb.guid, status: 'sent', sentAt })
-        .where(and(eq(messages.id, twin.id), isNull(messages.providerMessageGuid)));
-      await publishEvent({
-        type: 'message.updated',
-        conversationId: twin.conversationId,
-        inboxId: conn.inboxId,
-        messageId: twin.id,
-      });
+      await reconcileSend(conn.inboxId, twin, bb, sentAt);
       return;
     }
   }
@@ -405,6 +384,9 @@ export async function ingestNewMessage(connectionId: string, bb: BBMessage): Pro
       deliveredAt: bbDate(bb.dateDelivered),
       readAt: bbDate(bb.dateRead),
     })
+    // The webhook and a backfill can deliver the same message at the same
+    // moment; both pass the dedup read above, and only one may insert.
+    .onConflictDoNothing({ target: messages.providerMessageGuid })
     .returning();
 
   if (!msg) return;
@@ -566,7 +548,65 @@ export async function finishIngest(p: {
   }
 }
 
-/** Ingest an `updated-message` event (delivered / read / edited / unsent). */
+/**
+ * Fold a later snapshot of a message we already have into its row.
+ *
+ * Used for `updated-message` events and for messages a backfill finds again.
+ * Receipts only move forward (see `advanceStatus`), so a stale snapshot can't
+ * undo a newer one, and nothing is written or broadcast when nothing changed —
+ * a backfill replays hundreds of unchanged messages.
+ */
+async function applyMessageUpdate(
+  inboxId: string | null,
+  existing: typeof messages.$inferSelect,
+  bb: BBMessage,
+): Promise<void> {
+  const db = getDb();
+  const delivered = bbDate(bb.dateDelivered);
+  const read = bbDate(bb.dateRead);
+  const edited = bbDate(bb.dateEdited);
+  const retracted = bbDate(bb.dateRetracted);
+  // BlueBubbles reports a failed send as a non-zero `error` code on the message.
+  const sendError = typeof bb.error === 'number' && bb.error !== 0 ? bb.error : null;
+
+  const reported = read ? 'read' : delivered ? 'delivered' : sendError ? 'failed' : null;
+  const status = reported ? advanceStatus(existing.status, reported) : existing.status;
+
+  const patch: Partial<typeof messages.$inferInsert> = {};
+  if (status !== existing.status) patch.status = status;
+  if (delivered && !existing.deliveredAt) patch.deliveredAt = delivered;
+  if (read && !existing.readAt) patch.readAt = read;
+  if (edited && (!existing.editedAt || edited > existing.editedAt)) {
+    patch.editedAt = edited;
+    patch.isEdited = true;
+    if (bb.text != null) patch.body = bb.text;
+  }
+  if (retracted && !existing.isRetracted) {
+    patch.retractedAt = retracted;
+    patch.isRetracted = true;
+  }
+  if (status === 'failed' && sendError) {
+    const error = `iMessage could not deliver this message (error ${sendError}).`;
+    if (existing.error !== error) patch.error = error;
+  } else if (status !== 'failed' && existing.status === 'failed') {
+    // Delivered after all: the earlier failure no longer describes it.
+    patch.error = null;
+  }
+
+  if (Object.keys(patch).length === 0) return;
+  await db.update(messages).set(patch).where(eq(messages.id, existing.id));
+
+  if (inboxId) {
+    await publishEvent({
+      type: 'message.updated',
+      conversationId: existing.conversationId,
+      inboxId,
+      messageId: existing.id,
+    });
+  }
+}
+
+/** Ingest an `updated-message` event (delivered / read / edited / unsent / failed). */
 export async function ingestUpdatedMessage(connectionId: string, bb: BBMessage): Promise<void> {
   const db = getDb();
   if (!bb.guid) return;
@@ -579,53 +619,94 @@ export async function ingestUpdatedMessage(connectionId: string, bb: BBMessage):
     return ingestNewMessage(connectionId, bb);
   }
 
-  const delivered = bbDate(bb.dateDelivered);
-  const read = bbDate(bb.dateRead);
-  const edited = bbDate(bb.dateEdited);
-  const retracted = bbDate(bb.dateRetracted);
-
   const conn = await db.query.channelConnections.findFirst({
     where: eq(channelConnections.id, connectionId),
+    columns: { inboxId: true },
   });
-
-  await db
-    .update(messages)
-    .set({
-      deliveredAt: delivered ?? existing.deliveredAt,
-      readAt: read ?? existing.readAt,
-      editedAt: edited ?? existing.editedAt,
-      retractedAt: retracted ?? existing.retractedAt,
-      isEdited: existing.isEdited || Boolean(edited),
-      isRetracted: existing.isRetracted || Boolean(retracted),
-      body: edited ? (bb.text ?? existing.body) : existing.body,
-      status: read ? 'read' : delivered ? 'delivered' : existing.status,
-      error: bb.error ? `send error ${bb.error}` : existing.error,
-    })
-    .where(eq(messages.id, existing.id));
-
-  if (conn) {
-    await publishEvent({
-      type: 'message.updated',
-      conversationId: existing.conversationId,
-      inboxId: conn.inboxId,
-      messageId: existing.id,
-    });
-  }
-}
-
-/** True when more than one Mac feeds this inbox (backups or a number pool). */
-async function inboxHasSiblings(inboxId: string): Promise<boolean> {
-  const rows = await getDb()
-    .select({ id: channelConnections.id })
-    .from(channelConnections)
-    .where(eq(channelConnections.inboxId, inboxId))
-    .limit(2);
-  return rows.length > 1;
+  await applyMessageUpdate(conn?.inboxId ?? null, existing, bb);
 }
 
 /**
- * A reply we sent in the last few minutes that no Mac has confirmed yet, with
- * the same text. That's the message a sibling Mac is echoing.
+ * Bring one message from a backfill up to date: store it if it's new, and
+ * otherwise pick up any receipt, edit or unsend we missed while the webhook
+ * wasn't reaching us. Returns true when a new row was stored.
+ */
+export async function ingestBackfilledMessage(
+  connectionId: string,
+  bb: BBMessage,
+): Promise<boolean> {
+  if (bb.guid) {
+    const existing = await getDb().query.messages.findFirst({
+      where: eq(messages.providerMessageGuid, bb.guid),
+    });
+    if (existing) {
+      await ingestUpdatedMessage(connectionId, bb);
+      return false;
+    }
+  }
+  await ingestNewMessage(connectionId, bb);
+  return true;
+}
+
+/**
+ * Attach the provider's guid to a reply we sent, once the Mac echoes it back.
+ *
+ * Receipts the echo already carries are applied, but never moved backwards:
+ * a `delivered` update can beat the echo here.
+ */
+async function reconcileSend(
+  inboxId: string,
+  current: typeof messages.$inferSelect,
+  bb: BBMessage,
+  sentAt: Date,
+): Promise<void> {
+  const db = getDb();
+
+  const delivered = bbDate(bb.dateDelivered);
+  const read = bbDate(bb.dateRead);
+  const reported = read ? 'read' : delivered ? 'delivered' : 'sent';
+  const status = advanceStatus(current.status, reported);
+
+  const updated = await db
+    .update(messages)
+    .set({
+      providerMessageGuid: bb.guid,
+      status,
+      sentAt,
+      deliveredAt: delivered ?? current.deliveredAt,
+      readAt: read ?? current.readAt,
+      // A "Waiting to send" or timeout note is wrong once the Mac confirms it.
+      ...(status !== 'failed' ? { error: null } : {}),
+    })
+    .where(
+      and(
+        eq(messages.id, current.id),
+        // Another event may have claimed the row first; never overwrite a guid.
+        current.providerMessageGuid
+          ? eq(messages.providerMessageGuid, current.providerMessageGuid)
+          : isNull(messages.providerMessageGuid),
+      ),
+    )
+    .returning({ id: messages.id });
+  if (!updated.length) return;
+
+  await publishEvent({
+    type: 'message.updated',
+    conversationId: current.conversationId,
+    inboxId,
+    messageId: current.id,
+  });
+}
+
+/**
+ * A reply we sent recently that no Mac has confirmed yet, with the same text.
+ * That's the message a sibling Mac, or a backfill, is echoing.
+ *
+ * "Recently" is measured from the last send attempt where one is recorded, so
+ * a reply that was parked for hours while the Mac slept still matches the
+ * echo of the attempt that finally went out. A parked (`queued`) or `failed`
+ * reply only matches when its last attempt timed out — the one case where the
+ * Mac may have sent it without telling us.
  */
 async function findUnreconciledSend(inboxId: string, chatGuid: string, body: string | null) {
   const db = getDb();
@@ -634,16 +715,19 @@ async function findUnreconciledSend(inboxId: string, chatGuid: string, body: str
     columns: { id: true },
   });
   if (!conv) return undefined;
+  const uncertainAt = sql`(${messages.metadata} ->> 'sendUncertainAt')`;
+  const since = new Date(Date.now() - 10 * 60_000).toISOString();
   return db.query.messages.findFirst({
     where: and(
       eq(messages.conversationId, conv.id),
       eq(messages.direction, 'outbound'),
+      eq(messages.isPrivateNote, false),
+      ne(messages.authorType, 'system'),
       isNull(messages.providerMessageGuid),
-      inArray(messages.status, ['sending', 'sent']),
       body === null ? isNull(messages.body) : eq(messages.body, body),
-      gte(messages.createdAt, new Date(Date.now() - 10 * 60_000)),
+      sql`(${messages.status} in ('sending', 'sent') or (${messages.status} in ('queued', 'failed') and ${uncertainAt} is not null))`,
+      sql`coalesce(${uncertainAt}::timestamptz, ${messages.createdAt}) >= ${since}::timestamptz`,
     ),
     orderBy: [desc(messages.createdAt)],
-    columns: { id: true, conversationId: true },
   });
 }
