@@ -53,8 +53,8 @@ DATABASE_URL=postgres://…
 REDIS_URL=redis://…
 ```
 
-Comms generates its own app secret on first boot, works out its public URL where the host tells
-it (Railway does; set `APP_URL` elsewhere), and runs migrations for you. Email, AI, files and OAuth
+Comms generates its own app secret on first boot, works out its public URL (from Railway, or
+from the address you first open it at; change it in Settings → Admin), and runs migrations for you. Email, AI, files and OAuth
 are optional and set up later. Every variable is listed in the
 [configuration reference](../.env.example).
 

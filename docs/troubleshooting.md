@@ -70,10 +70,16 @@ They need a public `https` address. See
 
 - **A database or Redis error on boot.** `DATABASE_URL` or `REDIS_URL` is missing or wrong. On
   Railway, the references only resolve if the services are named exactly `Postgres` and `Redis`.
-- **Cloudflare answers with a 503 naming what's missing.** Set `DATABASE_URL`, `REDIS_URL` and
-  `APP_URL`, then deploy again. See [Cloudflare](../deploy/cloudflare/README.md).
+- **Cloudflare answers with a 503 naming what's missing.** Set `DATABASE_URL` and `REDIS_URL`
+  with `npx wrangler secret put`, then deploy again. See [Cloudflare](../deploy/cloudflare/README.md).
 - **Supabase migrations hang or fail.** Use the session pooler (port 5432), not the transaction
   pooler on 6543. See [Docker and Supabase](docker.md#supabase-for-the-database-and-files).
+
+- **The setup page says "Almost there".** Comms started but can't use its database. The page
+  names the problem (unreachable, wrong password, missing tables) and the fix for your platform.
+- **BlueBubbles connects but no messages arrive.** BlueBubbles is sending webhooks to an address it
+  can't reach. Open **Settings → Admin → Config → Public address**, make sure it's the address
+  teammates use (not `localhost`), and save; Comms re-points BlueBubbles at it.
 
 ## Photos and files don't show
 

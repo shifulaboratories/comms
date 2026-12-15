@@ -3,7 +3,7 @@ import { authorizationServerMetadata, json, preflight } from '@/server/oauth/htt
 
 export const dynamic = 'force-dynamic';
 
-export function GET(req: Request) {
-  return json(authorizationServerMetadata(publicBaseUrlFromRequest(req)));
+export async function GET(req: Request) {
+  return json(authorizationServerMetadata(await publicBaseUrlFromRequest(req)));
 }
 export const OPTIONS = preflight;

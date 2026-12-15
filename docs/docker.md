@@ -14,8 +14,9 @@ docker compose up --build       # then open http://localhost:3000
 ```
 
 Compose runs migrations before starting Comms, then serves it on port 3000. For a server you
-keep, change the passwords in `docker-compose.yml` and set `APP_URL` to the address people will
-use.
+keep, change the passwords in `docker-compose.yml`. There's no address to configure: Comms uses
+the one you open it at, and **Settings → Admin → Config → Public address** changes it. (`APP_URL`
+still works and wins when set.)
 
 To run the image on your own host instead, give it at least:
 
@@ -23,7 +24,6 @@ To run the image on your own host instead, give it at least:
 docker run -p 3000:3000 \
   -e DATABASE_URL=postgres://… \
   -e REDIS_URL=redis://… \
-  -e APP_URL=https://inbox.example.com \
   comms:local
 ```
 

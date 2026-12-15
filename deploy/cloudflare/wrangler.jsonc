@@ -40,9 +40,9 @@
   // `wrangler secret put <NAME>`. Every var and secret here is forwarded to
   // both containers as an environment variable.
   "vars": {
-    // Your public URL, no trailing slash — the workers.dev URL that
-    // `wrangler deploy` prints, or a custom domain. BlueBubbles webhooks and
-    // sign-in links are built from it.
+    // Optional. Comms learns its address from the first visit and an admin can
+    // change it in Settings → Admin → Config. Set this only to pin it (no
+    // trailing slash); it then always wins.
     "APP_URL": "",
   },
 }

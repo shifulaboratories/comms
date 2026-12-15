@@ -34,6 +34,7 @@ import {
   isNotNull,
   sql,
   roleGrants,
+  resolveWebhookBaseUrl,
 } from '@comms/db';
 import {
   appSettings,
@@ -655,7 +656,7 @@ async function reregisterWebhook(connectionId: string) {
     }
   }
 
-  const url = `${cfg.webhookBaseUrl}/api/webhooks/bluebubbles/${connectionId}?secret=${connection.webhookSecret}`;
+  const url = `${await resolveWebhookBaseUrl(cfg)}/api/webhooks/bluebubbles/${connectionId}?secret=${connection.webhookSecret}`;
   const hook = await client.registerWebhook(url, COMMS_WEBHOOK_EVENTS);
   await db
     .update(channelConnections)

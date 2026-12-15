@@ -66,7 +66,7 @@ async function handle(req: Request, ctx: { params: Promise<{ path?: string[] }> 
     req.method === 'GET' &&
     (segments.length === 0 || (segments.length === 1 && segments[0] === 'openapi.json'))
   ) {
-    const base = publicBaseUrlFromRequest(req);
+    const base = await publicBaseUrlFromRequest(req);
     if (segments.length === 0) {
       return json({
         name: 'Comms API',

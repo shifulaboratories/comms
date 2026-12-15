@@ -91,6 +91,12 @@ let cached: AppConfig | undefined;
 
 export interface AppConfig extends RawEnv {
   appUrl: string;
+  /**
+   * True when the environment named the public URL (APP_URL, or Railway's
+   * domain). When false, `appUrl` is only the localhost fallback and the
+   * address saved in the database wins (see resolvePublicUrl in @comms/db).
+   */
+  appUrlExplicit: boolean;
   /** Base URL for webhooks BlueBubbles calls (WEBHOOK_BASE_URL, else appUrl). */
   webhookBaseUrl: string;
   appSecret: string;
@@ -137,12 +143,7 @@ export function loadConfig(requireRuntime = false): AppConfig {
     const missing: string[] = [];
     if (!env.DATABASE_URL) missing.push('DATABASE_URL');
     if (!env.REDIS_URL) missing.push('REDIS_URL');
-    if (missing.length) {
-      throw new Error(
-        `Missing required runtime configuration: ${missing.join(', ')}.\n` +
-          'On Railway these are wired automatically (Postgres/Redis service references).',
-      );
-    }
+    if (missing.length) throw new Error(describeMissingConfig(missing, process.env));
   }
 
   const s3Configured = Boolean(
@@ -154,6 +155,7 @@ export function loadConfig(requireRuntime = false): AppConfig {
   cached = {
     ...env,
     appUrl: resolveAppUrl(env),
+    appUrlExplicit: Boolean(env.APP_URL || env.RAILWAY_PUBLIC_DOMAIN),
     webhookBaseUrl: (env.WEBHOOK_BASE_URL ?? resolveAppUrl(env)).replace(/\/$/, ''),
     appSecret: appSecret ?? 'insecure-dev-secret-change-me',
     authSecret: authSecret ?? 'insecure-dev-secret-change-me',
@@ -164,6 +166,45 @@ export function loadConfig(requireRuntime = false): AppConfig {
     transcriptionEnabled: Boolean(env.TRANSCRIPTION_API_KEY),
   };
   return cached;
+}
+
+/**
+ * The startup error for a missing datastore, worded for the platform this is
+ * running on. "Set DATABASE_URL" is no help to someone who installed the Mac
+ * app and has never seen an environment variable, and on Railway the fix is a
+ * click in the dashboard rather than a value to type.
+ */
+export function describeMissingConfig(
+  missing: string[],
+  env: Record<string, string | undefined>,
+): string {
+  const what = missing.join(' and ');
+  const lines = [`Comms can't start: ${what} ${missing.length > 1 ? 'are' : 'is'} not set.`];
+  if (env.RAILWAY_ENVIRONMENT || env.RAILWAY_PUBLIC_DOMAIN || env.RAILWAY_PROJECT_ID) {
+    lines.push(
+      'On Railway: open this service → Variables → "Add a variable reference" and pick the ' +
+        'Postgres DATABASE_URL and Redis REDIS_URL. Deploying from the Comms template wires both for you.',
+    );
+  } else if (env.COMMS_PLATFORM === 'cloudflare') {
+    lines.push(
+      'On Cloudflare: run `npx wrangler secret put DATABASE_URL` and `npx wrangler secret put REDIS_URL` ' +
+        'in deploy/cloudflare, then `npx wrangler deploy`.',
+    );
+  } else if (env.COMMS_LOCAL_BLUEBUBBLES_FILE) {
+    lines.push(
+      'In Comms for Mac these are set for you. Choose Restart in the Comms menu bar icon; ' +
+        'if it keeps happening, Settings → "Show logs" has the details.',
+    );
+  } else {
+    lines.push(
+      'Set them in your environment or .env file, for example:',
+      '  DATABASE_URL=postgresql://postgres:postgres@localhost:5432/comms',
+      '  REDIS_URL=redis://localhost:6379',
+      '`docker compose up` from the repo root starts Postgres and Redis with these already set.',
+    );
+  }
+  lines.push('Everything else is optional and can be set up inside the app.');
+  return lines.join('\n');
 }
 
 /** Reset the cache (tests only). */
