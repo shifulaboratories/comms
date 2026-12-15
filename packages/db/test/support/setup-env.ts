@@ -1,4 +1,5 @@
 import { inject } from 'vitest';
+import './context.js';
 
 // Before any test module loads, so getDb() and getRedis() pick these up.
 process.env.DATABASE_URL = inject('databaseUrl');

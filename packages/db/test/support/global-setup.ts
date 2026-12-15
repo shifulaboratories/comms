@@ -4,6 +4,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import type { TestProject } from 'vitest/node';
+import './context.js';
 
 /**
  * Database tests run against a REAL Postgres. This makes a throwaway database
@@ -17,15 +18,6 @@ import type { TestProject } from 'vitest/node';
  */
 const here = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS = join(here, '..', '..', 'migrations');
-
-declare module 'vitest' {
-  export interface ProvidedContext {
-    databaseUrl: string;
-    /** JSON: table name → the rows a freshly migrated database starts with. */
-    seedRows: string;
-    redisUrl: string;
-  }
-}
 
 export default async function setup(project: TestProject) {
   const base =

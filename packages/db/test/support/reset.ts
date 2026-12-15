@@ -1,4 +1,5 @@
 import { inject } from 'vitest';
+import './context.js';
 import { sql, type Database } from '../../src/index.js';
 
 /**
