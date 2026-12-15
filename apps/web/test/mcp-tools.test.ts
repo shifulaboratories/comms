@@ -195,9 +195,11 @@ describe('the catalog', () => {
     for (const r of ROUTES.filter((x) => x.tool)) expect(names, r.path).toContain(r.tool);
   });
 
-  it('documents every tool in the README', () => {
-    const readme = readFileSync(new URL('../../../README.md', import.meta.url), 'utf8');
-    for (const t of ALL_TOOLS) expect(readme, t.name).toContain(`\`${t.name}\``);
+  it('documents every tool in the README and the MCP guide', () => {
+    for (const file of ['../../../README.md', '../../../docs/mcp.md']) {
+      const doc = readFileSync(new URL(file, import.meta.url), 'utf8');
+      for (const t of ALL_TOOLS) expect(doc, `${file}: ${t.name}`).toContain(`\`${t.name}\``);
+    }
   });
 });
 
