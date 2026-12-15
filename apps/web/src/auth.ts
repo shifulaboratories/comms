@@ -10,10 +10,13 @@ import { db } from './server/db';
 import { verifyPassword } from './server/password';
 import { users, accounts, sessions, verificationTokens } from '@comms/db';
 
-const cfg = loadConfig();
-
-/** Build the provider list from whatever the operator has configured. */
+/**
+ * Build the provider list from whatever the operator has configured, in the
+ * environment or in Settings → Admin. Called per request (see the lazy config
+ * below), so turning on Google or GitHub sign-in needs no restart.
+ */
 function buildProviders(): NextAuthConfig['providers'] {
+  const cfg = loadConfig();
   const providers: NextAuthConfig['providers'] = [
     Credentials({
       name: 'Email and password',
@@ -44,21 +47,21 @@ function buildProviders(): NextAuthConfig['providers'] {
     }),
   ];
 
-  if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
+  if (cfg.googleSignIn) {
     providers.push(
       Google({
-        clientId: process.env.GOOGLE_CLIENT_ID,
-        clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+        clientId: cfg.GOOGLE_CLIENT_ID,
+        clientSecret: cfg.GOOGLE_CLIENT_SECRET,
         allowDangerousEmailAccountLinking: true,
       }),
     );
   }
 
-  if (process.env.GITHUB_ID && process.env.GITHUB_SECRET) {
+  if (cfg.githubSignIn) {
     providers.push(
       GitHub({
-        clientId: process.env.GITHUB_ID,
-        clientSecret: process.env.GITHUB_SECRET,
+        clientId: cfg.GITHUB_ID,
+        clientSecret: cfg.GITHUB_SECRET,
         allowDangerousEmailAccountLinking: true,
       }),
     );
@@ -83,15 +86,17 @@ function buildProviders(): NextAuthConfig['providers'] {
   return providers;
 }
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const adapter = DrizzleAdapter(db, {
+  usersTable: users,
+  accountsTable: accounts,
+  sessionsTable: sessions,
+  verificationTokensTable: verificationTokens,
+});
+
+export const { handlers, auth, signIn, signOut } = NextAuth(() => ({
   // Adapter persists users/accounts and magic-link verification tokens.
-  adapter: DrizzleAdapter(db, {
-    usersTable: users,
-    accountsTable: accounts,
-    sessionsTable: sessions,
-    verificationTokensTable: verificationTokens,
-  }),
-  secret: cfg.authSecret,
+  adapter,
+  secret: loadConfig().authSecret,
   trustHost: true, // Railway assigns the host dynamically
   session: { strategy: 'jwt' },
   pages: { signIn: '/login' },
@@ -112,4 +117,4 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return session;
     },
   },
-});
+}));

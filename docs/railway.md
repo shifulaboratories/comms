@@ -80,6 +80,8 @@ URL and password.
 | `SMTP_*`                | Optional  | your mail provider                      | Magic-link sign-in, invites, notifications                               |
 | `GOOGLE_*` / `GITHUB_*` | Optional  | OAuth app credentials                   | Google or GitHub sign-in                                                 |
 
+Storage, Google/GitHub sign-in, email, AI, voice-memo transcription and AI memory can all be set
+up in **Settings → Admin → Config** instead, with no redeploy. A variable set here always wins.
 Everything else is in the [configuration reference](../.env.example).
 
 ## File attachments (optional)

@@ -1,3 +1,5 @@
+import { effectiveEnv } from '@comms/core';
+
 /**
  * Text embeddings for matching by meaning — "the deposit" and "the $500 I
  * sent you" share no words but mean the same thing.
@@ -20,7 +22,10 @@ export interface EmbeddingsConfig {
   dimensions?: number;
 }
 
-export function embeddingsConfig(env: NodeJS.ProcessEnv = process.env): EmbeddingsConfig | null {
+export function embeddingsConfig(
+  // Real env vars first, then the settings saved in Settings → Admin.
+  env: Record<string, string | undefined> = effectiveEnv(),
+): EmbeddingsConfig | null {
   const apiKey = env.EMBEDDINGS_API_KEY?.trim();
   if (!apiKey) return null;
   const dims = Number(env.EMBEDDINGS_DIMENSIONS);

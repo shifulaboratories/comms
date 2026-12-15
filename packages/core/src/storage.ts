@@ -11,6 +11,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { loadConfig } from './env.js';
+import { storedSettingsVersion } from './stored-settings.js';
 
 /**
  * Attachment storage. Two backends behind one interface:
@@ -27,13 +28,16 @@ import { loadConfig } from './env.js';
  */
 
 let client: S3Client | undefined;
+let clientVersion = -1;
 
 function getClient(): S3Client {
-  if (client) return client;
+  // Rebuild when an admin changes the bucket settings in the app.
+  if (client && clientVersion === storedSettingsVersion()) return client;
+  clientVersion = storedSettingsVersion();
   const cfg = loadConfig();
   if (cfg.storageDriver !== 's3') {
     throw new Error(
-      'Object storage is not configured. Set S3_ENDPOINT/S3_BUCKET/S3_ACCESS_KEY_ID/S3_SECRET_ACCESS_KEY.',
+      'File storage is not set up. Add a bucket in Settings → Admin → Config → Photos & files, or set the S3_* variables.',
     );
   }
   client = new S3Client({
@@ -216,7 +220,10 @@ export async function objectResponse(
     // `private` keeps it out of shared caches; it stays well under the expiry.
     return new Response(null, {
       status: 302,
-      headers: { Location: await getPresignedUrl(key, 3600), 'Cache-Control': 'private, max-age=3000' },
+      headers: {
+        Location: await getPresignedUrl(key, 3600),
+        'Cache-Control': 'private, max-age=3000',
+      },
     });
   }
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { effectiveEnv, storedSettingsVersion } from './stored-settings.js';
 
 /**
  * Centralized, validated configuration. The design goal is "only two required
@@ -82,12 +83,19 @@ const schema = z.object({
   SMTP_PASSWORD: z.string().optional(),
   SMTP_FROM: z.string().optional(),
 
+  // Google / GitHub sign-in. Optional; also settable in Settings → Admin.
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  GITHUB_ID: z.string().optional(),
+  GITHUB_SECRET: z.string().optional(),
+
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 });
 
 export type RawEnv = z.infer<typeof schema>;
 
 let cached: AppConfig | undefined;
+let cachedVersion = -1;
 
 export interface AppConfig extends RawEnv {
   appUrl: string;
@@ -107,6 +115,8 @@ export interface AppConfig extends RawEnv {
   smtpEnabled: boolean;
   aiEnabled: boolean;
   transcriptionEnabled: boolean;
+  googleSignIn: boolean;
+  githubSignIn: boolean;
 }
 
 function resolveAppUrl(env: RawEnv): string {
@@ -121,9 +131,11 @@ function resolveAppUrl(env: RawEnv): string {
  * keep it false for build-time contexts where those aren't present yet.
  */
 export function loadConfig(requireRuntime = false): AppConfig {
-  if (cached) return cached;
+  // Settings saved in the app fill unset variables; rebuild when they change.
+  const version = storedSettingsVersion();
+  if (cached && cachedVersion === version) return cached;
 
-  const parsed = schema.safeParse(process.env);
+  const parsed = schema.safeParse(effectiveEnv(process.env));
   if (!parsed.success) {
     const issues = parsed.error.issues
       .map((i) => `  - ${i.path.join('.')}: ${i.message}`)
@@ -164,7 +176,10 @@ export function loadConfig(requireRuntime = false): AppConfig {
     smtpEnabled: Boolean(env.SMTP_HOST && env.SMTP_FROM),
     aiEnabled: Boolean(env.ANTHROPIC_API_KEY),
     transcriptionEnabled: Boolean(env.TRANSCRIPTION_API_KEY),
+    googleSignIn: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+    githubSignIn: Boolean(env.GITHUB_ID && env.GITHUB_SECRET),
   };
+  cachedVersion = version;
   return cached;
 }
 
@@ -210,4 +225,5 @@ export function describeMissingConfig(
 /** Reset the cache (tests only). */
 export function _resetConfigCache() {
   cached = undefined;
+  cachedVersion = -1;
 }

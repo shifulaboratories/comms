@@ -8,6 +8,7 @@ import type { LicenseState } from '@/server/license';
 import { GeneralTab, type AdminUserRow } from '@/components/settings/admin/general-tab';
 import { AiTab, type AiProviderRow } from '@/components/settings/admin/ai-tab';
 import { ConfigTab, type PublicUrlInfo } from '@/components/settings/admin/config-tab';
+import type { StoredSettingsView } from '@/components/settings/admin/integration-cards';
 import { HealthTab } from '@/components/settings/admin/health-tab';
 import { EnterpriseTab } from '@/components/settings/admin/enterprise-tab';
 import { AppsTab } from '@/components/settings/admin/apps-tab';
@@ -72,6 +73,8 @@ export interface AdminPanelProps {
   knownModels: Record<string, string[]>;
   email: EmailStatus;
   publicUrl: PublicUrlInfo;
+  storedSettings: StoredSettingsView;
+  storageDisk: string | null;
   license: LicenseState;
   /** The instance's public URL, shown in About. */
   orgName: string;
@@ -148,6 +151,8 @@ export function AdminPanel(p: AdminPanelProps) {
           readOnlyConfig={p.readOnlyConfig}
           email={p.email}
           publicUrl={p.publicUrl}
+          storedSettings={p.storedSettings}
+          storageDisk={p.storageDisk}
         />
       )}
 
