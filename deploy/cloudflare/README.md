@@ -56,27 +56,21 @@ The first deploy builds and pushes the image, which takes a few minutes. Wrangle
 your URL (`https://comms.<your-subdomain>.workers.dev`), or attach a custom domain in the
 dashboard.
 
-Comms can't work out its public URL on Cloudflare the way it does on Railway, so set it now and
-deploy again:
+No `APP_URL` step: Comms picks up its address from the first visit (the workers.dev URL, or a
+custom domain once you add one) and shows it in **Settings → Admin → Config → Public address**,
+where you can change it. Setting `APP_URL` in `vars` still works and always wins.
 
-```jsonc
-// wrangler.jsonc
-"vars": { "APP_URL": "https://comms.<your-subdomain>.workers.dev" }
-```
-
-```bash
-npx wrangler deploy
-```
-
-Until `DATABASE_URL`, `REDIS_URL` and `APP_URL` are all set, the Worker answers with a 503 that
-names what's missing instead of starting the containers.
+Until `DATABASE_URL` and `REDIS_URL` are both set, the Worker answers with a 503 that names what's
+missing instead of starting the containers.
 
 Open the URL and run the setup wizard. The first request takes a few seconds while the web
 container boots and runs migrations.
 
 ## Attachments on R2 (optional)
 
-Create a bucket and an R2 API token (**R2 → Manage API tokens**, Object Read & Write), then:
+Create a bucket and an R2 API token (**R2 → Manage API tokens**, Object Read & Write). The
+easiest way in is **Settings → Admin → Config → Photos & files** in Comms: paste the endpoint,
+bucket and keys, then click **Test storage**. Or set them on the Worker:
 
 ```jsonc
 // wrangler.jsonc → vars

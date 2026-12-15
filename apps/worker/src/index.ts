@@ -9,8 +9,10 @@ import {
   enqueueIntegration,
   logger,
   startLoopLagMonitor,
+  decodeStoredSettings,
+  setStoredSettings,
 } from '@comms/core';
-import { getDb, closeDb, ensureAppSecret, eq } from '@comms/db';
+import { getDb, closeDb, ensureAppSecret, eq, readStoredSettingsRow } from '@comms/db';
 import { channelConnections } from '@comms/db';
 import { isAiConfigured, isEmbeddingsConfigured } from '@comms/ai';
 import { processIntegrationJob, refreshActiveFlag } from '@comms/plugins';
@@ -31,6 +33,21 @@ async function main() {
   }
   loadConfig(true); // fail fast if DB/Redis are missing
   getDb(); // warm the pool
+
+  // Settings saved in Settings → Admin (bucket, transcription, embeddings).
+  // Re-read often so a change there reaches the worker without a restart.
+  const refreshSettings = async () => {
+    try {
+      setStoredSettings(
+        decodeStoredSettings(await readStoredSettingsRow(), loadConfig().appSecret),
+      );
+    } catch (err) {
+      log.warn({ err: (err as Error).message }, 'could not load saved settings');
+    }
+  };
+  await refreshSettings();
+  const settingsInterval = setInterval(() => void refreshSettings(), 15_000);
+  settingsInterval.unref();
 
   const workers: Worker[] = [
     new Worker(QUEUE_NAMES.inbound, processInbound, {
@@ -192,6 +209,7 @@ async function main() {
   const shutdown = async (signal: string) => {
     log.info({ signal }, 'shutting down worker');
     clearInterval(interval);
+    clearInterval(settingsInterval);
     clearInterval(matrixInterval);
     await matrix.stopAll();
     await Promise.allSettled(workers.map((w) => w.close()));

@@ -56,6 +56,7 @@ export function AskArchive() {
       <div className="bg-surface focus-within:border-brand/50 focus-within:ring-brand/12 dark:bg-secondary relative rounded-2xl border shadow-sm transition-all duration-200 focus-within:ring-[3px]">
         <Sparkles className="text-muted-foreground/70 pointer-events-none absolute left-3.5 top-3.5 h-4 w-4" />
         <textarea
+          aria-label="Ask about your conversations"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={(e) => {

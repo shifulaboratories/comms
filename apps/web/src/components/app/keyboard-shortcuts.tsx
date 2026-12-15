@@ -216,7 +216,6 @@ export function KeyboardShortcuts() {
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Find a shortcut: snooze, assign, g…"
-            aria-label="Find a shortcut"
             className="bg-surface-sunken placeholder:text-muted-foreground/70 h-8 w-full rounded-lg border pl-8 pr-2 text-[12.5px] outline-none"
           />
         </div>
@@ -224,7 +223,7 @@ export function KeyboardShortcuts() {
         <div className="space-y-4 pt-1 sm:columns-2 sm:gap-6 [&>div]:break-inside-avoid">
           {groups.map(({ group, actions }) => (
             <div key={group}>
-              <p className="type-micro text-muted-foreground/70 px-2 pb-1">{group}</p>
+              <p className="type-micro text-muted-foreground px-2 pb-1">{group}</p>
               {actions.map((action) => {
                 const bindings = keymap[action.id] ?? [];
                 return (
@@ -236,7 +235,7 @@ export function KeyboardShortcuts() {
                     <span className="min-w-0 truncate">{action.label}</span>
                     <span className="flex shrink-0 items-center gap-1.5">
                       {bindings.length === 0 ? (
-                        <span className="text-muted-foreground/60 text-[11px]">Not set</span>
+                        <span className="text-muted-foreground text-[11px]">Not set</span>
                       ) : (
                         <BindingKeys binding={bindings[0]!} isMac={isMac} />
                       )}
@@ -250,7 +249,7 @@ export function KeyboardShortcuts() {
           {/* Context-specific keys the global map doesn't own. */}
           {composer.length > 0 && (
             <div>
-              <p className="type-micro text-muted-foreground/70 px-2 pb-1">In the composer</p>
+              <p className="type-micro text-muted-foreground px-2 pb-1">In the composer</p>
               {composer.map((row) => (
                 <div
                   key={row.label}
@@ -300,7 +299,7 @@ export function BindingKeys({ binding, isMac }: { binding: string; isMac?: boole
     <>
       {chords.map((chord, i) => (
         <span key={i} className="flex items-center gap-1">
-          {i > 0 && <span className="text-muted-foreground/60 px-0.5 text-[10px]">then</span>}
+          {i > 0 && <span className="text-muted-foreground px-0.5 text-[10px]">then</span>}
           {chord.map((part, j) => (
             <Kbd key={j}>{part}</Kbd>
           ))}

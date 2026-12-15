@@ -427,6 +427,7 @@ export function FilterBar({
           </DialogHeader>
           <div className="space-y-2.5 py-1">
             <Input
+              aria-label="Folder name"
               value={viewName}
               onChange={(e) => setViewName(e.target.value)}
               placeholder="e.g. Enterprise clients"

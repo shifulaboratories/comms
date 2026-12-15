@@ -366,7 +366,7 @@ export function AutomationManager({
                     )}
                   </div>
                   {/* Run log — a rule that fires invisibly is a rule nobody trusts. */}
-                  <p className="text-muted-foreground/80 mt-1 text-[11px]">
+                  <p className="text-muted-foreground mt-1 text-[11px]">
                     {r.fireCount > 0 ? (
                       <>
                         Fired <span className="tabular font-medium">{r.fireCount}</span>{' '}

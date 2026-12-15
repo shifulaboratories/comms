@@ -26,7 +26,7 @@ interface Env {
 /**
  * Every string var and secret on the Worker becomes an env var in both
  * containers, so configuring Comms here works exactly like on Railway: set
- * DATABASE_URL, REDIS_URL, APP_URL, and any optional SMTP_/S3_/OAuth keys.
+ * DATABASE_URL and REDIS_URL, plus any optional APP_URL/SMTP_/S3_/OAuth keys.
  * Bindings (the container namespaces) are objects and are skipped.
  */
 function containerEnv(env: Env): Record<string, string> {
@@ -41,7 +41,10 @@ function containerEnv(env: Env): Record<string, string> {
   return out;
 }
 
-const REQUIRED = ['DATABASE_URL', 'REDIS_URL', 'APP_URL'] as const;
+// APP_URL is optional: the web container reads the address from each request
+// (forwarded below) and remembers it for the worker, so the workers.dev URL or
+// a custom domain works without a second deploy.
+const REQUIRED = ['DATABASE_URL', 'REDIS_URL'] as const;
 
 function missingConfig(env: Env): string[] {
   return REQUIRED.filter((key) => typeof env[key] !== 'string' || env[key] === '');
@@ -91,6 +94,19 @@ export class CommsWorker extends Container<Env> {
   }
 }
 
+/**
+ * Tell the container which address the visitor used. Inside, the request
+ * arrives from the Worker, so without these Comms would only see an internal
+ * host and fall back to localhost for invite links and BlueBubbles webhooks.
+ */
+function withForwardedHost(request: Request): Request {
+  const url = new URL(request.url);
+  const headers = new Headers(request.headers);
+  headers.set('x-forwarded-host', url.host);
+  headers.set('x-forwarded-proto', url.protocol.replace(':', ''));
+  return new Request(request, { headers });
+}
+
 // One web and one worker instance, matching `numReplicas: 1` on Railway —
 // migrations run on web boot and assume nothing else is booting alongside.
 const SINGLETON = 'comms';
@@ -100,8 +116,9 @@ export default {
     const missing = missingConfig(env);
     if (missing.length) {
       return new Response(
-        `Comms is not configured yet. Set ${missing.join(', ')} on this Worker ` +
-          '(wrangler secret put <NAME>) and redeploy. See deploy/cloudflare/README.md.',
+        `Comms is almost ready. Set ${missing.join(' and ')} on this Worker with ` +
+          `${missing.map((k) => `\`npx wrangler secret put ${k}\``).join(' and ')} in deploy/cloudflare, ` +
+          'then run `npx wrangler deploy`. See deploy/cloudflare/README.md.',
         { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } },
       );
     }
@@ -112,7 +129,7 @@ export default {
         .keepAlive()
         .catch(() => {}),
     );
-    return getContainer(env.WEB, SINGLETON).fetch(request);
+    return getContainer(env.WEB, SINGLETON).fetch(withForwardedHost(request));
   },
 
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {

@@ -213,7 +213,7 @@ export function NewFolderDialog({
         <div className="space-y-4 py-1">
           {/* Presets first: most people want one of these four and nothing else. */}
           <div>
-            <p className="type-micro text-muted-foreground/70 mb-1.5">Start from</p>
+            <p className="type-micro text-muted-foreground mb-1.5">Start from</p>
             <div className="grid grid-cols-2 gap-1.5">
               {PRESETS.map((p) => (
                 <button
@@ -237,7 +237,7 @@ export function NewFolderDialog({
 
           <div className="relative">
             <div className="bg-border h-px" />
-            <span className="bg-surface type-micro text-muted-foreground/60 absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 px-2">
+            <span className="bg-surface type-micro text-muted-foreground absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 px-2">
               or build one
             </span>
           </div>
@@ -278,6 +278,7 @@ export function NewFolderDialog({
             </div>
 
             <Input
+              aria-label="Words in the message"
               value={source?.type === 'words' ? source.value : ''}
               onChange={(e) => setSource({ type: 'words', value: e.target.value })}
               placeholder="…or words in the message: invoice, receipt, refund"

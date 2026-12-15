@@ -109,7 +109,7 @@ export function SettingsNav({ permissions }: { permissions: string[] }) {
       <div className="hidden md:block">
         {groups.map((group) => (
           <div key={group.title} className="mb-4 last:mb-0">
-            <p className="type-micro text-muted-foreground/70 px-2.5 pb-1">{group.title}</p>
+            <p className="type-micro text-muted-foreground px-2.5 pb-1">{group.title}</p>
             <div className="space-y-0.5">
               {group.items.map((item) => (
                 <Link

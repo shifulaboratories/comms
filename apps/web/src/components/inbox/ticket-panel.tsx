@@ -57,7 +57,7 @@ function Section({
 }) {
   return (
     <section className="border-border-strong border-t border-dashed px-4 py-3.5 first:border-t-0">
-      <p className="type-micro text-muted-foreground/70 mb-2.5 flex items-center gap-1.5">
+      <p className="type-micro text-muted-foreground mb-2.5 flex items-center gap-1.5">
         {Icon && <Icon className="h-3 w-3" />}
         {label}
       </p>
@@ -87,7 +87,7 @@ function CollapsibleSection({
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="type-micro text-muted-foreground/70 hover:text-foreground flex w-full items-center gap-1.5 transition-colors"
+        className="type-micro text-muted-foreground hover:text-foreground flex w-full items-center gap-1.5 transition-colors"
       >
         <ChevronRight
           className={cn('h-3 w-3 transition-transform duration-150', open && 'rotate-90')}
@@ -257,7 +257,7 @@ export function TicketPanel({
                     )}
                   </div>
                   {!m.name && (
-                    <span className="type-caption text-muted-foreground/60 shrink-0">unknown</span>
+                    <span className="type-caption text-muted-foreground shrink-0">unknown</span>
                   )}
                 </>
               );
@@ -595,6 +595,7 @@ function TagCreator({
   return (
     <span className="flex items-center gap-1">
       <input
+        aria-label="New tag name"
         autoFocus
         value={name}
         onChange={(e) => setName(e.target.value)}
@@ -649,6 +650,7 @@ function ChannelName({
   if (editing) {
     return (
       <input
+        aria-label="Number name"
         autoFocus
         value={value}
         onChange={(e) => setValue(e.target.value)}
@@ -676,7 +678,7 @@ function ChannelName({
           onClick={() => setEditing(true)}
           aria-label="Rename this number"
           title="Rename this number"
-          className="text-muted-foreground/50 hover:text-foreground rounded p-1 opacity-0 transition-all group-hover/chan:opacity-100"
+          className="text-muted-foreground/50 hover:text-foreground rounded p-1 opacity-0 transition-all focus-visible:opacity-100 group-hover/chan:opacity-100"
         >
           <Pencil className="h-3 w-3" />
         </button>
@@ -707,6 +709,7 @@ function ContactNotes({ contactId, initial }: { contactId: string; initial: stri
 
   return (
     <textarea
+      aria-label="Notes about this person"
       value={value}
       onChange={(e) => setValue(e.target.value)}
       onBlur={save}
@@ -776,6 +779,7 @@ function ContactFields({
       <div className="flex items-center justify-between gap-3">
         <span className="text-muted-foreground shrink-0 text-[12px]">Company</span>
         <input
+          aria-label="Company"
           value={company}
           onChange={(e) => setCompany(e.target.value)}
           onBlur={saveCompany}
@@ -796,7 +800,7 @@ function ContactFields({
               disabled={pending}
               onClick={() => removeField(key)}
               aria-label={`Remove ${key}`}
-              className="text-muted-foreground/50 hover:text-destructive rounded p-0.5 opacity-0 transition-all group-hover/attr:opacity-100"
+              className="text-muted-foreground/50 hover:text-destructive rounded p-0.5 opacity-0 transition-all focus-visible:opacity-100 group-hover/attr:opacity-100"
             >
               <X className="h-3 w-3" />
             </button>
@@ -807,6 +811,7 @@ function ContactFields({
       {adding ? (
         <div className="flex items-center gap-1.5">
           <input
+            aria-label="Field name"
             autoFocus
             value={newKey}
             onChange={(e) => setNewKey(e.target.value)}
@@ -815,6 +820,7 @@ function ContactFields({
             className="focus:border-brand/50 w-2/5 rounded-md border bg-transparent px-2 py-1 text-[12px] outline-none"
           />
           <input
+            aria-label="Field value"
             value={newValue}
             onChange={(e) => setNewValue(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && addField()}

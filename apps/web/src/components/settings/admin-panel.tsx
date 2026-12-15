@@ -7,7 +7,8 @@ import type { EmailStatus } from '@/server/smtp';
 import type { LicenseState } from '@/server/license';
 import { GeneralTab, type AdminUserRow } from '@/components/settings/admin/general-tab';
 import { AiTab, type AiProviderRow } from '@/components/settings/admin/ai-tab';
-import { ConfigTab } from '@/components/settings/admin/config-tab';
+import { ConfigTab, type PublicUrlInfo } from '@/components/settings/admin/config-tab';
+import type { StoredSettingsView } from '@/components/settings/admin/integration-cards';
 import { HealthTab } from '@/components/settings/admin/health-tab';
 import { EnterpriseTab } from '@/components/settings/admin/enterprise-tab';
 import { AppsTab } from '@/components/settings/admin/apps-tab';
@@ -71,6 +72,9 @@ export interface AdminPanelProps {
   suggestedModels: Record<string, string>;
   knownModels: Record<string, string[]>;
   email: EmailStatus;
+  publicUrl: PublicUrlInfo;
+  storedSettings: StoredSettingsView;
+  storageDisk: string | null;
   license: LicenseState;
   /** The instance's public URL, shown in About. */
   orgName: string;
@@ -95,7 +99,7 @@ export function AdminPanel(p: AdminPanelProps) {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-0.5 overflow-x-auto rounded-xl bg-secondary/60 p-[3px] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="bg-secondary/60 flex items-center gap-0.5 overflow-x-auto rounded-xl p-[3px] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -146,6 +150,9 @@ export function AdminPanel(p: AdminPanelProps) {
           envDefaults={p.envDefaults}
           readOnlyConfig={p.readOnlyConfig}
           email={p.email}
+          publicUrl={p.publicUrl}
+          storedSettings={p.storedSettings}
+          storageDisk={p.storageDisk}
         />
       )}
 

@@ -102,7 +102,7 @@ function SectionLabel({
 }) {
   return (
     <div className="flex items-center justify-between px-2.5 pb-1.5 pt-5 first:pt-1">
-      <span className="type-micro text-muted-foreground/70">{children}</span>
+      <span className="type-micro text-muted-foreground">{children}</span>
       {action}
     </div>
   );

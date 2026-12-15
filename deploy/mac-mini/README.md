@@ -73,11 +73,9 @@ cloudflared tunnel --url http://localhost:3000   # quick test: prints a https://
 ```
 
 For a permanent address, create a named tunnel on your own domain (see Cloudflare's guide), then
-set it as Comms' public URL so links, emails and webhooks use it:
-
-```bash
-export APP_URL="https://inbox.yourbusiness.com"
-```
+open Comms at that address once. Comms remembers it for links, emails and webhooks, and
+**Settings → Admin → Config → Public address** shows or changes it. (`export APP_URL=…` still works
+if you'd rather pin it in the environment.)
 
 ## 6. Start automatically after a reboot
 
@@ -90,8 +88,8 @@ launchctl load ~/Library/LaunchAgents/com.comms.server.plist
 ```
 
 Comms now starts at login and restarts if it ever stops. Logs go to `~/Library/Logs/comms.log`.
-The plist already sets `STORAGE_DIR` to `~/comms-files`; if you set `APP_URL`, add it to the
-plist's `EnvironmentVariables` too. Turn on **automatic
+The plist already sets `STORAGE_DIR` to `~/comms-files`; if you chose to pin `APP_URL`, add it to
+the plist's `EnvironmentVariables` too. Turn on **automatic
 login** for this user (System Settings → Users & Groups) so a power cut doesn't leave it waiting
 at the login screen.
 

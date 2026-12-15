@@ -4,11 +4,31 @@ import { revalidatePath } from 'next/cache';
 import { eq } from '@comms/db';
 import {
   aiProviders,
+  channelConnections,
+  getStoredPublicUrl,
+  isLocalUrl,
+  normalizePublicUrl,
+  setStoredPublicUrl,
   setRuntimeOverrides,
   clampRuntimeOverrides,
   type RuntimeOverrides,
 } from '@comms/db';
-import { encryptSecret, decryptSecret, loadConfig } from '@comms/core';
+import {
+  STORED_SETTING_GROUPS,
+  decodeStoredSettings,
+  deleteObject,
+  encryptSecret,
+  decryptSecret,
+  enqueueMaintenance,
+  getObjectBytes,
+  loadConfig,
+  mergeStoredSettings,
+  missingForGroup,
+  putObject,
+  validateStoredSettings,
+  type StoredSettingGroup,
+  type StoredSettingKey,
+} from '@comms/core';
 import {
   aiText,
   fetchAvailableModels,
@@ -20,6 +40,8 @@ import {
 import { db } from '@/server/db';
 import { requirePermission } from '@/lib/session';
 import { getVersionInfo } from '@/server/system';
+import { saveStoredSettings } from '@/server/stored-settings';
+import { readStoredSettingsRow } from '@comms/db';
 import { saveSmtpSettings, clearSmtpSettings, sendMail } from '@/server/smtp';
 import { activateLicense, deactivateLicense } from '@/server/license';
 
@@ -100,9 +122,7 @@ export async function deleteAiProvider(id: string): Promise<SystemResult> {
   return { ok: true };
 }
 
-export type ModelListResult =
-  | { ok: true; models: string[] }
-  | { ok: false; error: string };
+export type ModelListResult = { ok: true; models: string[] } | { ok: false; error: string };
 
 /**
  * Ask the provider what this key can reach, before anything is saved.
@@ -181,6 +201,175 @@ export async function saveRuntimeOverrides(input: RuntimeOverrides): Promise<Sys
   await setRuntimeOverrides(clampRuntimeOverrides(input));
   revalidatePath('/settings/admin');
   return { ok: true };
+}
+
+// ---- Public address (Config tab) -------------------------------------------
+
+/**
+ * Save the address people and BlueBubbles reach Comms at, so nobody has to set
+ * APP_URL and redeploy. Pass an empty string to go back to automatic. Changing
+ * it re-registers every BlueBubbles webhook, since those carry the address.
+ */
+export async function savePublicUrl(input: { url: string }): Promise<SystemResult> {
+  await requirePermission('system.admin');
+  const cfg = loadConfig();
+  if (cfg.appUrlExplicit) {
+    return {
+      ok: false,
+      error: cfg.APP_URL
+        ? 'APP_URL is set in the environment, which always wins. Remove it there to edit the address here.'
+        : 'Railway sets this address for you. Add a custom domain in Railway to change it.',
+    };
+  }
+
+  const raw = input.url.trim();
+  const url = raw === '' ? null : normalizePublicUrl(raw);
+  if (raw !== '' && !url) {
+    return { ok: false, error: 'Enter a web address, like https://inbox.yourbusiness.com.' };
+  }
+  if (url && isLocalUrl(url)) {
+    return {
+      ok: false,
+      error:
+        'That address only works on this computer, so teammates and BlueBubbles on another Mac could not reach it. Use the address you type in your browser to open Comms.',
+    };
+  }
+
+  const before = (await getStoredPublicUrl())?.url ?? null;
+  await setStoredPublicUrl(url, 'admin');
+
+  // Webhook URLs embed the address. WEBHOOK_BASE_URL (the Mac app's localhost
+  // shortcut) doesn't depend on it, so there's nothing to redo then.
+  if (url !== before && !cfg.WEBHOOK_BASE_URL) {
+    const conns = await db.query.channelConnections.findMany({
+      where: eq(channelConnections.provider, 'bluebubbles'),
+      columns: { id: true },
+    });
+    for (const c of conns) {
+      await enqueueMaintenance({ type: 'reregister', connectionId: c.id }).catch(() => {});
+    }
+  }
+
+  revalidatePath('/settings/admin');
+  return { ok: true };
+}
+
+// ---- Storage, sign-in, transcription, embeddings (Config tab) ---------------
+
+const GROUP_NAMES: Record<StoredSettingGroup, string> = {
+  storage: 'File storage',
+  google: 'Google sign-in',
+  github: 'GitHub sign-in',
+  transcription: 'Transcription',
+  embeddings: 'AI memory',
+};
+
+const NICE: Partial<Record<StoredSettingKey, string>> = {
+  S3_ENDPOINT: 'endpoint',
+  S3_BUCKET: 'bucket',
+  S3_ACCESS_KEY_ID: 'access key ID',
+  S3_SECRET_ACCESS_KEY: 'secret access key',
+  GOOGLE_CLIENT_ID: 'client ID',
+  GOOGLE_CLIENT_SECRET: 'client secret',
+  GITHUB_ID: 'client ID',
+  GITHUB_SECRET: 'client secret',
+  TRANSCRIPTION_API_KEY: 'API key',
+  EMBEDDINGS_API_KEY: 'API key',
+};
+
+export type IntegrationResult =
+  | { ok: true; warning?: string }
+  | { ok: false; error: string; fields?: Partial<Record<StoredSettingKey, string>> };
+
+/**
+ * Save one card's settings. Only that card's keys are touched; a secret left
+ * blank keeps the saved one. Applies to this server at once and to the worker
+ * within about 15 seconds; no redeploy.
+ */
+export async function saveIntegrationSettings(input: {
+  group: StoredSettingGroup;
+  values: Partial<Record<StoredSettingKey, string | undefined>>;
+}): Promise<IntegrationResult> {
+  await requirePermission('system.admin');
+  const group = input.group;
+  if (!(group in STORED_SETTING_GROUPS)) return { ok: false, error: 'Unknown settings section.' };
+
+  // Accept only this card's keys (plus their optional extras).
+  const allowed = new Set<string>(
+    Object.keys(input.values).filter((k) => k.startsWith(prefixFor(group))),
+  );
+  const patch = Object.fromEntries(
+    Object.entries(input.values).filter(([k]) => allowed.has(k)),
+  ) as Partial<Record<StoredSettingKey, string | undefined>>;
+
+  const fields = validateStoredSettings(patch);
+  if (Object.keys(fields).length) {
+    return { ok: false, error: Object.values(fields)[0]!, fields };
+  }
+
+  const secret = loadConfig().appSecret;
+  const current = decodeStoredSettings(await readStoredSettingsRow(), secret);
+  const missing = missingForGroup(group, mergeStoredSettings(current, patch));
+  await saveStoredSettings(patch);
+  revalidatePath('/settings/admin');
+  revalidatePath('/login');
+
+  const touchedAny = Object.values(patch).some((v) => v && v.trim());
+  if (touchedAny && missing.length) {
+    return {
+      ok: true,
+      warning: `${GROUP_NAMES[group]} stays off until you add the ${missing
+        .map((k) => NICE[k] ?? k)
+        .join(' and ')}.`,
+    };
+  }
+  return { ok: true };
+}
+
+function prefixFor(group: StoredSettingGroup): string {
+  return {
+    storage: 'S3_',
+    google: 'GOOGLE_',
+    github: 'GITHUB_',
+    transcription: 'TRANSCRIPTION_',
+    embeddings: 'EMBEDDINGS_',
+  }[group];
+}
+
+/** Write, read back and delete a tiny file, so a wrong key shows up now, not on the first photo. */
+export async function testFileStorage(): Promise<SystemResult> {
+  await requirePermission('system.admin');
+  const cfg = loadConfig();
+  if (!cfg.storageDriver) {
+    return { ok: false, error: 'File storage is off. Save a bucket first.' };
+  }
+  const key = `healthcheck/${Date.now()}.txt`;
+  try {
+    await putObject(key, Buffer.from('comms storage check'), 'text/plain');
+    const back = await getObjectBytes(key);
+    await deleteObject(key).catch(() => {});
+    if (Buffer.from(back).toString() !== 'comms storage check') {
+      return { ok: false, error: 'The file came back different. Check the endpoint and bucket.' };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: explainStorageError(err as Error) };
+  }
+}
+
+function explainStorageError(err: Error & { name?: string; Code?: string }): string {
+  const code = err.Code ?? err.name ?? '';
+  const msg = err.message ?? '';
+  if (/InvalidAccessKeyId|SignatureDoesNotMatch|AccessDenied|Forbidden|403/i.test(code + msg)) {
+    return 'The bucket refused the keys. Check the access key ID and secret, and that the key can read and write this bucket.';
+  }
+  if (/NoSuchBucket|404/i.test(code + msg)) {
+    return "There's no bucket by that name at this endpoint.";
+  }
+  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|getaddrinfo|fetch failed/i.test(msg)) {
+    return "Couldn't reach the endpoint. Check the address (for R2 it looks like https://<account>.r2.cloudflarestorage.com).";
+  }
+  return `Storage check failed: ${msg.slice(0, 200)}`;
 }
 
 /** Force a fresh "is there a newer version" check. */

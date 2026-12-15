@@ -16,12 +16,19 @@ import {
 } from '@/server/actions/system';
 import type { EmailStatus } from '@/server/smtp';
 import { DataRow } from './shared';
+import { PublicUrlCard, type PublicUrlInfo } from './public-url-card';
+import { IntegrationCards, type StoredSettingsView } from './integration-cards';
+
+export type { PublicUrlInfo };
 
 export function ConfigTab({
   overrides,
   envDefaults,
   readOnlyConfig,
   email,
+  publicUrl,
+  storedSettings,
+  storageDisk,
 }: {
   overrides: {
     undoSendSeconds?: number;
@@ -43,6 +50,9 @@ export function ConfigTab({
   };
   readOnlyConfig: { label: string; value: string; hint?: string }[];
   email: EmailStatus;
+  publicUrl: PublicUrlInfo;
+  storedSettings: StoredSettingsView;
+  storageDisk: string | null;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -111,6 +121,14 @@ export function ConfigTab({
 
   return (
     <div className="space-y-5">
+      <PublicUrlCard info={publicUrl} />
+
+      <IntegrationCards
+        settings={storedSettings}
+        publicUrl={publicUrl.url}
+        storageDisk={storageDisk}
+      />
+
       {/* ---- Email ---- */}
       <Card>
         <CardHeader>
@@ -120,7 +138,7 @@ export function ConfigTab({
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="rounded-lg border bg-surface-sunken px-3 py-2.5 text-[12.5px]">
+          <div className="bg-surface-sunken rounded-lg border px-3 py-2.5 text-[12.5px]">
             {email.source === 'database' ? (
               <>
                 Using settings saved <span className="font-semibold">here</span>. They override the
@@ -190,7 +208,12 @@ export function ConfigTab({
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={saveEmail} loading={pending} disabled={!host.trim() || !from.trim()}>
+            <Button
+              size="sm"
+              onClick={saveEmail}
+              loading={pending}
+              disabled={!host.trim() || !from.trim()}
+            >
               Save email settings
             </Button>
             {email.source === 'database' && (
@@ -236,14 +259,14 @@ export function ConfigTab({
                   Send
                 </Button>
               </div>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-muted-foreground text-[11px]">
                 Actually delivers a message — the only test that proves a mailbox will accept mail
                 from this instance.
               </p>
             </div>
           )}
 
-          <p className="text-[11px] leading-relaxed text-muted-foreground">
+          <p className="text-muted-foreground text-[11px] leading-relaxed">
             These settings apply immediately to mail the app sends itself: invites, notifications
             and the test above. Magic-link <span className="font-medium">sign-in</span> is wired
             into the auth layer, which reads its providers once at startup — it picks these up on
@@ -258,7 +281,7 @@ export function ConfigTab({
           <CardTitle className="text-base">Runtime settings</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <p className="text-[12px] text-muted-foreground">
+          <p className="text-muted-foreground text-[12px]">
             Applied within seconds, no redeploy. Blank means &ldquo;use the environment
             default&rdquo; (shown in each placeholder).
           </p>
@@ -308,9 +331,8 @@ export function ConfigTab({
               />
             </div>
           </div>
-          <p className="text-[11px] text-muted-foreground">
-            The send caps exist to protect the Apple ID from carrier throttling — raise them
-            gently.
+          <p className="text-muted-foreground text-[11px]">
+            The send caps exist to protect the Apple ID from carrier throttling — raise them gently.
           </p>
           <Button size="sm" onClick={saveConfig} loading={pending}>
             Save runtime settings
@@ -324,7 +346,7 @@ export function ConfigTab({
           <CardTitle className="text-base">AI context</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <p className="text-[12px] leading-relaxed text-muted-foreground">
+          <p className="text-muted-foreground text-[12px] leading-relaxed">
             How the AI weighs a thread&apos;s history. Only the current session is read word for
             word; older sessions fade by age and are kept as short summaries, and a long silence is
             flagged so old plans aren&apos;t treated as current. Personal texting usually wants a
@@ -380,7 +402,7 @@ export function ConfigTab({
           {readOnlyConfig.map((row) => (
             <DataRow key={row.label} label={row.label} value={row.value} mono />
           ))}
-          <p className="pt-2 text-[11px] leading-relaxed text-muted-foreground">
+          <p className="text-muted-foreground pt-2 text-[11px] leading-relaxed">
             These come from the deployment&apos;s environment variables (Railway → service →
             Variables) and require a redeploy to change — a page that pretended otherwise would be
             lying about when the change applies.

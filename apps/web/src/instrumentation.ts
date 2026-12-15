@@ -25,6 +25,18 @@ export async function register() {
   }
 
   if (process.env.DATABASE_URL) {
+    // Bucket, sign-in, transcription and embeddings saved in Settings → Admin.
+    // Kept fresh so a change saved by another replica applies here too.
+    const { refreshStoredSettings } = await import('./server/stored-settings');
+    const refresh = () =>
+      refreshStoredSettings().catch((err) =>
+        console.error('[comms] could not load saved settings:', (err as Error).message),
+      );
+    await refresh();
+    setInterval(refresh, 15_000).unref();
+  }
+
+  if (process.env.DATABASE_URL) {
     const { startEmbeddedWorker } = await import('./server/embedded-worker');
     startEmbeddedWorker();
   }

@@ -489,7 +489,7 @@ function AppRow({
         <p className="text-muted-foreground mt-0.5 text-[11.5px] leading-snug">
           {manifest.description}
         </p>
-        <p className="text-muted-foreground/80 mt-1 text-[10.5px]">
+        <p className="text-muted-foreground mt-1 text-[10.5px]">
           {manifest.capabilities.map((c) => CAPABILITY_LABEL[c] ?? c).join(' · ')}
         </p>
       </button>

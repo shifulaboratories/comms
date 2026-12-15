@@ -629,6 +629,7 @@ export function Composer({
                     ? 'Type a message…  ⇥ to accept the suggested reply'
                     : 'Type a message…  /  for macros'
               }
+              aria-label={isNote ? 'Internal note' : 'Message'}
               className="relative max-h-[180px] min-h-[44px] w-full resize-none border-0 bg-transparent px-1.5 py-1.5 text-[13.5px] shadow-none focus-visible:ring-0 md:text-[13.5px]"
               rows={1}
             />

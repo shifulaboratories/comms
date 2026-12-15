@@ -31,16 +31,19 @@
   "scripts": {
     "build": "pnpm --filter @comms/db build && pnpm --filter @comms/core build && pnpm --filter @comms/enterprise build && pnpm --filter @comms/ai build && pnpm --filter @comms/plugin-sdk build && pnpm --filter @comms/plugins build && pnpm --filter @comms/worker build && pnpm --filter @comms/web build",
     "build:www": "pnpm --filter @comms/www build",
+    "build:docs": "pnpm --filter @comms/docs build",
     "dev": "pnpm --parallel --filter @comms/web --filter @comms/worker dev",
     "dev:web": "pnpm --filter @comms/web dev",
     "dev:worker": "pnpm --filter @comms/worker dev",
     "dev:www": "pnpm --filter @comms/www dev",
+    "dev:docs": "pnpm --filter @comms/docs dev",
     "start": "node packages/db/dist/migrate.js && pnpm --filter @comms/web start",
     "start:web": "pnpm --filter @comms/web start",
     "start:worker": "pnpm --filter @comms/worker start",
     "lint": "pnpm -r --no-bail lint",
     "typecheck": "pnpm -r --no-bail typecheck",
     "test": "vitest run",
+    "test:db": "vitest run --config vitest.db.config.ts",
     "test:watch": "vitest",
     "test:e2e": "pnpm --filter @comms/e2e test",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,css}\"",
@@ -54,11 +57,29 @@
     "prettier": "^3.4.2",
     "prettier-plugin-tailwindcss": "^0.6.9",
     "typescript": "^5.7.3",
-    "vitest": "^4.1.10"
+    "vite": "^8.4.3",
+    "vitest": "^4.1.12"
   },
   "pnpm": {
     "overrides": {
-      "ioredis": "^5.11.1"
+      "ioredis": "^5.11.1",
+      "sharp": "^0.35.6",
+      "shell-quote": "^1.12.0",
+      "esbuild@<0.25.0": "^0.25.0",
+      "fast-xml-parser": "^5.12.1",
+      "browserslist": "^4.28.7",
+      "source-map-js": "^1.2.2",
+      "postcss": "^8.5.35",
+      "postcss-selector-parser": "^6.1.5",
+      "vite": "^8.1.6",
+      "nanoid@<4": "^3.3.18",
+      "baseline-browser-mapping": "^2.11.0"
+    },
+    "peerDependencyRules": {
+      "allowedVersions": {
+        "@auth/core>nodemailer": "10",
+        "next-auth>nodemailer": "10"
+      }
     }
   }
 }

@@ -205,7 +205,7 @@ export function KeyboardForm({ preference }: { preference: KeymapPreference | nu
         <div className="space-y-5">
           {(Object.keys(groups) as KeyActionGroup[]).map((group) => (
             <div key={group}>
-              <p className="type-micro text-muted-foreground/70 pb-1.5">{group}</p>
+              <p className="type-micro text-muted-foreground pb-1.5">{group}</p>
               <div className="divide-y rounded-xl border">
                 {groups[group]!.map((action) => {
                   const bindings = keymap[action.id] ?? [];
@@ -249,7 +249,7 @@ export function KeyboardForm({ preference }: { preference: KeymapPreference | nu
                         ))}
 
                         {bindings.length === 0 && !isRecording && (
-                          <span className="text-muted-foreground/60 text-[11.5px]">Not set</span>
+                          <span className="text-muted-foreground text-[11.5px]">Not set</span>
                         )}
 
                         {isRecording ? (

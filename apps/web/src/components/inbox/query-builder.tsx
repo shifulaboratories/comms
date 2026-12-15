@@ -100,6 +100,7 @@ export function QueryBuilder({
     if (TEXT_FIELDS.includes(c.field)) {
       return (
         <Input
+          aria-label="Condition value"
           value={c.value}
           onChange={(e) => set(e.target.value)}
           placeholder="refund"
@@ -125,7 +126,7 @@ export function QueryBuilder({
       // Nothing to pick means the condition can never be satisfied, and a
       // disabled empty select says that more plainly than a broken one.
       return (
-        <div className="flex h-8 flex-1 items-center rounded-lg border px-2.5 text-[12.5px] text-muted-foreground">
+        <div className="text-muted-foreground flex h-8 flex-1 items-center rounded-lg border px-2.5 text-[12.5px]">
           Nothing to choose
         </div>
       );
@@ -150,7 +151,7 @@ export function QueryBuilder({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center gap-1.5">
-        <span className="text-[12.5px] text-muted-foreground">Match</span>
+        <span className="text-muted-foreground text-[12.5px]">Match</span>
         <Select
           value={query.match}
           onValueChange={(v) => onChange({ ...query, match: v as 'all' | 'any' })}
@@ -163,7 +164,7 @@ export function QueryBuilder({
             <SelectItem value="any">any</SelectItem>
           </SelectContent>
         </Select>
-        <span className="text-[12.5px] text-muted-foreground">of these</span>
+        <span className="text-muted-foreground text-[12.5px]">of these</span>
       </div>
 
       {query.conditions.map((c, i) => {
@@ -202,7 +203,7 @@ export function QueryBuilder({
                 </SelectContent>
               </Select>
             ) : (
-              <span className="w-[104px] shrink-0 text-[12.5px] text-muted-foreground">
+              <span className="text-muted-foreground w-[104px] shrink-0 text-[12.5px]">
                 {OPERATOR_LABELS[operators[0]!]}
               </span>
             )}
@@ -213,7 +214,7 @@ export function QueryBuilder({
               type="button"
               onClick={() => remove(i)}
               aria-label="Remove condition"
-              className="shrink-0 rounded p-1 text-muted-foreground/60 transition-colors hover:bg-accent hover:text-foreground"
+              className="text-muted-foreground/60 hover:bg-accent hover:text-foreground shrink-0 rounded p-1 transition-colors"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -225,8 +226,8 @@ export function QueryBuilder({
         type="button"
         onClick={add}
         className={cn(
-          'flex items-center gap-1 rounded-md px-1.5 py-1 text-[12px] font-medium text-muted-foreground',
-          'transition-colors hover:bg-accent hover:text-foreground',
+          'text-muted-foreground flex items-center gap-1 rounded-md px-1.5 py-1 text-[12px] font-medium',
+          'hover:bg-accent hover:text-foreground transition-colors',
         )}
       >
         <Plus className="h-3 w-3" />

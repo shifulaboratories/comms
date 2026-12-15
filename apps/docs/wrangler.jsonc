@@ -1,0 +1,13 @@
+{
+  // The docs on Cloudflare: plain static files served as Workers static
+  // assets, no Worker script. Build and deploy with
+  //   pnpm --filter @comms/docs deploy:cloudflare
+  // Cloudflare serves /setup for setup.html, so links work with or without
+  // the extension.
+  "name": "comms-docs",
+  "compatibility_date": "2026-10-01",
+  "assets": {
+    "directory": "./out",
+    "not_found_handling": "404-page",
+  },
+}

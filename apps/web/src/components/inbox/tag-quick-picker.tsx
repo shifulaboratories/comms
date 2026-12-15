@@ -84,19 +84,20 @@ export function TagQuickPicker({
       <DialogContent className="top-[22%] max-w-sm translate-y-0 gap-0 overflow-hidden p-0">
         <DialogTitle className="sr-only">Tag conversation</DialogTitle>
         <div className="flex items-center gap-2.5 border-b px-3.5">
-          <TagIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <TagIcon className="text-muted-foreground h-4 w-4 shrink-0" />
           <input
+            aria-label="Tag this conversation"
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
             placeholder="Tag this conversation…"
-            className="h-11 w-full bg-transparent text-[13.5px] outline-none placeholder:text-muted-foreground/70"
+            className="placeholder:text-muted-foreground/70 h-11 w-full bg-transparent text-[13.5px] outline-none"
           />
         </div>
         <div className="max-h-64 overflow-y-auto p-1.5">
           {filtered.length === 0 ? (
-            <p className="px-3 py-6 text-center text-[13px] text-muted-foreground">
+            <p className="text-muted-foreground px-3 py-6 text-center text-[13px]">
               No tags match. Create tags in Settings → Tags.
             </p>
           ) : (
@@ -117,9 +118,9 @@ export function TagQuickPicker({
             ))
           )}
         </div>
-        <div className="border-t bg-surface-sunken px-3.5 py-2 text-[10.5px] text-muted-foreground">
-          <kbd className="rounded border bg-surface px-1">↵</kbd> toggle ·{' '}
-          <kbd className="rounded border bg-surface px-1">esc</kbd> done
+        <div className="bg-surface-sunken text-muted-foreground border-t px-3.5 py-2 text-[10.5px]">
+          <kbd className="bg-surface rounded border px-1">↵</kbd> toggle ·{' '}
+          <kbd className="bg-surface rounded border px-1">esc</kbd> done
         </div>
       </DialogContent>
     </Dialog>

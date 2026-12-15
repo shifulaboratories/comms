@@ -27,10 +27,12 @@ const log = logger.child({ route: 'mcp' });
 const BASE = `Comms is a shared team inbox for iMessage. Each conversation is a support ticket with a status (open, pending, snoozed, closed), a priority, an assignee and tags.
 You act as the teammate who owns this token: anything you write is under their name.
 Start with inbox_overview when asked what needs attention. Typical flow: list_conversations (status "active", assignee "me" or "unassigned") → get_conversation → reply → update_conversation (e.g. close it). Use bulk_update_conversations for many at once.
+Anywhere a tool takes a conversationId you can also pass the ticket number people use, like "#1042".
+Find people with find_contacts (name, company, phone in any format, email), then get_contact for everything about them. get_messages pages back through older history. get_report answers "how is the team doing" (response times, SLA, CSAT, AI share) for people allowed to see reports.
 Times like snoozedUntil and set_follow_up accept ISO timestamps or words like "tomorrow 9am".`;
 
 const BY_ACCESS: Record<Access, string> = {
-  full: `send_reply messages a real customer by iMessage. When a person should review first, or you are unsure, use draft_reply instead (it waits in their composer) or add_internal_note. Customers who replied STOP cannot be messaged.`,
+  full: `send_reply messages a real customer by iMessage. When a person should review first, or you are unsure, use draft_reply instead (it waits in their composer) or add_internal_note. Customers who replied STOP cannot be messaged. If you sent something by mistake, cancel_message stops it while it is still in the undo window.`,
   drafts: `This connection cannot message customers. Write replies with draft_reply; a person reviews and sends them. You can still triage, tag, assign, add internal notes and update contacts.`,
   read: `This connection is read-only: you can look at conversations and contacts but not change anything.`,
 };
@@ -55,7 +57,7 @@ export async function POST(req: Request) {
   if (!auth.ok) {
     // The resource_metadata pointer is what lets Claude/ChatGPT discover our
     // OAuth server from nothing but this URL.
-    const meta = resourceMetadataUrl(publicBaseUrlFromRequest(req));
+    const meta = resourceMetadataUrl(await publicBaseUrlFromRequest(req));
     return rpcError(auth.status, RPC.INVALID_REQUEST, auth.message, {
       'www-authenticate': `Bearer resource_metadata="${meta}", scope="comms"`,
     });

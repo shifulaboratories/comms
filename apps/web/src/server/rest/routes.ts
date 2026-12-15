@@ -159,6 +159,70 @@ export const ROUTES: RestRoute[] = [
 
   {
     method: 'GET',
+    path: '/conversations/:conversationId/messages',
+    summary: 'Page back through a conversation (pass olderCursor as before)',
+    tag: 'Messages',
+    tool: 'get_messages',
+  },
+  {
+    method: 'POST',
+    path: '/conversations/:conversationId/messages/:messageId/reactions',
+    summary: 'Send or remove an iMessage tapback',
+    tag: 'Messages',
+    tool: 'react_to_message',
+  },
+  {
+    method: 'POST',
+    path: '/conversations/:conversationId/mark',
+    summary: 'Mark read or unread, mute, pin',
+    tag: 'Conversations',
+    tool: 'mark_conversation',
+  },
+  {
+    method: 'POST',
+    path: '/conversations/:conversationId/shared-draft/send',
+    summary: "Approve and send a teammate's shared draft",
+    tag: 'Messages',
+    tool: 'send_shared_draft',
+  },
+  {
+    method: 'DELETE',
+    path: '/messages/:messageId',
+    summary: 'Cancel a scheduled reply, or one still in its undo window',
+    tag: 'Messages',
+    tool: 'cancel_message',
+  },
+  {
+    method: 'GET',
+    path: '/scheduled',
+    summary: 'Scheduled replies, follow-ups and snoozes',
+    tag: 'Workspace',
+    tool: 'list_scheduled',
+  },
+  {
+    method: 'GET',
+    path: '/drafts',
+    summary: 'Your drafts and shared drafts',
+    tag: 'Messages',
+    tool: 'list_drafts',
+  },
+  {
+    method: 'GET',
+    path: '/reports',
+    summary: 'Team report: volume, response times, SLA, CSAT, AI share',
+    tag: 'Workspace',
+    tool: 'get_report',
+  },
+  {
+    method: 'GET',
+    path: '/contacts',
+    summary: 'Find contacts by name, company, phone or email',
+    tag: 'Contacts',
+    tool: 'find_contacts',
+  },
+
+  {
+    method: 'GET',
     path: '/conversations/:conversationId/apps',
     summary: 'What connected apps know about the contact',
     tag: 'Apps',
@@ -293,7 +357,8 @@ export function coerceQuery(
 /** Map a tool error message to an HTTP status. */
 export function statusForError(message: string): number {
   if (/^Forbidden|permission|not allowed|viewing as another user/i.test(message)) return 403;
-  if (/^No (conversation|contact|macro|tag|such)|not found/i.test(message)) return 404;
+  if (/^No (conversation|contact|macro|tag|such|message|active teammate)|not found/i.test(message))
+    return 404;
   return 400;
 }
 

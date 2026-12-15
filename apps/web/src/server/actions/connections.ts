@@ -21,6 +21,7 @@ import {
 import { db } from '@/server/db';
 import { requirePermission } from '@/lib/session';
 import { readLocalBlueBubbles } from '@/server/local-bluebubbles';
+import { rememberRequestOrigin, webhookBaseUrl } from '@/server/public-url';
 import { testBridgedConnection } from './channels';
 
 const log = logger.child({ action: 'connections' });
@@ -187,7 +188,8 @@ export async function connectBlueBubbles(input: {
   // 4. Register the inbound webhook (best-effort: a localhost APP_URL can't be reached).
   let webhookRegistered = false;
   try {
-    const webhookUrl = `${cfg.webhookBaseUrl}/api/webhooks/bluebubbles/${connection.id}?secret=${webhookSecret}`;
+    await rememberRequestOrigin();
+    const webhookUrl = `${await webhookBaseUrl()}/api/webhooks/bluebubbles/${connection.id}?secret=${webhookSecret}`;
     const hook = await probe.registerWebhook(webhookUrl, COMMS_WEBHOOK_EVENTS);
     await db
       .update(channelConnections)
@@ -284,7 +286,8 @@ export async function updateConnectionServerUrl(input: {
         await probe.deleteWebhook(hook.id).catch(() => {});
       }
     }
-    const url = `${cfg.webhookBaseUrl}/api/webhooks/bluebubbles/${conn.id}?secret=${conn.webhookSecret}`;
+    await rememberRequestOrigin();
+    const url = `${await webhookBaseUrl()}/api/webhooks/bluebubbles/${conn.id}?secret=${conn.webhookSecret}`;
     const hook = await probe.registerWebhook(url, COMMS_WEBHOOK_EVENTS);
     await db
       .update(channelConnections)
@@ -442,7 +445,8 @@ export async function reRegisterWebhook(
     if (conn.providerWebhookId) {
       await client.deleteWebhook(conn.providerWebhookId).catch(() => {});
     }
-    const url = `${cfg.webhookBaseUrl}/api/webhooks/bluebubbles/${conn.id}?secret=${conn.webhookSecret}`;
+    await rememberRequestOrigin();
+    const url = `${await webhookBaseUrl()}/api/webhooks/bluebubbles/${conn.id}?secret=${conn.webhookSecret}`;
     const hook = await client.registerWebhook(url, COMMS_WEBHOOK_EVENTS);
     await db
       .update(channelConnections)

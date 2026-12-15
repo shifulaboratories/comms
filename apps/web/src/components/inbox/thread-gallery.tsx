@@ -30,9 +30,17 @@ function hostOf(url: string): string {
   }
 }
 
-function SectionHead({ icon: Icon, label, count }: { icon: React.ElementType; label: string; count: number }) {
+function SectionHead({
+  icon: Icon,
+  label,
+  count,
+}: {
+  icon: React.ElementType;
+  label: string;
+  count: number;
+}) {
   return (
-    <p className="type-micro mb-2 flex items-center gap-1.5 text-muted-foreground/60">
+    <p className="type-micro text-muted-foreground mb-2 flex items-center gap-1.5">
       <Icon className="h-3 w-3" />
       {label}
       <span className="tabular normal-case tracking-normal">({count})</span>
@@ -51,11 +59,11 @@ export function ThreadGallery({ data }: { data: GalleryData }) {
   if (empty) {
     return (
       <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
-        <div className="grid h-10 w-10 place-items-center rounded-xl bg-secondary text-muted-foreground">
+        <div className="bg-secondary text-muted-foreground grid h-10 w-10 place-items-center rounded-xl">
           <Images className="h-4.5 w-4.5" />
         </div>
         <p className="text-[13px] font-medium">Nothing shared yet</p>
-        <p className="text-[11.5px] text-muted-foreground">
+        <p className="text-muted-foreground text-[11.5px]">
           Photos, files and links from this conversation will collect here.
         </p>
       </div>
@@ -82,7 +90,7 @@ export function ThreadGallery({ data }: { data: GalleryData }) {
                   src={`/api/attachments/${a.id}`}
                   alt={a.fileName ?? 'Shared photo'}
                   loading="lazy"
-                  className="h-full w-full object-cover transition-transform duration-300 ease-smooth group-hover:scale-105"
+                  className="ease-smooth h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                 />
               </a>
             ))}
@@ -100,14 +108,14 @@ export function ThreadGallery({ data }: { data: GalleryData }) {
                 href={`/api/attachments/${f.id}`}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center gap-2.5 rounded-lg border px-2.5 py-2 transition-colors hover:bg-accent"
+                className="hover:bg-accent flex items-center gap-2.5 rounded-lg border px-2.5 py-2 transition-colors"
               >
-                <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <FileText className="text-muted-foreground h-4 w-4 shrink-0" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[12.5px] font-medium">
                     {f.fileName ?? 'Attachment'}
                   </span>
-                  <span className="block text-[10.5px] text-muted-foreground">
+                  <span className="text-muted-foreground block text-[10.5px]">
                     {[fmtSize(f.sizeBytes), relativeTime(f.at)].filter(Boolean).join(' · ')}
                   </span>
                 </span>
@@ -127,13 +135,13 @@ export function ThreadGallery({ data }: { data: GalleryData }) {
                 href={l.url}
                 target="_blank"
                 rel="noreferrer"
-                className="block rounded-lg border px-2.5 py-2 transition-colors hover:bg-accent"
+                className="hover:bg-accent block rounded-lg border px-2.5 py-2 transition-colors"
               >
-                <span className="block truncate text-[12.5px] font-medium text-brand">
+                <span className="text-brand block truncate text-[12.5px] font-medium">
                   {hostOf(l.url)}
                 </span>
-                <span className="block truncate text-[10.5px] text-muted-foreground">{l.url}</span>
-                <span className="block text-[10.5px] text-muted-foreground/70">
+                <span className="text-muted-foreground block truncate text-[10.5px]">{l.url}</span>
+                <span className="text-muted-foreground block text-[10.5px]">
                   {l.fromThem ? 'from them' : 'from you'} · {relativeTime(l.at)}
                 </span>
               </a>

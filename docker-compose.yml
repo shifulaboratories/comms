@@ -4,8 +4,9 @@
 #   docker compose up --build
 #   → open http://localhost:3000 and run the setup wizard
 #
-# Note: no APP_SECRET is set — the app generates and stores one on first boot,
-# demonstrating the minimal-config setup. Attachments use the bundled MinIO.
+# Note: no APP_SECRET or APP_URL is set — the app generates and stores a secret
+# on first boot and picks up its address from your browser, demonstrating the
+# minimal-config setup. Attachments use the bundled MinIO.
 
 x-app: &app
   build:
@@ -14,6 +15,7 @@ x-app: &app
   image: comms:local
   environment: &app-env
     NODE_ENV: production
+    COMMS_DOCKER: '1'
     DATABASE_URL: postgres://postgres:postgres@postgres:5432/comms
     REDIS_URL: redis://redis:6379
     S3_ENDPOINT: http://minio:9000
@@ -85,7 +87,8 @@ services:
     environment:
       <<: *app-env
       PORT: '3000'
-      APP_URL: http://localhost:3000
+      # No APP_URL needed: Comms uses the address you open it at (localhost,
+      # a LAN IP or a domain) and you can change it in Settings → Admin.
     ports:
       - '3000:3000'
     depends_on:
