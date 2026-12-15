@@ -60,9 +60,7 @@ export function WorkingLabel({
     <span className={cn('inline-flex items-center gap-2 text-[12.5px]', className)} role="status">
       <PixelLoader className="text-foreground/80" />
       <span className="text-shimmer font-medium">{label}</span>
-      <span className="tabular text-muted-foreground/70 font-mono text-[11px]">
-        {s.toFixed(1)}s
-      </span>
+      <span className="tabular text-muted-foreground font-mono text-[11px]">{s.toFixed(1)}s</span>
     </span>
   );
 }

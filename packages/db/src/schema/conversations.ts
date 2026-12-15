@@ -9,6 +9,7 @@ import {
   unique,
   index,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { genId, timestamps } from './_helpers.js';
 import { channelType, conversationKind, conversationStatus, priority } from './enums.js';
 import { inboxes, channelConnections } from './inboxes.js';
@@ -114,6 +115,13 @@ export const conversations = pgTable(
     // "What changed since I last looked": the browser's local copy catches
     // up by this column (a trigger keeps it honest for raw SQL updates too).
     index('conversations_updated_idx').on(c.updatedAt),
+    // The inbox list's order and paging cursor. Must match RECENCY_MS in
+    // apps/web/src/server/queries.ts exactly, or Postgres won't use it and
+    // goes back to joining a whole folder before sorting it.
+    index('conversations_recency_idx').on(
+      sql`(date_trunc('milliseconds', coalesce(${c.lastMessageAt}, ${c.createdAt}) at time zone 'UTC')) desc`,
+      sql`${c.id} desc`,
+    ),
   ],
 );
 

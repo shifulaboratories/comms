@@ -153,7 +153,7 @@ export function MacroManager({
                 </p>
                 <p className="text-muted-foreground line-clamp-2 text-xs">{m.body}</p>
                 {m.usageCount > 0 && (
-                  <p className="text-muted-foreground/70 text-[11px]">
+                  <p className="text-muted-foreground text-[11px]">
                     Used {m.usageCount} {m.usageCount === 1 ? 'time' : 'times'}
                   </p>
                 )}
@@ -308,7 +308,7 @@ function MacroEditor({
         )}
         {preview && (
           <div className="bg-surface-sunken rounded-lg border px-3 py-2">
-            <p className="type-micro text-muted-foreground/70 pb-1">Preview, with sample contact</p>
+            <p className="type-micro text-muted-foreground pb-1">Preview, with sample contact</p>
             <p className="whitespace-pre-wrap text-[13px]">{preview}</p>
           </div>
         )}

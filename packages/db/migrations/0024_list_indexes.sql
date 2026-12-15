@@ -1,0 +1,3 @@
+CREATE INDEX "contact_identities_contact_idx" ON "contact_identities" USING btree ("contact_id");--> statement-breakpoint
+CREATE INDEX "conversations_recency_idx" ON "conversations" USING btree ((date_trunc('milliseconds', coalesce("last_message_at", "created_at") at time zone 'UTC')) desc,"id" desc);--> statement-breakpoint
+CREATE INDEX "attachments_message_idx" ON "attachments" USING btree ("message_id");

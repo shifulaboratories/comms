@@ -161,7 +161,7 @@ export function DetailsPane({
                 <div className="space-y-2">
                   {schedule.scheduledSends.map((s) => (
                     <div key={s.id} className="rounded-lg border px-2.5 py-2">
-                      <p className="type-micro text-muted-foreground/70 mb-1 flex items-center gap-1.5">
+                      <p className="type-micro text-muted-foreground mb-1 flex items-center gap-1.5">
                         <Send className="h-3 w-3" />
                         Sending {relativeTime(s.dueAt)}
                       </p>

@@ -283,7 +283,7 @@ export function PersonProfile({ data }: { data: PersonProfileData }) {
                     {conv.lastMessagePreview || 'No messages yet'}
                   </span>
                 </span>
-                <span className="tabular text-muted-foreground/80 shrink-0 text-[11.5px]">
+                <span className="tabular text-muted-foreground shrink-0 text-[11.5px]">
                   {conv.lastMessageAt ? listTime(conv.lastMessageAt) : ''}
                 </span>
               </Link>
@@ -362,13 +362,13 @@ export function PersonProfile({ data }: { data: PersonProfileData }) {
             <div className="space-y-3">
               <ReadRow label="Company" value={c.company} />
               <div>
-                <p className="text-muted-foreground/70 text-[11.5px]">Notes</p>
+                <p className="text-muted-foreground text-[11.5px]">Notes</p>
                 {c.notes ? (
                   <p className="mt-0.5 whitespace-pre-wrap text-[13px] leading-relaxed">
                     {c.notes}
                   </p>
                 ) : (
-                  <p className="text-muted-foreground/60 mt-0.5 text-[13px]">None</p>
+                  <p className="text-muted-foreground mt-0.5 text-[13px]">None</p>
                 )}
               </div>
             </div>
@@ -376,7 +376,7 @@ export function PersonProfile({ data }: { data: PersonProfileData }) {
 
           {/* ---- Addresses ---- */}
           <div className="space-y-2 border-t pt-4">
-            <p className="text-muted-foreground/70 text-[11.5px]">Addresses</p>
+            <p className="text-muted-foreground text-[11.5px]">Addresses</p>
             {data.identities.map((i) => (
               <div key={i.id} className="group flex items-center gap-2.5">
                 {i.kind === 'email' ? (
@@ -417,6 +417,7 @@ export function PersonProfile({ data }: { data: PersonProfileData }) {
                   }}
                 >
                   <Input
+                    aria-label="Phone number or email"
                     value={newAddress}
                     disabled={pending}
                     onChange={(e) => setNewAddress(e.target.value)}
@@ -433,7 +434,7 @@ export function PersonProfile({ data }: { data: PersonProfileData }) {
                     Add
                   </Button>
                 </form>
-                <p className="text-muted-foreground/70 text-[11.5px] leading-relaxed">
+                <p className="text-muted-foreground text-[11.5px] leading-relaxed">
                   Adding an address merges their history — the same person texting from two numbers
                   stops being two strangers. Addresses save as soon as you add or remove them.
                 </p>
@@ -443,12 +444,12 @@ export function PersonProfile({ data }: { data: PersonProfileData }) {
 
           {/* ---- Custom fields ---- */}
           <div className="space-y-2 border-t pt-4">
-            <p className="text-muted-foreground/70 text-[11.5px]">Custom fields</p>
+            <p className="text-muted-foreground text-[11.5px]">Custom fields</p>
             {attributes.length === 0 && !editing && (
-              <p className="text-muted-foreground/60 text-[13px]">None</p>
+              <p className="text-muted-foreground text-[13px]">None</p>
             )}
             {attributes.length === 0 && editing && (
-              <p className="text-muted-foreground/70 text-[11.5px]">
+              <p className="text-muted-foreground text-[11.5px]">
                 Anything you want to track — plan, renewal date, who owns the account.
               </p>
             )}
@@ -495,6 +496,7 @@ export function PersonProfile({ data }: { data: PersonProfileData }) {
                   disabled={pending}
                   onChange={(e) => setFieldKey(e.target.value)}
                   placeholder="Field"
+                  aria-label="Field name"
                   className="h-8 w-32 shrink-0 text-[12.5px]"
                 />
                 <Input
@@ -502,6 +504,7 @@ export function PersonProfile({ data }: { data: PersonProfileData }) {
                   disabled={pending}
                   onChange={(e) => setFieldValue(e.target.value)}
                   placeholder="Value"
+                  aria-label="Field value"
                   className="h-8 text-[12.5px]"
                 />
                 <Button
@@ -509,6 +512,7 @@ export function PersonProfile({ data }: { data: PersonProfileData }) {
                   size="sm"
                   variant="outline"
                   disabled={pending || !fieldKey.trim() || !fieldValue.trim()}
+                  aria-label="Add field"
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </Button>
@@ -590,7 +594,7 @@ function primaryAddress(data: PersonProfileData): string {
 function ReadRow({ label, value }: { label: string; value: string | null }) {
   return (
     <div>
-      <p className="text-muted-foreground/70 text-[11.5px]">{label}</p>
+      <p className="text-muted-foreground text-[11.5px]">{label}</p>
       <p className={cn('mt-0.5 text-[13px]', !value && 'text-muted-foreground/60')}>
         {value || 'None'}
       </p>
@@ -601,7 +605,7 @@ function ReadRow({ label, value }: { label: string; value: string | null }) {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <dt className="text-muted-foreground/70 truncate text-[11.5px]">{label}</dt>
+      <dt className="text-muted-foreground truncate text-[11.5px]">{label}</dt>
       <dd className="mt-px truncate text-[14px] font-medium">{value}</dd>
     </div>
   );

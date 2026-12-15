@@ -1,6 +1,13 @@
 'use client';
 
-import { motion, AnimatePresence, type Transition, type Variants } from 'framer-motion';
+import {
+  m,
+  AnimatePresence,
+  LazyMotion,
+  MotionConfig,
+  type Transition,
+  type Variants,
+} from 'framer-motion';
 
 /*
  * The app's motion vocabulary. framer-motion was already a dependency but had
@@ -52,4 +59,25 @@ export function staggerParent(stagger = 0.028, delayChildren = 0): Variants {
   };
 }
 
-export { motion, AnimatePresence };
+/**
+ * `motion` here is framer's slim `m` component: it renders on the first paint
+ * and animates once the features below arrive. Loading them after the page
+ * is up keeps ~30 KB (gzipped) of animation engine off every cold load, which
+ * matters for teammates reaching the server over the network.
+ */
+export { m as motion, AnimatePresence };
+
+const loadFeatures = () => import('./motion-features').then((mod) => mod.default);
+
+/**
+ * Wraps the app once (see `Providers`); every `motion.*` must sit under it.
+ * Honours the system's reduce-motion setting: movement is dropped and only
+ * opacity changes remain.
+ */
+export function MotionProvider({ children }: { children: React.ReactNode }) {
+  return (
+    <LazyMotion features={loadFeatures}>
+      <MotionConfig reducedMotion="user">{children}</MotionConfig>
+    </LazyMotion>
+  );
+}

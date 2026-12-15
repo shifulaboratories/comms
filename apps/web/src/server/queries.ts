@@ -85,8 +85,17 @@ const RECENCY = sql`coalesce(${conversations.lastMessageAt}, ${conversations.cre
  * The same, at the millisecond precision a cursor survives the trip to the
  * browser with. Paging on the raw microseconds would skip a row that shares
  * its millisecond with the cursor row.
+ *
+ * Taken in UTC so the expression is immutable and can be indexed:
+ * `conversations_recency_idx` (migration 0024) has exactly this expression,
+ * which lets the list read its first page straight off the index instead of
+ * joining every conversation in the folder and then sorting. Keep the two in
+ * step, character for character, or Postgres stops using the index.
  */
-const RECENCY_MS = sql`date_trunc('milliseconds', ${RECENCY})`;
+export const RECENCY_MS = sql`date_trunc('milliseconds', ${RECENCY} at time zone 'UTC')`;
+/** A cursor time in the same form as {@link RECENCY_MS}. */
+const recencyParam = (at: Date) =>
+  sql`date_trunc('milliseconds', ${at.toISOString()}::timestamptz at time zone 'UTC')`;
 
 /**
  * True when some outbound message has been read and nothing inbound arrived
@@ -129,12 +138,25 @@ const READ_NO_REPLY = sql<boolean>`exists (
  * `attachments`, using `isVoiceMemo` rather than the mime type since
  * BlueBubbles rewrites mime types during its audio conversion pass.
  */
-function hasMediaCondition(kind: 'photo' | 'attachment' | 'voice' | 'link') {
+function hasMediaCondition(
+  kind: 'photo' | 'attachment' | 'voice' | 'link',
+  { perRow = false }: { perRow?: boolean } = {},
+) {
+  /**
+   * `perRow` is for the list's select columns, which are only evaluated for
+   * the page of rows returned. Left alone, Postgres turns each EXISTS into a
+   * hashed subplan that joins EVERY message to every attachment up front —
+   * hundreds of milliseconds on a large archive, to answer a question about a
+   * hundred rows. `offset 0` stops that rewrite, so each row costs two index
+   * lookups instead. Filters (WHERE, folder counts) leave it off: across the
+   * whole table the hashed plan is the right one.
+   */
+  const fence = perRow ? sql` offset 0` : sql``;
   if (kind === 'link') {
     return sql`exists (
       select 1 from ${messages} m
       where m.conversation_id = ${conversations.id}
-        and m.body ~* '(https?://|www\.)'
+        and m.body ~* '(https?://|www\.)'${fence}
     )`;
   }
 
@@ -148,7 +170,7 @@ function hasMediaCondition(kind: 'photo' | 'attachment' | 'voice' | 'link') {
   return sql`exists (
     select 1 from ${attachments} a
     join ${messages} m on m.id = a.message_id
-    where m.conversation_id = ${conversations.id} ${attachmentWhere}
+    where m.conversation_id = ${conversations.id} ${attachmentWhere}${fence}
   )`;
 }
 
@@ -248,8 +270,8 @@ function buildConversationWhere(filter: ConversationFilter) {
     const at = new Date(filter.page.at);
     where.push(
       filter.page.direction === 'older'
-        ? sql`(${RECENCY_MS}, ${conversations.id}) < (${at}, ${filter.page.id})`
-        : sql`(${RECENCY_MS}, ${conversations.id}) > (${at}, ${filter.page.id})`,
+        ? sql`(${RECENCY_MS}, ${conversations.id}) < (${recencyParam(at)}, ${filter.page.id})`
+        : sql`(${RECENCY_MS}, ${conversations.id}) > (${recencyParam(at)}, ${filter.page.id})`,
     );
   }
 
@@ -379,7 +401,8 @@ function pinnedFor(userId: string | undefined) {
 function orderFor(sort: ConversationFilter['sort'], status?: ConversationFilter['status']) {
   // The question you have in the snoozed view is "what comes back next", not
   // "what was said most recently".
-  if (status === 'snoozed') return [asc(conversations.snoozedUntil), desc(conversations.lastMessageAt)];
+  if (status === 'snoozed')
+    return [asc(conversations.snoozedUntil), desc(conversations.lastMessageAt)];
 
   if (sort === 'oldest') {
     return [asc(conversations.lastMessageAt), asc(conversations.createdAt)];
@@ -414,10 +437,10 @@ export async function listConversations(filter: ConversationFilter = {}) {
     // the server does without a second round trip.
     extras: {
       readNoReply: READ_NO_REPLY.as('read_no_reply'),
-      hasPhoto: hasMediaCondition('photo').as('has_photo'),
-      hasAttachment: hasMediaCondition('attachment').as('has_attachment'),
-      hasVoice: hasMediaCondition('voice').as('has_voice'),
-      hasLink: hasMediaCondition('link').as('has_link'),
+      hasPhoto: hasMediaCondition('photo', { perRow: true }).as('has_photo'),
+      hasAttachment: hasMediaCondition('attachment', { perRow: true }).as('has_attachment'),
+      hasVoice: hasMediaCondition('voice', { perRow: true }).as('has_voice'),
+      hasLink: hasMediaCondition('link', { perRow: true }).as('has_link'),
     },
     with: {
       // Identities come along so an unnamed thread can show the phone number
@@ -837,7 +860,13 @@ export async function getPersonContext(
 
 export interface ThreadMedia {
   photos: { id: string; fileName: string | null; at: Date }[];
-  files: { id: string; fileName: string | null; mimeType: string | null; sizeBytes: number | null; at: Date }[];
+  files: {
+    id: string;
+    fileName: string | null;
+    mimeType: string | null;
+    sizeBytes: number | null;
+    at: Date;
+  }[];
   links: { url: string; at: Date; fromThem: boolean }[];
 }
 
@@ -1146,10 +1175,7 @@ export async function getIntroContext(
           .where(eq(conversations.contactId, contactId))
       : Promise.resolve([{ n: 0 }]),
     db.query.messages.findFirst({
-      where: and(
-        eq(messages.conversationId, conversationId),
-        eq(messages.direction, 'inbound'),
-      ),
+      where: and(eq(messages.conversationId, conversationId), eq(messages.direction, 'inbound')),
       orderBy: [asc(messages.createdAt)],
       columns: { body: true, createdAt: true },
     }),
@@ -1161,7 +1187,6 @@ export async function getIntroContext(
     firstInboundAt: firstInbound?.createdAt ?? null,
   };
 }
-
 
 /**
  * What the AI remembers for the details panel: facts about the person and

@@ -114,7 +114,7 @@ export function PersonCard(p: PersonCardProps) {
             </p>
           ))}
           {p.addresses.length > 4 && (
-            <p className="type-caption text-muted-foreground/70">+{p.addresses.length - 4} more</p>
+            <p className="type-caption text-muted-foreground">+{p.addresses.length - 4} more</p>
           )}
         </div>
       )}
@@ -138,7 +138,7 @@ export function PersonCard(p: PersonCardProps) {
 
       {p.photos.length > 0 && (
         <div className="mt-4">
-          <p className="type-micro text-muted-foreground/60 mb-1.5 flex items-center gap-1.5">
+          <p className="type-micro text-muted-foreground mb-1.5 flex items-center gap-1.5">
             <Images className="h-3 w-3" />
             Shared photos
             {p.photoCount > p.photos.length && (
@@ -181,7 +181,7 @@ function Stat({
 }) {
   return (
     <div className="min-w-0">
-      <dt className="type-caption text-muted-foreground/70 truncate">{label}</dt>
+      <dt className="type-caption text-muted-foreground truncate">{label}</dt>
       <dd className="type-item mt-px flex items-center gap-1 truncate">
         {Icon && <Icon className="text-muted-foreground/60 h-3 w-3 shrink-0" />}
         {value}
