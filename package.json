@@ -31,10 +31,12 @@
   "scripts": {
     "build": "pnpm --filter @comms/db build && pnpm --filter @comms/core build && pnpm --filter @comms/enterprise build && pnpm --filter @comms/ai build && pnpm --filter @comms/plugin-sdk build && pnpm --filter @comms/plugins build && pnpm --filter @comms/worker build && pnpm --filter @comms/web build",
     "build:www": "pnpm --filter @comms/www build",
+    "build:docs": "pnpm --filter @comms/docs build",
     "dev": "pnpm --parallel --filter @comms/web --filter @comms/worker dev",
     "dev:web": "pnpm --filter @comms/web dev",
     "dev:worker": "pnpm --filter @comms/worker dev",
     "dev:www": "pnpm --filter @comms/www dev",
+    "dev:docs": "pnpm --filter @comms/docs dev",
     "start": "node packages/db/dist/migrate.js && pnpm --filter @comms/web start",
     "start:web": "pnpm --filter @comms/web start",
     "start:worker": "pnpm --filter @comms/worker start",
