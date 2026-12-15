@@ -29,6 +29,16 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      # Next's build cache: unchanged pages and modules aren't recompiled.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            apps/web/.next/cache
+            apps/www/.next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+
       - name: Build packages & apps
         run: pnpm build
 
@@ -66,6 +76,9 @@ jobs:
   # A new team's first day in a real browser, against the built app with a real
   # Postgres and Redis: setup, one-click BlueBubbles connect, invite, join,
   # sign in, send, receive, MCP over OAuth. See e2e/first-run.test.mjs.
+  # The database tests (`pnpm test:db`) run here too, since they need the same
+  # Postgres and Redis; they use a throwaway database of their own, so the
+  # end-to-end test still starts from an empty one.
   e2e:
     name: First-run end to end
     runs-on: ubuntu-latest
@@ -99,7 +112,15 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Install Chromium
         run: pnpm --filter @comms/e2e exec playwright install --with-deps chromium
+      - uses: actions/cache@v4
+        with:
+          path: apps/web/.next/cache
+          key: next-e2e-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            next-e2e-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
       - name: Build
         run: pnpm build
+      - name: Database tests
+        run: pnpm test:db
       - name: First-run end to end
         run: pnpm test:e2e

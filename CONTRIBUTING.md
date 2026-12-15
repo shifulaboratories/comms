@@ -61,6 +61,13 @@ CI runs all of these on every PR — run them locally first:
 - `pnpm build` — the whole monorepo must build
 - `pnpm typecheck` — must pass (strict TypeScript, `noUncheckedIndexedAccess`)
 - `pnpm test` — unit tests must pass
+- `pnpm test:db` — receiving, sending, sign-in (API tokens, OAuth), sync and
+  migrations against a real Postgres and Redis. It creates and drops its own
+  throwaway database, so point it at any server you can create databases on
+  (`TEST_DATABASE_URL`, else `DATABASE_URL`, else `postgres:postgres@localhost`);
+  Redis uses database 15. Tests go in a `test/db/` folder.
+- `pnpm test:e2e` — the first-run browser test (after `pnpm build`, with an
+  empty database)
 - `pnpm format` — Prettier
 - If you changed `packages/db/src/schema`, run `pnpm db:generate` and commit the
   generated migration in `packages/db/migrations`.
