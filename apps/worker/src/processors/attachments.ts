@@ -62,6 +62,13 @@ export async function processAttachment(job: Job<AttachmentJob>): Promise<void> 
 
   // The original bytes, unconverted.
   const original = await client.downloadAttachment(providerAttachmentGuid, { original: true });
+  if (original.bytes.byteLength === 0) {
+    // The webhook fires as soon as the message exists, which for a large photo
+    // or video can be before the Mac has finished receiving the file. Storing
+    // the empty body would mark it `stored` and show a broken image forever;
+    // throwing lets the job's backoff (and the pending sweep) try again.
+    throw new Error('Attachment is not ready on the Mac yet (empty download); will retry');
+  }
   const originalFormat = sniffFormat(original.bytes);
 
   const baseKey = `attachments/${att.messageId}/${attachmentId}`;

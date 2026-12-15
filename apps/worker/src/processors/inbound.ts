@@ -5,6 +5,7 @@ import {
   type MatrixRoomBatch,
   BB_EVENTS,
   MATRIX_ROOM_BATCH,
+  advanceStatus,
   extractChatGuid,
   enqueueMaintenance,
   publishEvent,
@@ -83,6 +84,57 @@ function addressOf(payload: Record<string, unknown>): string {
   return raw ?? 'Someone';
 }
 
+/**
+ * BlueBubbles gave up on one of our sends.
+ *
+ * The payload is the failed message. When the send request itself is what
+ * failed, the Mac never assigned a real guid, so the only handle we have is
+ * the tempGuid we sent with it — matching on `guid` alone missed exactly the
+ * failures an agent most needs to see, and the reply sat at "sent" forever.
+ */
+async function recordSendError(connectionId: string, bb: BBMessage | undefined) {
+  // Shape isn't documented — guard rather than burning BullMQ retries.
+  const guid = typeof bb?.guid === 'string' && bb.guid ? bb.guid : null;
+  const tempGuid = typeof bb?.tempGuid === 'string' && bb.tempGuid ? bb.tempGuid : null;
+  log.warn({ guid, tempGuid, code: bb?.error }, 'message send error reported by BlueBubbles');
+  if (!guid && !tempGuid) return;
+
+  const db = getDb();
+  const row =
+    (guid
+      ? await db.query.messages.findFirst({ where: eq(messages.providerMessageGuid, guid) })
+      : undefined) ??
+    (tempGuid
+      ? await db.query.messages.findFirst({ where: eq(messages.tempGuid, tempGuid) })
+      : undefined);
+  if (!row) return;
+
+  // A receipt that already proved delivery outranks a late error report.
+  const status = advanceStatus(row.status, 'failed');
+  if (status !== 'failed') return;
+  const code = typeof bb?.error === 'number' && bb.error !== 0 ? ` (error ${bb.error})` : '';
+  await db
+    .update(messages)
+    .set({
+      status: 'failed',
+      error: `iMessage could not deliver this message${code}. Check the Mac, then retry.`,
+    })
+    .where(eq(messages.id, row.id));
+
+  const conn = await db.query.channelConnections.findFirst({
+    where: eq(channelConnections.id, connectionId),
+    columns: { inboxId: true },
+  });
+  if (conn) {
+    await publishEvent({
+      type: 'message.updated',
+      conversationId: row.conversationId,
+      inboxId: conn.inboxId,
+      messageId: row.id,
+    });
+  }
+}
+
 export async function processInbound(job: Job<InboundJob>): Promise<void> {
   const { connectionId, type, data } = job.data;
   const payload = (data ?? {}) as Record<string, unknown>;
@@ -135,19 +187,9 @@ export async function processInbound(job: Job<InboundJob>): Promise<void> {
       log.debug({ type }, 'informational BlueBubbles event');
       return;
 
-    case BB_EVENTS.messageSendError: {
-      const bb = data as BBMessage;
-      // Shape isn't documented — guard rather than burning BullMQ retries.
-      if (typeof bb?.guid === 'string' && bb.guid) {
-        const db = getDb();
-        await db
-          .update(messages)
-          .set({ status: 'failed', error: `send error ${bb.error ?? ''}`.trim() })
-          .where(eq(messages.providerMessageGuid, bb.guid));
-      }
-      log.warn({ guid: bb.guid }, 'message send error reported by BlueBubbles');
+    case BB_EVENTS.messageSendError:
+      await recordSendError(connectionId, data as BBMessage);
       return;
-    }
 
     case BB_EVENTS.typingIndicator: {
       const found = await resolveConversation(connectionId, extractChatGuid(payload));

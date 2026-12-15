@@ -193,3 +193,57 @@ export function reactionFromAssociatedType(
   };
   return map[n] ?? null;
 }
+
+/** A message's delivery state, as stored on `messages.status`. */
+export type MessageDeliveryStatus = 'queued' | 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
+
+const STATUS_RANK: Record<MessageDeliveryStatus, number> = {
+  failed: 0,
+  queued: 1,
+  sending: 2,
+  sent: 3,
+  delivered: 4,
+  read: 5,
+};
+
+/**
+ * The status a message should have after an event reports `next`.
+ *
+ * Receipts arrive out of order: BlueBubbles can fire `updated-message`
+ * (delivered) before the send request even returns, a backfill can replay a
+ * snapshot taken before the read receipt landed, and a retried webhook can
+ * arrive minutes late. Status therefore only ever moves forward — a message
+ * the customer has read never goes back to "delivered" or "sent".
+ *
+ * `failed` is the exception in both directions: proof of delivery overrides
+ * an earlier failure (the send timed out on our side but went through), and a
+ * failure can only replace a status that hasn't been confirmed yet.
+ */
+export function advanceStatus(
+  current: MessageDeliveryStatus,
+  next: MessageDeliveryStatus,
+): MessageDeliveryStatus {
+  if (next === 'failed') {
+    return STATUS_RANK[current] >= STATUS_RANK.delivered ? current : 'failed';
+  }
+  return STATUS_RANK[next] > STATUS_RANK[current] ? next : current;
+}
+
+/**
+ * Whether a message the Mac reports is the one we tried to send.
+ *
+ * Used after a send request timed out — the Mac may well have sent it — to
+ * avoid texting the customer twice. A match is one of our own messages in the
+ * same chat with the same text, created no earlier than shortly before the
+ * attempt started (the Mac's clock and ours can disagree by a little).
+ */
+export function isEchoOfSend(
+  candidate: { isFromMe?: boolean; text?: string | null; dateCreated?: number },
+  send: { body: string | null; attemptedAt: number },
+  clockSkewMs = 2 * 60_000,
+): boolean {
+  if (!candidate.isFromMe) return false;
+  if ((candidate.text ?? '') !== (send.body ?? '')) return false;
+  if (typeof candidate.dateCreated !== 'number') return false;
+  return candidate.dateCreated >= send.attemptedAt - clockSkewMs;
+}

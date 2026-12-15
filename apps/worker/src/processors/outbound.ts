@@ -14,8 +14,10 @@ import {
   describeMatrixError,
   msgtypeForMime,
   sameNumber,
+  advanceStatus,
+  isEchoOfSend,
 } from '@comms/core';
-import { getDb, eq, getRuntimeOverrides } from '@comms/db';
+import { getDb, eq, and, getRuntimeOverrides } from '@comms/db';
 import { messages, conversations, contacts, channelConnections } from '@comms/db';
 import { clientFor, routeConversation } from '../lib/connection.js';
 import { withChatLock } from '../lib/lock.js';
@@ -152,6 +154,29 @@ export async function processOutbound(job: Job<OutboundJob>, token?: string): Pr
     return;
   }
 
+  // The last attempt timed out, so the Mac may have sent it after all. Ask
+  // before sending again: a customer texted twice is worse than a short wait.
+  const uncertain = uncertainSend(msg);
+  if (uncertain) {
+    const via = route.candidates.find((c) => c.id === uncertain.via) ?? home;
+    const verdict = await checkUncertainSend(msg, conv, via, uncertain.at);
+    if (verdict === 'sent') return;
+    if (verdict === 'unknown') {
+      const elapsed = Date.now() - (job.timestamp ?? Date.now());
+      if (elapsed < MAX_RETRY_WINDOW_MS) {
+        await job.moveToDelayed(Date.now() + retryDelayFor(elapsed), token);
+        throw new DelayedError();
+      }
+      await failMessage(
+        msg.id,
+        conv,
+        'The Mac never confirmed whether this was sent. Check the conversation on the Mac before retrying.',
+      );
+      return;
+    }
+    // 'not-sent': safe to try again, as normal.
+  }
+
   const overrides = await getRuntimeOverrides();
   // Mutated inside the lock below; an object so the compiler doesn't narrow
   // the fields to their initial null.
@@ -160,6 +185,7 @@ export async function processOutbound(job: Job<OutboundJob>, token?: string): Pr
     quotaRetryInMs: number | null;
     sent: boolean;
   } = { lastTransient: null, quotaRetryInMs: null, sent: false };
+  const attemptStartedAt = Date.now();
 
   await withChatLock(conv.id, async () => {
     for (const connection of route.candidates) {
@@ -197,6 +223,17 @@ export async function processOutbound(job: Job<OutboundJob>, token?: string): Pr
         throw outcome.error; // let BullMQ record the failure
       }
       result.lastTransient = outcome.diagnosis;
+      if (outcome.diagnosis.problem === 'timeout') {
+        // The request reached the Mac and never came back: it may have sent.
+        // Trying a backup Mac now would text the customer a second time, so
+        // remember the attempt and verify before any retry.
+        await markSendUncertain(msg.id, connection.id, attemptStartedAt);
+        log.warn(
+          { messageId: msg.id, connectionId: connection.id },
+          'send timed out; will confirm with the Mac before retrying',
+        );
+        return;
+      }
       if (route.candidates.length > 1) {
         log.warn(
           { messageId: msg.id, connectionId: connection.id, problem: outcome.diagnosis.problem },
@@ -228,10 +265,12 @@ export async function processOutbound(job: Job<OutboundJob>, token?: string): Pr
   const diagnosis = lastTransient;
   const elapsed = Date.now() - (job.timestamp ?? Date.now());
   if (elapsed < MAX_RETRY_WINDOW_MS) {
+    // Only while still 'sending': the Mac's echo may have confirmed the send
+    // in the meantime, and parking it again would send it twice.
     await db
       .update(messages)
       .set({ status: 'queued', error: `Waiting to send — ${diagnosis.message}` })
-      .where(eq(messages.id, msg.id));
+      .where(and(eq(messages.id, msg.id), eq(messages.status, 'sending')));
     await publishEvent({
       type: 'message.updated',
       conversationId: conv.id,
@@ -350,18 +389,19 @@ async function recordRoute(
   const failedOver = via.id !== home.id;
   const current = await db.query.messages.findFirst({
     where: eq(messages.id, messageId),
-    columns: { metadata: true, providerMessageGuid: true },
+    columns: { metadata: true, providerMessageGuid: true, status: true, sentAt: true },
   });
+  const { sendUncertainAt: _at, sendUncertainVia: _via, ...metadata } = current?.metadata ?? {};
   await db
     .update(messages)
     .set({
-      status: 'sent',
-      sentAt: new Date(),
-      providerMessageGuid: providerGuid ?? current?.providerMessageGuid ?? null,
+      // The echo (and even a delivery receipt) can land before the send
+      // request returns; "sent" must not overwrite "delivered".
+      status: advanceStatus(current?.status ?? 'sending', 'sent'),
+      sentAt: current?.sentAt ?? new Date(),
+      providerMessageGuid: current?.providerMessageGuid ?? providerGuid ?? null,
       error: null,
-      ...(failedOver
-        ? { metadata: { ...(current?.metadata ?? {}), sentVia: via.id, failover: true } }
-        : {}),
+      metadata: failedOver ? { ...metadata, sentVia: via.id, failover: true } : metadata,
     })
     .where(eq(messages.id, messageId));
 
@@ -388,6 +428,99 @@ async function recordRoute(
     inboxId: conv.inboxId,
     messageId,
   });
+}
+
+/** Where and when a send timed out, if the message's last attempt did. */
+function uncertainSend(msg: MessageRow): { at: number; via: string | null } | null {
+  const at = msg.metadata?.sendUncertainAt;
+  if (typeof at !== 'string') return null;
+  const ms = Date.parse(at);
+  if (Number.isNaN(ms)) return null;
+  const via = msg.metadata?.sendUncertainVia;
+  return { at: ms, via: typeof via === 'string' ? via : null };
+}
+
+async function markSendUncertain(messageId: string, connectionId: string, attemptedAt: number) {
+  const db = getDb();
+  const row = await db.query.messages.findFirst({
+    where: eq(messages.id, messageId),
+    columns: { metadata: true },
+  });
+  await db
+    .update(messages)
+    .set({
+      metadata: {
+        ...(row?.metadata ?? {}),
+        sendUncertainAt: new Date(attemptedAt).toISOString(),
+        sendUncertainVia: connectionId,
+      },
+    })
+    .where(eq(messages.id, messageId));
+}
+
+/**
+ * Did a send that timed out actually go out? Looks for our own message with
+ * the same text in the chat since the attempt.
+ *
+ * 'sent' reconciles the row (the webhook echo may have done so already),
+ * 'not-sent' clears the marker so the caller can send, and 'unknown' means the
+ * Mac couldn't be asked — the caller waits rather than guess.
+ */
+async function checkUncertainSend(
+  msg: MessageRow,
+  conv: ConversationRow,
+  connection: ConnectionRow,
+  attemptedAt: number,
+): Promise<'sent' | 'not-sent' | 'unknown'> {
+  const db = getDb();
+  let recent;
+  try {
+    recent = await clientFor(connection).getChatMessages(conv.providerChatGuid, {
+      after: attemptedAt - 2 * 60_000,
+      limit: 50,
+      sort: 'DESC',
+    });
+  } catch (err) {
+    log.warn(
+      { messageId: msg.id, err: (err as Error).message },
+      'could not confirm a timed-out send; waiting',
+    );
+    return 'unknown';
+  }
+
+  const { sendUncertainAt: _at, sendUncertainVia: _via, ...metadata } = msg.metadata ?? {};
+  const match = recent.find((m) => isEchoOfSend(m, { body: msg.body, attemptedAt }));
+  if (!match) {
+    await db.update(messages).set({ metadata }).where(eq(messages.id, msg.id));
+    msg.metadata = metadata;
+    return 'not-sent';
+  }
+
+  // Only claim the guid if nothing else has (the echo may own it already).
+  const taken = match.guid
+    ? await db.query.messages.findFirst({
+        where: eq(messages.providerMessageGuid, match.guid),
+        columns: { id: true },
+      })
+    : undefined;
+  await db
+    .update(messages)
+    .set({
+      status: advanceStatus(msg.status, 'sent'),
+      sentAt: new Date(match.dateCreated ?? attemptedAt),
+      error: null,
+      metadata,
+      ...(match.guid && !taken ? { providerMessageGuid: match.guid } : {}),
+    })
+    .where(eq(messages.id, msg.id));
+  await publishEvent({
+    type: 'message.updated',
+    conversationId: conv.id,
+    inboxId: conv.inboxId,
+    messageId: msg.id,
+  });
+  log.info({ messageId: msg.id }, 'timed-out send had gone through; not resending');
+  return 'sent';
 }
 
 async function failMessage(messageId: string, conv: ConversationRow, error: string) {
