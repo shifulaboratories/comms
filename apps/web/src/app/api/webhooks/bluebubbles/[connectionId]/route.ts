@@ -1,6 +1,6 @@
 import { eq } from '@comms/db';
 import { channelConnections } from '@comms/db';
-import { enqueueInbound, logger } from '@comms/core';
+import { enqueueInbound, logger, secretsMatch } from '@comms/core';
 import { db } from '@/server/db';
 
 export const runtime = 'nodejs';
@@ -24,7 +24,7 @@ export async function POST(
   const connection = await db.query.channelConnections.findFirst({
     where: eq(channelConnections.id, connectionId),
   });
-  if (!connection || !secret || secret !== connection.webhookSecret) {
+  if (!connection || !secretsMatch(secret, connection.webhookSecret)) {
     return new Response('Unauthorized', { status: 401 });
   }
 

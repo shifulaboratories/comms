@@ -88,6 +88,9 @@ async function handle(req: Request, ctx: { params: Promise<{ path?: string[] }> 
     return error(405, `Use ${match.allowed.join(' or ')}.`, { allow: match.allowed.join(', ') });
 
   const auth = await authenticateApiRequest(req);
+  if (!auth.ok && auth.status === 429) {
+    return error(429, auth.message, { 'retry-after': String(auth.retryAfterSeconds) });
+  }
   if (!auth.ok) return error(auth.status, auth.message, { 'www-authenticate': 'Bearer' });
 
   let body: Record<string, unknown> = {};
