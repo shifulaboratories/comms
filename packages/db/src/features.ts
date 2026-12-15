@@ -60,6 +60,19 @@ export async function getOptionalFeatures(db: Database): Promise<OptionalFeature
     where: eq(appSettings.key, FEATURES_SETTING_KEY),
   });
   return resolveFeatures(row?.value as Partial<OptionalFeatures> | undefined, {
-    transcriptionKey: Boolean(process.env.TRANSCRIPTION_API_KEY),
+    transcriptionKey: Boolean(
+      process.env.TRANSCRIPTION_API_KEY?.trim() || savedSetting('TRANSCRIPTION_API_KEY'),
+    ),
   });
+}
+
+/**
+ * A value saved in Settings → Admin, as loaded by @comms/core's
+ * stored-settings (which this package can't import). Same globalThis slot.
+ */
+function savedSetting(key: string): string | undefined {
+  const slot = (globalThis as unknown as Record<symbol, { values?: Record<string, string> }>)[
+    Symbol.for('comms.storedSettings')
+  ];
+  return slot?.values?.[key];
 }

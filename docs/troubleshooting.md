@@ -83,7 +83,8 @@ They need a public `https` address. See
 
 ## Photos and files don't show
 
-Attachments need storage. The office Mac keeps them on its disk automatically. Elsewhere, set
+Attachments need storage. The office Mac keeps them on its disk automatically. Elsewhere, add a
+bucket in **Settings → Admin → Config → Photos & files** and click **Test storage**, or set
 `STORAGE_DIR` (one service with a disk or volume) or the `S3_*` variables. With a separate worker
 service you need S3-compatible storage, since the two can't share a disk.
 

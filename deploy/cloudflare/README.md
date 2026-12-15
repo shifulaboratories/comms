@@ -68,7 +68,9 @@ container boots and runs migrations.
 
 ## Attachments on R2 (optional)
 
-Create a bucket and an R2 API token (**R2 → Manage API tokens**, Object Read & Write), then:
+Create a bucket and an R2 API token (**R2 → Manage API tokens**, Object Read & Write). The
+easiest way in is **Settings → Admin → Config → Photos & files** in Comms: paste the endpoint,
+bucket and keys, then click **Test storage**. Or set them on the Worker:
 
 ```jsonc
 // wrangler.jsonc → vars

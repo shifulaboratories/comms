@@ -12,22 +12,25 @@ import { getEmailStatus } from '@/server/smtp';
 import { getLicense } from '@/server/license';
 import { AdminPanel } from '@/components/settings/admin-panel';
 import { describePublicUrl } from '@/server/public-url';
+import { describeStoredSettings } from '@/server/stored-settings';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminPanelPage() {
   const me = await requirePermissionPage('system.admin');
   const cfg = loadConfig();
-  const [version, health, overview, ai, overrides, email, license, publicUrl] = await Promise.all([
-    getVersionInfo(),
-    getSystemHealth(),
-    getAdminOverview(),
-    listAiProvidersSafe(),
-    getRuntimeOverrides(),
-    getEmailStatus(),
-    getLicense(),
-    describePublicUrl(),
-  ]);
+  const [version, health, overview, ai, overrides, email, license, publicUrl, stored] =
+    await Promise.all([
+      getVersionInfo(),
+      getSystemHealth(),
+      getAdminOverview(),
+      listAiProvidersSafe(),
+      getRuntimeOverrides(),
+      getEmailStatus(),
+      getLicense(),
+      describePublicUrl(),
+      describeStoredSettings(),
+    ]);
 
   // What the deployment is, in one glance — values only, never secrets.
   const readOnlyConfig = [
@@ -41,17 +44,6 @@ export default async function AdminPanelPage() {
           : cfg.storageDriver === 'disk'
             ? 'this computer’s disk'
             : 'not configured',
-    },
-    {
-      label: 'Google sign-in',
-      value:
-        process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
-          ? 'configured'
-          : 'not configured',
-    },
-    {
-      label: 'GitHub sign-in',
-      value: process.env.GITHUB_ID && process.env.GITHUB_SECRET ? 'configured' : 'not configured',
     },
     {
       label: 'AI (environment)',
@@ -115,6 +107,8 @@ export default async function AdminPanelPage() {
         suggestedModels={SUGGESTED_MODELS}
         knownModels={KNOWN_MODELS}
         email={email}
+        storedSettings={stored}
+        storageDisk={cfg.storageDriver === 'disk' ? (cfg.STORAGE_DIR ?? null) : null}
         publicUrl={{
           ...publicUrl,
           envVar: cfg.APP_URL ? 'APP_URL' : cfg.RAILWAY_PUBLIC_DOMAIN ? 'Railway' : null,

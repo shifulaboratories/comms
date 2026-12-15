@@ -17,6 +17,11 @@ export {
 } from './features.js';
 export { recordConsent } from './consent.js';
 export {
+  INTEGRATION_SETTINGS_ROW,
+  readStoredSettingsRow,
+  writeStoredSettingsRow,
+} from './stored-settings.js';
+export {
   PUBLIC_URL_SETTING_KEY,
   normalizePublicUrl,
   isLocalUrl,

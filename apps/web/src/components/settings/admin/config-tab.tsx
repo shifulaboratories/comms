@@ -17,6 +17,7 @@ import {
 import type { EmailStatus } from '@/server/smtp';
 import { DataRow } from './shared';
 import { PublicUrlCard, type PublicUrlInfo } from './public-url-card';
+import { IntegrationCards, type StoredSettingsView } from './integration-cards';
 
 export type { PublicUrlInfo };
 
@@ -26,6 +27,8 @@ export function ConfigTab({
   readOnlyConfig,
   email,
   publicUrl,
+  storedSettings,
+  storageDisk,
 }: {
   overrides: {
     undoSendSeconds?: number;
@@ -48,6 +51,8 @@ export function ConfigTab({
   readOnlyConfig: { label: string; value: string; hint?: string }[];
   email: EmailStatus;
   publicUrl: PublicUrlInfo;
+  storedSettings: StoredSettingsView;
+  storageDisk: string | null;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -117,6 +122,12 @@ export function ConfigTab({
   return (
     <div className="space-y-5">
       <PublicUrlCard info={publicUrl} />
+
+      <IntegrationCards
+        settings={storedSettings}
+        publicUrl={publicUrl.url}
+        storageDisk={storageDisk}
+      />
 
       {/* ---- Email ---- */}
       <Card>

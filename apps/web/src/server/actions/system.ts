@@ -13,7 +13,22 @@ import {
   clampRuntimeOverrides,
   type RuntimeOverrides,
 } from '@comms/db';
-import { encryptSecret, decryptSecret, enqueueMaintenance, loadConfig } from '@comms/core';
+import {
+  STORED_SETTING_GROUPS,
+  decodeStoredSettings,
+  deleteObject,
+  encryptSecret,
+  decryptSecret,
+  enqueueMaintenance,
+  getObjectBytes,
+  loadConfig,
+  mergeStoredSettings,
+  missingForGroup,
+  putObject,
+  validateStoredSettings,
+  type StoredSettingGroup,
+  type StoredSettingKey,
+} from '@comms/core';
 import {
   aiText,
   fetchAvailableModels,
@@ -25,6 +40,8 @@ import {
 import { db } from '@/server/db';
 import { requirePermission } from '@/lib/session';
 import { getVersionInfo } from '@/server/system';
+import { saveStoredSettings } from '@/server/stored-settings';
+import { readStoredSettingsRow } from '@comms/db';
 import { saveSmtpSettings, clearSmtpSettings, sendMail } from '@/server/smtp';
 import { activateLicense, deactivateLicense } from '@/server/license';
 
@@ -235,6 +252,124 @@ export async function savePublicUrl(input: { url: string }): Promise<SystemResul
 
   revalidatePath('/settings/admin');
   return { ok: true };
+}
+
+// ---- Storage, sign-in, transcription, embeddings (Config tab) ---------------
+
+const GROUP_NAMES: Record<StoredSettingGroup, string> = {
+  storage: 'File storage',
+  google: 'Google sign-in',
+  github: 'GitHub sign-in',
+  transcription: 'Transcription',
+  embeddings: 'AI memory',
+};
+
+const NICE: Partial<Record<StoredSettingKey, string>> = {
+  S3_ENDPOINT: 'endpoint',
+  S3_BUCKET: 'bucket',
+  S3_ACCESS_KEY_ID: 'access key ID',
+  S3_SECRET_ACCESS_KEY: 'secret access key',
+  GOOGLE_CLIENT_ID: 'client ID',
+  GOOGLE_CLIENT_SECRET: 'client secret',
+  GITHUB_ID: 'client ID',
+  GITHUB_SECRET: 'client secret',
+  TRANSCRIPTION_API_KEY: 'API key',
+  EMBEDDINGS_API_KEY: 'API key',
+};
+
+export type IntegrationResult =
+  | { ok: true; warning?: string }
+  | { ok: false; error: string; fields?: Partial<Record<StoredSettingKey, string>> };
+
+/**
+ * Save one card's settings. Only that card's keys are touched; a secret left
+ * blank keeps the saved one. Applies to this server at once and to the worker
+ * within about 15 seconds; no redeploy.
+ */
+export async function saveIntegrationSettings(input: {
+  group: StoredSettingGroup;
+  values: Partial<Record<StoredSettingKey, string | undefined>>;
+}): Promise<IntegrationResult> {
+  await requirePermission('system.admin');
+  const group = input.group;
+  if (!(group in STORED_SETTING_GROUPS)) return { ok: false, error: 'Unknown settings section.' };
+
+  // Accept only this card's keys (plus their optional extras).
+  const allowed = new Set<string>(
+    Object.keys(input.values).filter((k) => k.startsWith(prefixFor(group))),
+  );
+  const patch = Object.fromEntries(
+    Object.entries(input.values).filter(([k]) => allowed.has(k)),
+  ) as Partial<Record<StoredSettingKey, string | undefined>>;
+
+  const fields = validateStoredSettings(patch);
+  if (Object.keys(fields).length) {
+    return { ok: false, error: Object.values(fields)[0]!, fields };
+  }
+
+  const secret = loadConfig().appSecret;
+  const current = decodeStoredSettings(await readStoredSettingsRow(), secret);
+  const missing = missingForGroup(group, mergeStoredSettings(current, patch));
+  await saveStoredSettings(patch);
+  revalidatePath('/settings/admin');
+  revalidatePath('/login');
+
+  const touchedAny = Object.values(patch).some((v) => v && v.trim());
+  if (touchedAny && missing.length) {
+    return {
+      ok: true,
+      warning: `${GROUP_NAMES[group]} stays off until you add the ${missing
+        .map((k) => NICE[k] ?? k)
+        .join(' and ')}.`,
+    };
+  }
+  return { ok: true };
+}
+
+function prefixFor(group: StoredSettingGroup): string {
+  return {
+    storage: 'S3_',
+    google: 'GOOGLE_',
+    github: 'GITHUB_',
+    transcription: 'TRANSCRIPTION_',
+    embeddings: 'EMBEDDINGS_',
+  }[group];
+}
+
+/** Write, read back and delete a tiny file, so a wrong key shows up now, not on the first photo. */
+export async function testFileStorage(): Promise<SystemResult> {
+  await requirePermission('system.admin');
+  const cfg = loadConfig();
+  if (!cfg.storageDriver) {
+    return { ok: false, error: 'File storage is off. Save a bucket first.' };
+  }
+  const key = `healthcheck/${Date.now()}.txt`;
+  try {
+    await putObject(key, Buffer.from('comms storage check'), 'text/plain');
+    const back = await getObjectBytes(key);
+    await deleteObject(key).catch(() => {});
+    if (Buffer.from(back).toString() !== 'comms storage check') {
+      return { ok: false, error: 'The file came back different. Check the endpoint and bucket.' };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: explainStorageError(err as Error) };
+  }
+}
+
+function explainStorageError(err: Error & { name?: string; Code?: string }): string {
+  const code = err.Code ?? err.name ?? '';
+  const msg = err.message ?? '';
+  if (/InvalidAccessKeyId|SignatureDoesNotMatch|AccessDenied|Forbidden|403/i.test(code + msg)) {
+    return 'The bucket refused the keys. Check the access key ID and secret, and that the key can read and write this bucket.';
+  }
+  if (/NoSuchBucket|404/i.test(code + msg)) {
+    return "There's no bucket by that name at this endpoint.";
+  }
+  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|getaddrinfo|fetch failed/i.test(msg)) {
+    return "Couldn't reach the endpoint. Check the address (for R2 it looks like https://<account>.r2.cloudflarestorage.com).";
+  }
+  return `Storage check failed: ${msg.slice(0, 200)}`;
 }
 
 /** Force a fresh "is there a newer version" check. */

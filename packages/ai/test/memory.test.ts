@@ -89,6 +89,20 @@ describe('embeddings', () => {
     });
   });
 
+  it('picks up a key saved in Settings → Admin when the env has none', async () => {
+    const { setStoredSettings } = await import('@comms/core');
+    const saved = process.env.EMBEDDINGS_API_KEY;
+    delete process.env.EMBEDDINGS_API_KEY;
+    try {
+      expect(embeddingsConfig()).toBeNull();
+      setStoredSettings({ EMBEDDINGS_API_KEY: 'saved-key', EMBEDDINGS_MODEL: 'nomic-embed' });
+      expect(embeddingsConfig()).toMatchObject({ apiKey: 'saved-key', model: 'nomic-embed' });
+    } finally {
+      setStoredSettings({});
+      if (saved !== undefined) process.env.EMBEDDINGS_API_KEY = saved;
+    }
+  });
+
   it('returns vectors in input order even when the provider reorders them', async () => {
     globalThis.fetch = vi.fn(
       async () =>

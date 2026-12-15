@@ -26,8 +26,8 @@ export default async function LoginPage({
   const cfg = loadConfig();
   const providers = {
     magicLink: cfg.smtpEnabled,
-    google: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
-    github: Boolean(process.env.GITHUB_ID && process.env.GITHUB_SECRET),
+    google: cfg.googleSignIn,
+    github: cfg.githubSignIn,
   };
 
   return (
