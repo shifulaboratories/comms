@@ -1,3 +1,4 @@
+import { describeMacroActions } from '@/lib/macro-actions';
 import { can, requireDbUser } from '@/lib/session';
 import {
   inboxCounts,
@@ -104,58 +105,66 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       currentUser={{ id: user.id, name: user.name ?? null, image: user.image ?? null }}
     >
       <KeymapProvider preference={user.preferences?.keymap as KeymapPreference | undefined}>
-      <FeaturesProvider value={features}>
-      <div className="flex h-dvh flex-col overflow-hidden">
-        {user.impersonatedBy && (
-          <ImpersonationBanner
-            viewingAs={user.name ?? user.email}
-            actorName={user.impersonatedBy.name ?? user.impersonatedBy.email}
+        <FeaturesProvider value={features}>
+          <div className="flex h-dvh flex-col overflow-hidden">
+            {user.impersonatedBy && (
+              <ImpersonationBanner
+                viewingAs={user.name ?? user.email}
+                actorName={user.impersonatedBy.name ?? user.impersonatedBy.email}
+              />
+            )}
+            <ChannelHealthBanner initial={unhealthy} />
+            <MobileTopBar />
+            <div className="flex min-h-0 flex-1">
+              <SidebarShell>
+                <Sidebar
+                  user={{ name: user.name, email: user.email, image: user.image }}
+                  counts={{ ...counts, pending }}
+                  inboxes={inboxList}
+                  // ALL folders, sections included: a section groups the inbox
+                  // list AND has a sidebar row — the row is how you jump straight
+                  // to "just the verification codes" with a live count.
+                  views={viewRows.map((v) => ({
+                    id: v.id,
+                    name: v.name,
+                    href: viewHref(v.id, v.filters as Record<string, unknown>),
+                    count: v.count,
+                  }))}
+                  features={{
+                    reports: features.reports && can(user, 'reports.view'),
+                    campaigns: features.campaigns && can(user, 'campaigns.manage'),
+                  }}
+                />
+              </SidebarShell>
+              <main className="flex min-w-0 flex-1 flex-col overflow-hidden">{children}</main>
+            </div>
+          </div>
+          <CommandPalette
+            tags={tagRows.map((t) => ({ id: t.id, name: t.name }))}
+            agents={agentRows.map((a) => ({ id: a.id, name: a.name, email: a.email }))}
+            macros={macroRows.map((m) => ({
+              id: m.id,
+              name: m.name,
+              shortcut: m.shortcut,
+              summary: describeMacroActions(m.actions, {
+                agents: new Map(agentRows.map((a) => [a.id, a.name ?? a.email])),
+                tags: new Map(tagRows.map((t) => [t.id, t.name])),
+              }),
+            }))}
+            isAdmin={can(user, 'automations.manage')}
           />
-        )}
-        <ChannelHealthBanner initial={unhealthy} />
-        <MobileTopBar />
-        <div className="flex min-h-0 flex-1">
-          <SidebarShell>
-            <Sidebar
-              user={{ name: user.name, email: user.email, image: user.image }}
-              counts={{ ...counts, pending }}
-              inboxes={inboxList}
-              // ALL folders, sections included: a section groups the inbox
-              // list AND has a sidebar row — the row is how you jump straight
-              // to "just the verification codes" with a live count.
-              views={viewRows.map((v) => ({
-                id: v.id,
-                name: v.name,
-                href: viewHref(v.id, v.filters as Record<string, unknown>),
-                count: v.count,
-              }))}
-              features={{
-                reports: features.reports && can(user, 'reports.view'),
-                campaigns: features.campaigns && can(user, 'campaigns.manage'),
-              }}
-            />
-          </SidebarShell>
-          <main className="flex min-w-0 flex-1 flex-col overflow-hidden">{children}</main>
-        </div>
-      </div>
-      <CommandPalette
-        tags={tagRows.map((t) => ({ id: t.id, name: t.name }))}
-        agents={agentRows.map((a) => ({ id: a.id, name: a.name, email: a.email }))}
-        macros={macroRows.map((m) => ({ id: m.id, name: m.name }))}
-        isAdmin={can(user, 'automations.manage')}
-      />
-      <NewConversation
-        inboxes={inboxRows
-          .filter((i) => i.connections.length > 0)
-          .map((i) => ({ id: i.id, name: i.name, color: i.color, isDefault: i.isDefault }))}
-      />
-      {/* One listener for the whole app: `c`, ⌘K and the jump keys should work
+          <NewConversation
+            inboxes={inboxRows
+              .filter((i) => i.connections.length > 0)
+              .map((i) => ({ id: i.id, name: i.name, color: i.color, isDefault: i.isDefault }))}
+          />
+          {/* One listener for the whole app: `c`, ⌘K and the jump keys should work
           from settings too, not only inside the inbox. */}
-      <KeyboardShortcuts />
-      <AttentionBadge counts={{ ...counts, pending }} />
-      <LocalSync userId={user.id} enabled={localCache} />
-      <OfflineStatus />
-      </FeaturesProvider>
+          <KeyboardShortcuts />
+          <AttentionBadge counts={{ ...counts, pending }} />
+          <LocalSync userId={user.id} enabled={localCache} />
+          <OfflineStatus />
+        </FeaturesProvider>
       </KeymapProvider>
     </RealtimeProvider>
   );

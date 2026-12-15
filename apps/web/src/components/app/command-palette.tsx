@@ -21,6 +21,13 @@ import {
   Mail,
   Check,
   FileText,
+  Keyboard,
+  Focus,
+  CheckCheck,
+  PanelRight,
+  SquarePen,
+  Send,
+  History,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { searchConversations, type SearchHit } from '@/server/actions/search';
@@ -35,6 +42,10 @@ import { useCurrentUser } from '@/components/app/realtime-provider';
 import { markUnread } from '@/server/actions/inbox';
 import { toggleTag } from '@/lib/offline-queue';
 import { undoToast } from '@/lib/undo';
+import { readRecents, rememberRecent, withRecentsFirst } from '@/lib/palette-recents';
+import { useKeymap } from '@/components/app/keymap-provider';
+import { BindingKeys } from '@/components/app/keyboard-shortcuts';
+import { isMacPlatform, type KeyActionId } from '@/lib/keymap';
 
 type Item = {
   id: string;
@@ -42,6 +53,9 @@ type Item = {
   sub?: string;
   icon: React.ElementType;
   action: () => void;
+  /** The shortcut that does the same thing, shown so the palette teaches it. */
+  keyAction?: KeyActionId;
+  recent?: boolean;
 };
 
 export function CommandPalette({
@@ -55,7 +69,7 @@ export function CommandPalette({
   /** Assignable teammates, for "Assign to …" on the open thread. */
   agents?: { id: string; name: string | null; email: string }[];
   /** Macros, for "Macro: …" into the open thread's composer. */
-  macros?: { id: string; name: string }[];
+  macros?: { id: string; name: string; shortcut?: string | null; summary?: string[] }[];
   /** Agents never see workspace-level destinations they cannot open. */
   isAdmin?: boolean;
 }) {
@@ -77,6 +91,9 @@ export function CommandPalette({
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [active, setActive] = useState(0);
   const [, startSearch] = useTransition();
+  const { keymap } = useKeymap();
+  const isMac = isMacPlatform();
+  const [recent, setRecent] = useState<string[]>([]);
 
   // The keyboard binding lives in the user's keymap, not here — a second
   // keydown listener would double-fire and break sequence shortcuts. This
@@ -102,6 +119,7 @@ export function CommandPalette({
 
   useEffect(() => {
     if (open) {
+      setRecent(readRecents());
       setQuery(presetQuery.current ?? '');
       presetQuery.current = null;
       setHits([]);
@@ -133,15 +151,81 @@ export function CommandPalette({
     router.push(href);
   };
 
+  const send = (name: string) => () => {
+    setOpen(false);
+    window.dispatchEvent(new Event(name));
+  };
+
   const commands: Item[] = useMemo(
     () => [
-      { id: 'inbox', label: 'Go to Inbox', icon: Inbox, action: () => nav('/inbox') },
-      { id: 'mine', label: 'Assigned to me', icon: Users, action: () => nav('/inbox?assignee=me') },
+      {
+        id: 'inbox',
+        label: 'Go to Inbox',
+        icon: Inbox,
+        keyAction: 'go.inbox',
+        action: () => nav('/inbox'),
+      },
+      {
+        id: 'mine',
+        label: 'Assigned to me',
+        icon: Users,
+        keyAction: 'go.mine',
+        action: () => nav('/inbox?assignee=me'),
+      },
       {
         id: 'unassigned',
         label: 'Unassigned',
         icon: Hash,
+        keyAction: 'go.unassigned',
         action: () => nav('/inbox?assignee=unassigned'),
+      },
+      {
+        id: 'snoozed',
+        label: 'Snoozed',
+        icon: Clock,
+        keyAction: 'go.snoozed',
+        action: () => nav('/inbox?status=snoozed'),
+      },
+      {
+        id: 'closed',
+        label: 'Closed',
+        icon: CheckCheck,
+        keyAction: 'go.closed',
+        action: () => nav('/inbox?status=closed'),
+      },
+      {
+        id: 'focus',
+        label: 'Focus mode',
+        icon: Focus,
+        keyAction: 'go.focus',
+        action: () => nav('/focus'),
+      },
+      {
+        id: 'new',
+        label: 'New conversation',
+        icon: SquarePen,
+        keyAction: 'compose.new',
+        action: send('comms:new-conversation'),
+      },
+      {
+        id: 'details',
+        label: 'Show / hide details',
+        icon: PanelRight,
+        keyAction: 'view.details',
+        action: send('comms:toggle-details'),
+      },
+      {
+        id: 'shortcuts',
+        label: 'Keyboard shortcuts',
+        icon: Keyboard,
+        keyAction: 'app.help',
+        action: send('comms:open-shortcuts'),
+      },
+      {
+        id: 'keyboard-settings',
+        label: 'Customize keyboard shortcuts',
+        icon: Keyboard,
+        action: () => nav('/settings/keyboard'),
       },
       { id: 'settings', label: 'Settings', icon: Settings, action: () => nav('/settings') },
       ...(isAdmin
@@ -151,6 +235,12 @@ export function CommandPalette({
               label: 'Automations',
               icon: Zap,
               action: () => nav('/settings/automations'),
+            },
+            {
+              id: 'macros-settings',
+              label: 'Edit macros',
+              icon: FileText,
+              action: () => nav('/settings/macros'),
             },
           ]
         : []),
@@ -180,6 +270,7 @@ export function CommandPalette({
         label: 'Assign to me',
         icon: UserPlus,
         featured: true,
+        keyAction: 'conversation.assignMe',
         action: () => {
           done();
           triage(id, { assigneeId: me.id }, 'Assigned to you');
@@ -224,6 +315,7 @@ export function CommandPalette({
       label: 'Close conversation',
       icon: Check,
       featured: true,
+      keyAction: 'conversation.close',
       action: () => {
         done();
         triage(id, { status: 'closed' }, 'Closed');
@@ -270,6 +362,7 @@ export function CommandPalette({
       id: 'mute',
       label: row?.mutedAt ? 'Unmute conversation' : 'Mute conversation',
       icon: BellOff,
+      keyAction: 'conversation.mute',
       action: () => {
         done();
         window.dispatchEvent(new Event('comms:toggle-mute'));
@@ -280,6 +373,7 @@ export function CommandPalette({
       label: 'Mark unread',
       icon: Mail,
       featured: true,
+      keyAction: 'conversation.unread',
       action: () => {
         done();
         if (pathname.startsWith('/inbox/')) router.push('/inbox');
@@ -296,7 +390,10 @@ export function CommandPalette({
       out.push({
         id: `macro-${m.id}`,
         label: `Macro: ${m.name}`,
-        icon: FileText,
+        sub:
+          [m.shortcut ? `/${m.shortcut}` : '', ...(m.summary ?? [])].filter(Boolean).join(' · ') ||
+          undefined,
+        icon: m.summary?.includes('Sends') ? Send : FileText,
         action: () => {
           done();
           window.dispatchEvent(new CustomEvent('comms:insert-macro', { detail: m.id }));
@@ -311,13 +408,25 @@ export function CommandPalette({
 
   const q = parsed.text.trim().toLowerCase();
   const typed = q.length > 0 || parsed.applied.length > 0;
-  const filteredThread = typed
-    ? threadCommands.filter((c) => matchesLabel(c.label, q))
-    : threadCommands.filter((c) => c.featured);
-  const filteredCommands =
+  // Nothing typed: what you ran last comes first (from every command, not
+  // just the featured few), then the featured thread actions, then the rest.
+  const recentItems: Item[] = typed
+    ? []
+    : withRecentsFirst([...threadCommands, ...commands], recent)
+        .slice(0, recent.length)
+        .filter((i) => recent.includes(i.id))
+        .map((i) => ({ ...i, recent: true }));
+  const recentIds = new Set(recentItems.map((i) => i.id));
+  const filteredThread = (
+    typed
+      ? threadCommands.filter((c) => matchesLabel(c.label, q))
+      : threadCommands.filter((c) => c.featured)
+  ).filter((c) => !recentIds.has(c.id));
+  const filteredCommands = (
     q.length < 2 && parsed.applied.length === 0
       ? commands
-      : commands.filter((c) => matchesLabel(c.label, q));
+      : commands.filter((c) => matchesLabel(c.label, q))
+  ).filter((c) => !recentIds.has(c.id));
 
   // When operators are present, offer "show me that filtered list" as the top hit.
   const filterHref = parsed.applied.length > 0 ? searchFiltersToHref(parsed, tagNameToId) : null;
@@ -338,7 +447,19 @@ export function CommandPalette({
     icon: MessageSquare,
     action: () => nav(`/inbox/${h.id}`),
   }));
-  const items = [...filterItem, ...filteredThread, ...filteredCommands, ...hitItems];
+  const items = [
+    ...filterItem,
+    ...recentItems,
+    ...filteredThread,
+    ...filteredCommands,
+    ...hitItems,
+  ];
+  const run = (it: Item) => {
+    // Searches are not commands; remembering them would crowd out the
+    // commands people actually repeat.
+    if (!it.id.startsWith('conv-') && it.id !== 'apply-filters') rememberRecent(it.id);
+    it.action();
+  };
 
   useEffect(() => {
     setActive(0);
@@ -353,7 +474,8 @@ export function CommandPalette({
       setActive((a) => Math.max(a - 1, 0));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      items[active]?.action();
+      const it = items[active];
+      if (it) run(it);
     }
   }
 
@@ -389,7 +511,7 @@ export function CommandPalette({
               return (
                 <button
                   key={it.id}
-                  onClick={it.action}
+                  onClick={() => run(it)}
                   onMouseEnter={() => setActive(i)}
                   className={cn(
                     'relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors duration-100',
@@ -403,6 +525,12 @@ export function CommandPalette({
                     )}
                   />
                   <span className="shrink-0 font-medium">{it.label}</span>
+                  {it.recent && (
+                    <History
+                      className="text-muted-foreground/60 h-3 w-3 shrink-0"
+                      aria-label="Recent"
+                    />
+                  )}
                   {it.sub && (
                     <span
                       className={cn(
@@ -411,6 +539,16 @@ export function CommandPalette({
                       )}
                     >
                       {it.sub}
+                    </span>
+                  )}
+                  {it.keyAction && keymap[it.keyAction]?.[0] && (
+                    <span
+                      className={cn(
+                        'flex shrink-0 scale-90 items-center gap-1 opacity-80',
+                        !it.sub && 'ml-auto',
+                      )}
+                    >
+                      <BindingKeys binding={keymap[it.keyAction]![0]!} isMac={isMac} />
                     </span>
                   )}
                 </button>
