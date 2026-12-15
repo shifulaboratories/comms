@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { AudioLines, BarChart3, Megaphone } from 'lucide-react';
+import { AudioLines, BarChart3, Megaphone, Timer, Users } from 'lucide-react';
 import type { OptionalFeatureKey, OptionalFeatures } from '@comms/db';
 import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,8 @@ const ICONS: Record<OptionalFeatureKey, React.ElementType> = {
   voiceTranscription: AudioLines,
   reports: BarChart3,
   campaigns: Megaphone,
+  slaPolicies: Timer,
+  assignmentRules: Users,
 };
 
 /**

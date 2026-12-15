@@ -31,6 +31,18 @@ export const OPTIONAL_FEATURES = [
     description:
       'Send one message to everyone who opted in. Only subscribed contacts are ever reached, STOP always wins, and every opt-in is recorded with its evidence.',
   },
+  {
+    key: 'slaPolicies',
+    label: 'SLA policies',
+    description:
+      'Different response targets per priority, clocks that only run during business hours, and an at-risk warning to the assignee before a target is missed.',
+  },
+  {
+    key: 'assignmentRules',
+    label: 'Assignment rules',
+    description:
+      'Auto-assignment that respects people: skip teammates who paused new work or already hold their limit of open conversations, and hand a conversation to someone else when its SLA is breached.',
+  },
 ] as const;
 
 export type OptionalFeatureKey = (typeof OPTIONAL_FEATURES)[number]['key'];
@@ -52,6 +64,8 @@ export function resolveFeatures(
     voiceTranscription: s.voiceTranscription ?? Boolean(env.transcriptionKey),
     reports: s.reports ?? false,
     campaigns: s.campaigns ?? false,
+    slaPolicies: s.slaPolicies ?? false,
+    assignmentRules: s.assignmentRules ?? false,
   };
 }
 

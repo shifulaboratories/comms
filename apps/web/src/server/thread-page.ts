@@ -17,6 +17,7 @@ import {
   getMemory,
 } from '@/server/queries';
 import { getSetting } from '@/server/settings';
+import { slaAtRisk } from '@/server/sla';
 import { resolveSignature } from '@/server/signature';
 import { toThreadMessage } from '@/server/thread-messages';
 import { getMyDraft, listSharedDrafts } from '@/server/actions/drafts';
@@ -237,6 +238,9 @@ export async function loadThreadPage(
         nextResponseDueAt: conversation.nextResponseDueAt,
         slaBreachedAt: conversation.slaBreachedAt,
         csatScore: conversation.csatScore,
+        atRisk: conversation.slaBreachedAt
+          ? false
+          : await slaAtRisk(conversation.nextResponseDueAt),
       },
     },
   };

@@ -163,6 +163,8 @@ export function TicketPanel({
     nextResponseDueAt: Date | string | null;
     slaBreachedAt: Date | string | null;
     csatScore: number | null;
+    /** Inside the SLA policy's warning window (SLA policies only). */
+    atRisk?: boolean;
   } | null;
 }) {
   const router = useRouter();
@@ -508,6 +510,11 @@ export function TicketPanel({
               <div className="border-destructive/25 bg-destructive-muted text-destructive flex items-center gap-2 rounded-lg border px-2.5 py-2 text-[12px] font-medium">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                 Response overdue
+              </div>
+            ) : sla!.nextResponseDueAt && sla!.atRisk ? (
+              <div className="border-warning/25 bg-warning-muted text-warning flex items-center gap-2 rounded-lg border px-2.5 py-2 text-[12px] font-medium">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                At risk: due {relativeTime(sla!.nextResponseDueAt)}
               </div>
             ) : sla!.nextResponseDueAt ? (
               <div className="bg-secondary/50 text-muted-foreground flex items-center gap-2 rounded-lg border px-2.5 py-2 text-[12px]">
