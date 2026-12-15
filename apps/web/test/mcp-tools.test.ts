@@ -12,7 +12,7 @@ const me = { id: 'u_me', name: 'Me', email: 'me@example.com', permissions: ['rep
 
 const h = vi.hoisted(() => {
   const fn = () => vi.fn();
-  const table = () => ({ findFirst: vi.fn(), findMany: vi.fn(async () => []) });
+  const table = () => ({ findFirst: vi.fn(), findMany: vi.fn(async (): Promise<unknown[]> => []) });
   return {
     db: {
       query: {
