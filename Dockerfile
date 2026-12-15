@@ -19,10 +19,11 @@ COPY packages/plugin-sdk/package.json ./packages/plugin-sdk/
 COPY packages/plugins/package.json ./packages/plugins/
 COPY apps/web/package.json ./apps/web/
 COPY apps/worker/package.json ./apps/worker/
-# The marketing site never ships in this image — `pnpm build` does not include it
-# (see build:www). Its manifest is here only so the workspace matches the
+# The marketing and docs sites never ship in this image — `pnpm build` does not include them
+# (see build:www, build:docs). Their manifests are here only so the workspace matches the
 # lockfile; without it, --frozen-lockfile fails on a missing importer.
 COPY apps/www/package.json ./apps/www/
+COPY apps/docs/package.json ./apps/docs/
 RUN pnpm install --frozen-lockfile
 
 # ---- Build everything (packages, worker, web) ----

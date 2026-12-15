@@ -26,6 +26,7 @@ COPY packages/plugins/package.json ./packages/plugins/
 COPY apps/web/package.json ./apps/web/
 COPY apps/worker/package.json ./apps/worker/
 COPY apps/www/package.json ./apps/www/
+COPY apps/docs/package.json ./apps/docs/
 RUN pnpm install --frozen-lockfile --filter "@comms/www..."
 
 # ---- Build ----

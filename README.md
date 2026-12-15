@@ -17,6 +17,7 @@ answer in one keystroke with macros, and let Claude or ChatGPT work the inbox as
 
 [**Download**](https://github.com/shifulaboratories/comms/releases/latest) ·
 [**Setup guide**](docs/setup.md) ·
+[**Docs**](docs/index.md) ·
 [Features](#what-you-get) ·
 [Install](#get-started) ·
 [AI and MCP](#connect-claude-or-any-agent-mcp) ·
