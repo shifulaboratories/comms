@@ -4,11 +4,16 @@ import { revalidatePath } from 'next/cache';
 import { eq } from '@comms/db';
 import {
   aiProviders,
+  channelConnections,
+  getStoredPublicUrl,
+  isLocalUrl,
+  normalizePublicUrl,
+  setStoredPublicUrl,
   setRuntimeOverrides,
   clampRuntimeOverrides,
   type RuntimeOverrides,
 } from '@comms/db';
-import { encryptSecret, decryptSecret, loadConfig } from '@comms/core';
+import { encryptSecret, decryptSecret, enqueueMaintenance, loadConfig } from '@comms/core';
 import {
   aiText,
   fetchAvailableModels,
@@ -100,9 +105,7 @@ export async function deleteAiProvider(id: string): Promise<SystemResult> {
   return { ok: true };
 }
 
-export type ModelListResult =
-  | { ok: true; models: string[] }
-  | { ok: false; error: string };
+export type ModelListResult = { ok: true; models: string[] } | { ok: false; error: string };
 
 /**
  * Ask the provider what this key can reach, before anything is saved.
@@ -179,6 +182,57 @@ export async function testAiProvider(id: string): Promise<TestResult> {
 export async function saveRuntimeOverrides(input: RuntimeOverrides): Promise<SystemResult> {
   await requirePermission('system.admin');
   await setRuntimeOverrides(clampRuntimeOverrides(input));
+  revalidatePath('/settings/admin');
+  return { ok: true };
+}
+
+// ---- Public address (Config tab) -------------------------------------------
+
+/**
+ * Save the address people and BlueBubbles reach Comms at, so nobody has to set
+ * APP_URL and redeploy. Pass an empty string to go back to automatic. Changing
+ * it re-registers every BlueBubbles webhook, since those carry the address.
+ */
+export async function savePublicUrl(input: { url: string }): Promise<SystemResult> {
+  await requirePermission('system.admin');
+  const cfg = loadConfig();
+  if (cfg.appUrlExplicit) {
+    return {
+      ok: false,
+      error: cfg.APP_URL
+        ? 'APP_URL is set in the environment, which always wins. Remove it there to edit the address here.'
+        : 'Railway sets this address for you. Add a custom domain in Railway to change it.',
+    };
+  }
+
+  const raw = input.url.trim();
+  const url = raw === '' ? null : normalizePublicUrl(raw);
+  if (raw !== '' && !url) {
+    return { ok: false, error: 'Enter a web address, like https://inbox.yourbusiness.com.' };
+  }
+  if (url && isLocalUrl(url)) {
+    return {
+      ok: false,
+      error:
+        'That address only works on this computer, so teammates and BlueBubbles on another Mac could not reach it. Use the address you type in your browser to open Comms.',
+    };
+  }
+
+  const before = (await getStoredPublicUrl())?.url ?? null;
+  await setStoredPublicUrl(url, 'admin');
+
+  // Webhook URLs embed the address. WEBHOOK_BASE_URL (the Mac app's localhost
+  // shortcut) doesn't depend on it, so there's nothing to redo then.
+  if (url !== before && !cfg.WEBHOOK_BASE_URL) {
+    const conns = await db.query.channelConnections.findMany({
+      where: eq(channelConnections.provider, 'bluebubbles'),
+      columns: { id: true },
+    });
+    for (const c of conns) {
+      await enqueueMaintenance({ type: 'reregister', connectionId: c.id }).catch(() => {});
+    }
+  }
+
   revalidatePath('/settings/admin');
   return { ok: true };
 }

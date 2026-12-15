@@ -50,8 +50,9 @@ When Comms runs on Railway, Cloudflare or another server, it reaches the Mac ove
 > For an address that never changes, use a named Cloudflare Tunnel, ngrok or zrok with a fixed
 > domain, or your own domain.
 
-Comms needs a public URL of its own too, so BlueBubbles can send webhooks to it. Railway provides
-one; elsewhere set `APP_URL`.
+Comms needs a public URL of its own too, so BlueBubbles can send webhooks to it. Comms picks it up
+from the address you open it at; check or change it in **Settings → Admin → Config → Public
+address**. (`APP_URL` in the environment still works and always wins.)
 
 ## The connection card
 

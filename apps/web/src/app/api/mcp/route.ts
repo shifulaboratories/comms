@@ -57,7 +57,7 @@ export async function POST(req: Request) {
   if (!auth.ok) {
     // The resource_metadata pointer is what lets Claude/ChatGPT discover our
     // OAuth server from nothing but this URL.
-    const meta = resourceMetadataUrl(publicBaseUrlFromRequest(req));
+    const meta = resourceMetadataUrl(await publicBaseUrlFromRequest(req));
     return rpcError(auth.status, RPC.INVALID_REQUEST, auth.message, {
       'www-authenticate': `Bearer resource_metadata="${meta}", scope="comms"`,
     });
