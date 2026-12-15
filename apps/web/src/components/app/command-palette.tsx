@@ -486,6 +486,7 @@ export function CommandPalette({
         <div className="border-border-strong flex items-center gap-2.5 border-b border-dashed px-3.5">
           <Search className="text-muted-foreground h-[15px] w-[15px] shrink-0" />
           <input
+            aria-label="Search commands and conversations"
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}

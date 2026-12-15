@@ -47,9 +47,9 @@ export function ThreadFindBar({
   const none = query.length > 0 && matchCount === 0;
 
   return (
-    <div className="flex items-center gap-1.5 border-b bg-surface/95 px-3 py-2 backdrop-blur-xl">
+    <div className="bg-surface/95 flex items-center gap-1.5 border-b px-3 py-2 backdrop-blur-xl">
       <div className="relative flex-1">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/70" />
+        <Search className="text-muted-foreground/70 pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2" />
         <input
           ref={inputRef}
           value={query}
@@ -65,9 +65,8 @@ export function ThreadFindBar({
             }
           }}
           placeholder="Find in conversation"
-          aria-label="Find in conversation"
           className={cn(
-            'type-item h-8 w-full rounded-lg border bg-background pl-8 pr-2 outline-none transition-colors',
+            'type-item bg-background h-8 w-full rounded-lg border pl-8 pr-2 outline-none transition-colors',
             'placeholder:text-muted-foreground/60 focus:border-brand',
             none && 'border-destructive/60',
           )}
@@ -93,7 +92,7 @@ export function ThreadFindBar({
           onClick={() => onStep(-1)}
           disabled={matchCount === 0}
           aria-label="Previous match"
-          className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
+          className="text-muted-foreground hover:bg-accent hover:text-foreground grid h-7 w-7 place-items-center rounded-md transition-colors disabled:opacity-40"
         >
           <ChevronUp className="h-3.5 w-3.5" />
         </button>
@@ -102,7 +101,7 @@ export function ThreadFindBar({
           onClick={() => onStep(1)}
           disabled={matchCount === 0}
           aria-label="Next match"
-          className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
+          className="text-muted-foreground hover:bg-accent hover:text-foreground grid h-7 w-7 place-items-center rounded-md transition-colors disabled:opacity-40"
         >
           <ChevronDown className="h-3.5 w-3.5" />
         </button>
@@ -110,7 +109,7 @@ export function ThreadFindBar({
           type="button"
           onClick={onClose}
           aria-label="Close find"
-          className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className="text-muted-foreground hover:bg-accent hover:text-foreground grid h-7 w-7 place-items-center rounded-md transition-colors"
         >
           <X className="h-3.5 w-3.5" />
         </button>

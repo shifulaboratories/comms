@@ -110,6 +110,7 @@ export function NewConversation({ inboxes = [] }: { inboxes?: ComposeInbox[] }) 
             <div className="flex items-center gap-2.5 border-b px-3.5">
               <Search className="text-muted-foreground h-[15px] w-[15px] shrink-0" />
               <input
+                aria-label="Search people or type a number"
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -211,6 +212,7 @@ export function NewConversation({ inboxes = [] }: { inboxes?: ComposeInbox[] }) 
               </div>
             )}
             <Textarea
+              aria-label="Message"
               autoFocus
               value={body}
               onChange={(e) => setBody(e.target.value)}

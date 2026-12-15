@@ -43,7 +43,7 @@ function AccessCell({ on, title }: { on: boolean; title: string }) {
       {on ? (
         <CheckCircle2 className="text-success h-3.5 w-3.5" />
       ) : (
-        <span className="text-muted-foreground/40 text-[12px]">—</span>
+        <span className="text-muted-foreground text-[12px]">—</span>
       )}
     </span>
   );
@@ -169,7 +169,7 @@ export function GeneralTab({
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
-          <div className="type-micro text-muted-foreground/70 flex items-center gap-2 pb-1">
+          <div className="type-micro text-muted-foreground flex items-center gap-2 pb-1">
             <span className="min-w-0 flex-1">Person</span>
             <span className="w-24 shrink-0 text-center">Super</span>
             <span className="w-24 shrink-0 text-center">Admin panel</span>

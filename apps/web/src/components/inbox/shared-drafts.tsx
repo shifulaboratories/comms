@@ -63,7 +63,7 @@ export function SharedDraftsPanel({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, height: 0, marginBottom: 0 }}
             className={cn(
-              'mb-2 overflow-hidden rounded-xl border shadow-xs',
+              'shadow-xs mb-2 overflow-hidden rounded-xl border',
               d.mine ? 'border-border bg-secondary/40' : 'border-brand/35 bg-brand-muted/40',
             )}
           >
@@ -72,7 +72,7 @@ export function SharedDraftsPanel({
               <span className="type-caption font-medium">
                 {d.mine ? 'Your shared draft' : `Draft by ${d.authorName ?? 'a teammate'}`}
               </span>
-              <span className="type-caption text-muted-foreground/70">
+              <span className="type-caption text-muted-foreground">
                 · {d.mine ? 'waiting for review' : `shared ${relativeTime(d.sharedAt)}`}
               </span>
             </div>
@@ -91,7 +91,7 @@ export function SharedDraftsPanel({
                       setPendingFor(d.authorUserId);
                       void onApprove(d.authorUserId).finally(() => setPendingFor(null));
                     }}
-                    className="flex items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1 text-[11.5px] font-medium text-primary-foreground transition-all hover:opacity-90 active:scale-95 disabled:opacity-60"
+                    className="bg-primary text-primary-foreground flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition-all hover:opacity-90 active:scale-95 disabled:opacity-60"
                   >
                     {pendingFor === d.authorUserId ? (
                       <Loader2 className="h-3 w-3 animate-spin" />
@@ -103,7 +103,7 @@ export function SharedDraftsPanel({
                   <button
                     type="button"
                     onClick={() => onEdit(d.body)}
-                    className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                    className="text-muted-foreground hover:bg-accent hover:text-foreground flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition-colors"
                   >
                     <PencilLine className="h-3 w-3" />
                     Edit in composer
@@ -114,7 +114,7 @@ export function SharedDraftsPanel({
                 <button
                   type="button"
                   onClick={() => handBack(d)}
-                  className="ml-auto flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  className="text-muted-foreground hover:bg-accent hover:text-foreground ml-auto flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition-colors"
                 >
                   <Undo2 className="h-3 w-3" />
                   {d.mine ? 'Unshare' : 'Hand back'}

@@ -78,7 +78,7 @@ export function MemoryPanel({
               <span className="min-w-0 flex-1">
                 <span className="text-muted-foreground">{f.key.replace(/_/g, ' ')}</span>{' '}
                 <span className="font-medium">{f.value}</span>
-                <span className="text-muted-foreground/70 block text-[11px]">
+                <span className="text-muted-foreground block text-[11px]">
                   {relativeTime(f.learnedAt)}
                 </span>
               </span>
@@ -86,7 +86,7 @@ export function MemoryPanel({
                 type="button"
                 onClick={() => remove(f.id)}
                 disabled={pending}
-                className="text-muted-foreground hover:text-destructive rounded p-0.5 opacity-0 transition-opacity group-hover:opacity-100"
+                className="text-muted-foreground hover:text-destructive rounded p-0.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"
                 aria-label={`Forget ${f.key.replace(/_/g, ' ')}`}
               >
                 <X className="h-3 w-3" />
@@ -103,6 +103,7 @@ export function MemoryPanel({
               }}
             >
               <input
+                aria-label="Memory label"
                 autoFocus
                 value={key}
                 onChange={(e) => setKey(e.target.value)}
@@ -110,6 +111,7 @@ export function MemoryPanel({
                 className="placeholder:text-muted-foreground/60 w-full bg-transparent px-1 py-0.5 text-[12px] outline-none"
               />
               <input
+                aria-label="Memory fact"
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
                 placeholder="Fact — e.g. Oakland"
@@ -146,7 +148,7 @@ export function MemoryPanel({
 
       {memory.sessions.length > 0 && (
         <div>
-          <p className="type-micro text-muted-foreground/70 mb-1.5">Earlier conversations</p>
+          <p className="type-micro text-muted-foreground mb-1.5">Earlier conversations</p>
           <ol className="border-border-strong ml-[5px] space-y-2 border-l border-dashed pl-3">
             {memory.sessions.map((s) => (
               <li key={s.id} className="relative">

@@ -1,11 +1,9 @@
-import { pgTable, text, jsonb, timestamp, unique } from 'drizzle-orm/pg-core';
+import { pgTable, text, jsonb, timestamp, unique, index } from 'drizzle-orm/pg-core';
 import { genId, timestamps } from './_helpers.js';
 import { identityKind } from './enums.js';
 
 /** A person the team communicates with. Aggregates one or more identities. */
-export const contacts = pgTable(
-  'contacts',
-  {
+export const contacts = pgTable('contacts', {
   id: text('id').primaryKey().$defaultFn(genId('cont')),
   displayName: text('display_name'),
   avatarUrl: text('avatar_url'),
@@ -40,8 +38,7 @@ export const contacts = pgTable(
   /** Mime type for `avatarData`, sniffed from the bytes. */
   avatarMime: text('avatar_mime'),
   ...timestamps,
-  },
-);
+});
 
 /**
  * A reachable address for a contact (phone, email, or raw iMessage handle).
@@ -61,5 +58,10 @@ export const contactIdentities = pgTable(
     rawValue: text('raw_value'),
     ...timestamps,
   },
-  (ci) => [unique('contact_identities_kind_value_unq').on(ci.kind, ci.value)],
+  (ci) => [
+    unique('contact_identities_kind_value_unq').on(ci.kind, ci.value),
+    // Every inbox row carries its contact's numbers; without this each row
+    // scanned the whole table to find them.
+    index('contact_identities_contact_idx').on(ci.contactId),
+  ],
 );

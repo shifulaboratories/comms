@@ -1,6 +1,15 @@
 'use client';
 
-import { useEffect, useMemo, useState, useTransition, useCallback, useRef } from 'react';
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useInboxRouter } from '@/lib/soft-nav';
@@ -418,6 +427,9 @@ export function ConversationListPane({
   // Filtering and sorting run client-side against the loaded working set so
   // every filter change is instant (no server round-trip). Saved-view badge
   // counts come from SQL, which is what keeps them accurate beyond this window.
+  // Typing stays responsive on a long list: the keystroke paints first and
+  // the re-filter follows as a low-priority render.
+  const searchQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
     const PRIORITY_RANK: Record<string, number> = { urgent: 0, high: 1, normal: 2, low: 3 };
     const rows = conversations.filter((c) => {
@@ -445,7 +457,7 @@ export function ConversationListPane({
       // never disagree about what is in the inbox.
       // A search looks in every folder: when you're hunting for a thread you
       // rarely know (or care) whether it was closed or snoozed.
-      if (!query && !matchesFolder(c.status, statusFilter, draftIds.has(c.id))) return false;
+      if (!searchQuery && !matchesFolder(c.status, statusFilter, draftIds.has(c.id))) return false;
       if (priorityFilter.length && !priorityFilter.includes(c.priority)) return false;
       if (slaFilter && !c.slaBreachedAt) return false;
       if (unreadFilter && c.unreadCount === 0) return false;
@@ -466,18 +478,27 @@ export function ConversationListPane({
         const ids = new Set(c.tags?.map((t) => t.tag.id) ?? []);
         if (!tagFilter.every((id) => ids.has(id))) return false;
       }
-      if (query) {
+      if (searchQuery) {
         // Search the address too, so typing a phone number finds the thread.
         const hay = `${c.contact?.displayName ?? ''} ${c.title ?? ''} ${
           c.contact?.identities?.map((i) => `${i.value} ${i.rawValue ?? ''}`).join(' ') ?? ''
         } ${c.lastMessagePreview ?? ''}`.toLowerCase();
-        const archiveHit = archiveMatches?.q === query.trim() && archiveMatches.ids.has(c.id);
-        if (!hay.includes(query.toLowerCase()) && !archiveHit) return false;
+        const archiveHit = archiveMatches?.q === searchQuery.trim() && archiveMatches.ids.has(c.id);
+        if (!hay.includes(searchQuery.toLowerCase()) && !archiveHit) return false;
       }
       return true;
     });
 
-    const time = (c: (typeof rows)[number]) => new Date(c.lastMessageAt ?? c.createdAt).getTime();
+    // Parsed once per row, not once per comparison: a sort makes n·log n of them.
+    const times = new Map<string, number>();
+    const time = (c: (typeof rows)[number]) => {
+      let t = times.get(c.id);
+      if (t === undefined) {
+        t = new Date(c.lastMessageAt ?? c.createdAt).getTime();
+        times.set(c.id, t);
+      }
+      return t;
+    };
     // In the snoozed folder the question is "what comes back next", so wake
     // order beats recency — same as every mail client's snoozed list.
     if (statusFilter === 'snoozed') {
@@ -514,7 +535,7 @@ export function ConversationListPane({
     inboxFilter,
     kindFilter,
     wordsFilter.join(','),
-    query,
+    searchQuery,
     archiveMatches,
     currentUserId,
     // Arrays are rebuilt each render; compare by value to avoid a render loop.
@@ -660,6 +681,17 @@ export function ConversationListPane({
   /** Selection mode: once anything is picked, every row offers its checkbox. */
   const selecting = selected.size > 0;
 
+  // Rows take stable callbacks so a memoised row doesn't re-render just
+  // because this component did; each one calls the latest closure.
+  const latest = useRef({ toggleSelect, pin, toggleTagFilter });
+  latest.current = { toggleSelect, pin, toggleTagFilter };
+  const onToggleSelect = useCallback(
+    (id: string, e: React.MouseEvent) => latest.current.toggleSelect(id, e),
+    [],
+  );
+  const onPin = useCallback((id: string, name: string) => latest.current.pin(id, name), []);
+  const onTagFilter = useCallback((tagId: string) => latest.current.toggleTagFilter(tagId), []);
+
   /**
    * Display sections, in order: folders you defined, then bundles the AI
    * guessed, then everything else. Explicit beats inferred.
@@ -727,8 +759,11 @@ export function ConversationListPane({
     let edge: ConversationListItem | null = null;
     for (const c of filtered) {
       if (!edge) edge = c;
-      else if (direction === 'older' ? at(c) < at(edge) || (at(c) === at(edge) && c.id < edge.id)
-        : at(c) > at(edge) || (at(c) === at(edge) && c.id > edge.id))
+      else if (
+        direction === 'older'
+          ? at(c) < at(edge) || (at(c) === at(edge) && c.id < edge.id)
+          : at(c) > at(edge) || (at(c) === at(edge) && c.id > edge.id)
+      )
         edge = c;
     }
     loadingMoreRef.current = true;
@@ -801,6 +836,7 @@ export function ConversationListPane({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search conversations"
+            aria-label="Search conversations"
             className="type-item h-10 rounded-xl pl-9 pr-8"
           />
           <AnimatePresence>
@@ -996,7 +1032,7 @@ export function ConversationListPane({
                       <span className="type-micro text-muted-foreground truncate">
                         {sec.folder.name}
                       </span>
-                      <span className="tabular type-caption text-muted-foreground/60 shrink-0">
+                      <span className="tabular type-caption text-muted-foreground shrink-0">
                         {sec.rows.length}
                       </span>
                     </button>
@@ -1027,7 +1063,7 @@ export function ConversationListPane({
                       <span className="type-micro text-muted-foreground truncate">
                         {sec.bundle.name}
                       </span>
-                      <span className="tabular type-caption text-muted-foreground/60 shrink-0">
+                      <span className="tabular type-caption text-muted-foreground shrink-0">
                         {sec.rows.length}
                       </span>
                     </button>
@@ -1036,293 +1072,31 @@ export function ConversationListPane({
                       onClick={() => dissolve(sec.bundle!.id, sec.bundle!.name)}
                       title="Dissolve this bundle"
                       aria-label={`Dissolve bundle ${sec.bundle.name}`}
-                      className="text-muted-foreground/50 hover:text-foreground rounded p-0.5 opacity-0 transition-all group-hover/bundle:opacity-100"
+                      className="text-muted-foreground/50 hover:text-foreground rounded p-0.5 opacity-0 transition-all focus-visible:opacity-100 group-hover/bundle:opacity-100"
                     >
                       <X className="h-3 w-3" />
                     </button>
                   </div>
                 )}
                 {sec.key === 'rest' && (
-                  <p className="type-micro text-muted-foreground/60 px-2 pb-0.5 pt-3">Other</p>
+                  <p className="type-micro text-muted-foreground px-2 pb-0.5 pt-3">Other</p>
                 )}
                 {!collapsedBundles.has(sec.bundle?.id ?? sec.folder?.id ?? '') &&
-                  sec.rows.map((c) => {
-                    const active = c.id === activeId;
-                    const isSelected = selected.has(c.id);
-                    const nameInput = {
-                      contactName: c.contact?.displayName,
-                      contactAddress: c.contact?.identities?.[0]?.value,
-                      // The GUID carries the number even when no contact was linked.
-                      chatGuid: c.providerChatGuid,
-                      title: c.title,
-                      isGroup: c.isGroup,
-                    };
-                    const name = conversationName(nameInput);
-                    const unread = c.unreadCount > 0;
-                    const nudgeMeta = (c.metadata as { nudge?: { dismissedAt?: string } } | null)
-                      ?.nudge;
-                    const hasNudge = Boolean(nudgeMeta && !nudgeMeta.dismissedAt);
-                    const muted = Boolean(c.mutedAt);
-                    const isPinned = pinnedIds.has(c.id);
-                    // Only for threads the classifier called a code — running the
-                    // extractor over every preview would find false positives in
-                    // order numbers and addresses.
-                    const otpCode = c.kind === 'otp' ? extractOtpCode(c.lastMessagePreview) : null;
-                    const hasMeta =
-                      unread ||
-                      hasNudge ||
-                      c.readNoReply ||
-                      Boolean(c.slaBreachedAt) ||
-                      Boolean(c.nextResponseDueAt && c.status !== 'closed') ||
-                      (c.status !== 'open' && c.status !== 'closed') ||
-                      (showChannels && Boolean(c.inbox)) ||
-                      (c.tags?.length ?? 0) > 0;
-
-                    return (
-                      <Link
-                        key={c.id}
-                        href={`/inbox/${c.id}`}
-                        // Rows off-screen skip layout and paint until scrolled
-                        // to: a few hundred rows render like a few dozen.
-                        style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 76px' }}
-                        className={cn(
-                          'group relative flex gap-3 rounded-xl px-3 py-3 transition-colors duration-150',
-                          active
-                            ? 'bg-accent shadow-xs ring-border-strong/60 ring-1 ring-inset'
-                            : isSelected
-                              ? 'bg-brand-muted/70'
-                              : 'hover:bg-accent/50',
-                        )}
-                      >
-                        {/* Priority spine — urgent and high only. A marker that
-                      appears on every row marks nothing. */}
-                        {(c.priority === 'urgent' || c.priority === 'high') && (
-                          <span
-                            className={cn(
-                              'absolute inset-y-3 left-0 w-[3px] rounded-full',
-                              PRIORITY_SPINE[c.priority],
-                            )}
-                          />
-                        )}
-
-                        <div className="relative h-10 w-10 shrink-0">
-                          <Avatar
-                            className={cn(
-                              'ring-border h-10 w-10 ring-1 transition-opacity duration-150',
-                              // Only fade the face away once selecting is actually
-                              // happening. Blanking every avatar on casual hover made
-                              // scanning the list flicker.
-                              selecting && 'group-hover:opacity-0',
-                              isSelected && 'opacity-0',
-                            )}
-                          >
-                            {c.contact?.avatarUrl && (
-                              <AvatarImage src={c.contact.avatarUrl} alt={name} />
-                            )}
-                            <AvatarFallback className="type-caption font-semibold">
-                              {initials(nameForInitials(nameInput))}
-                            </AvatarFallback>
-                          </Avatar>
-
-                          {/* Checkbox occupies the avatar's slot on hover — no layout shift. */}
-                          <button
-                            onClick={(e) => toggleSelect(c.id, e)}
-                            className={cn(
-                              'absolute inset-0 grid place-items-center rounded-full border transition-all duration-150',
-                              isSelected
-                                ? 'border-brand bg-brand text-brand-foreground opacity-100'
-                                : cn(
-                                    'border-border-strong bg-surface hover:border-brand hover:text-muted-foreground text-transparent opacity-0',
-                                    // Reachable on hover of the avatar itself, and
-                                    // shown across the list once selection begins.
-                                    selecting ? 'group-hover:opacity-100' : 'hover:opacity-100',
-                                  ),
-                            )}
-                            aria-label={isSelected ? 'Deselect' : 'Select'}
-                          >
-                            <Check className="h-4 w-4" />
-                          </button>
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-baseline justify-between gap-2.5">
-                            <p
-                              className={cn(
-                                'type-title truncate',
-                                !unread && 'text-foreground/90 font-medium',
-                              )}
-                            >
-                              {name}
-                            </p>
-                            <span className="tabular type-caption text-muted-foreground/80 flex shrink-0 items-center gap-1">
-                              {muted && (
-                                <BellOff
-                                  className="text-muted-foreground/60 h-3 w-3"
-                                  aria-label="Muted"
-                                />
-                              )}
-                              {/* Visible once pinned, otherwise only on hover: an
-                            affordance on every row at all times is noise, but
-                            a pin you can't see isn't a pin. */}
-                              <button
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  pin(c.id, name);
-                                }}
-                                title={isPinned ? 'Unpin' : 'Pin to top'}
-                                aria-label={isPinned ? `Unpin ${name}` : `Pin ${name} to top`}
-                                aria-pressed={isPinned}
-                                className={cn(
-                                  'hover:text-foreground rounded p-0.5 transition-all duration-150',
-                                  isPinned
-                                    ? 'text-brand'
-                                    : 'text-muted-foreground/50 opacity-0 focus-visible:opacity-100 group-hover:opacity-100',
-                                )}
-                              >
-                                <Pin className={cn('h-3 w-3', isPinned && 'fill-current')} />
-                              </button>
-                              {listTime(c.lastMessageAt)}
-                            </span>
-                          </div>
-
-                          {/* Two lines, not one. A single truncated line tells you
-                        almost nothing about a text message, and the second line
-                        is what lets you triage without opening the thread. */}
-                          {/* An unsent draft outranks everything — it is the thing
-                        you have to deal with. Then the code chip: a
-                        verification code is read once and never replied to,
-                        so copying it here means never opening the thread. */}
-                          {draftIds.has(c.id) ? (
-                            <p className="type-body text-muted-foreground mt-1 flex items-center gap-1.5">
-                              <Pencil className="text-warning h-3 w-3 shrink-0" />
-                              <span className="truncate italic">Draft</span>
-                            </p>
-                          ) : otpCode ? (
-                            <div className="mt-1 flex items-center gap-1.5">
-                              <button
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  void navigator.clipboard
-                                    .writeText(otpCode)
-                                    .then(() => toast.success(`Copied ${otpCode}`))
-                                    .catch(() => toast.error('Could not copy'));
-                                }}
-                                title="Copy code"
-                                className="tabular border-brand/40 bg-brand-muted text-brand hover:bg-brand-muted/70 flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 font-mono text-[12px] font-semibold transition-colors"
-                              >
-                                <KeyRound className="h-3 w-3" />
-                                {otpCode}
-                                <Copy className="h-2.5 w-2.5 opacity-60" />
-                              </button>
-                            </div>
-                          ) : (
-                            <p
-                              className={cn(
-                                'type-body mt-1 line-clamp-2',
-                                unread ? 'text-foreground/75' : 'text-muted-foreground',
-                              )}
-                            >
-                              <NetworkTag channelType={c.channelType} />
-                              {c.lastMessagePreview || 'No messages yet'}
-                            </p>
-                          )}
-
-                          {hasMeta && (
-                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                              {unread && (
-                                <Badge variant="brand" size="sm" className="tabular">
-                                  {c.unreadCount}
-                                </Badge>
-                              )}
-                              {/* Apple tells us they opened it. Saying so is the
-                            whole reason this data is worth having. */}
-                              {c.readNoReply && !unread && (
-                                <Badge variant="outline" size="sm" className="gap-1">
-                                  <Eye className="h-3 w-3" />
-                                  Seen
-                                </Badge>
-                              )}
-                              {/* A promise you made and haven't kept outranks most
-                            other row facts — it's the one only you can fix. */}
-                              {hasNudge && (
-                                <Badge variant="soft-warning" size="sm" className="gap-1">
-                                  <AlarmClockCheck className="h-3 w-3" />
-                                  Nudge
-                                </Badge>
-                              )}
-                              {c.slaBreachedAt ? (
-                                <Badge variant="soft-danger" size="sm">
-                                  Overdue
-                                </Badge>
-                              ) : c.nextResponseDueAt && c.status !== 'closed' ? (
-                                <Badge variant="soft-warning" size="sm">
-                                  due {relativeTime(c.nextResponseDueAt)}
-                                </Badge>
-                              ) : null}
-                              {/* In the snoozed folder the useful fact is when it
-                            comes back, not that it is snoozed — you can see
-                            that from the folder you are standing in. */}
-                              {c.status === 'snoozed' && c.snoozedUntil ? (
-                                <Badge variant="outline" size="sm">
-                                  wakes {relativeTime(c.snoozedUntil)}
-                                </Badge>
-                              ) : (
-                                c.status !== 'open' &&
-                                c.status !== 'closed' && (
-                                  <Badge variant="outline" size="sm" className="capitalize">
-                                    {c.status}
-                                  </Badge>
-                                )
-                              )}
-                              {showChannels && c.inbox && (
-                                <span
-                                  className="type-caption inline-flex items-center gap-1 rounded-md px-1.5 py-px font-medium"
-                                  style={{
-                                    backgroundColor: `${c.inbox.color}18`,
-                                    color: c.inbox.color,
-                                  }}
-                                  title={`Number: ${c.inbox.name}`}
-                                >
-                                  <span
-                                    className="h-1.5 w-1.5 rounded-full"
-                                    style={{ backgroundColor: c.inbox.color }}
-                                  />
-                                  {c.inbox.name}
-                                </span>
-                              )}
-                              {c.tags?.slice(0, 2).map((t) => (
-                                // Clicking a tag filters the list by it — the whole
-                                // point of tagging, and previously a dead end.
-                                <button
-                                  key={t.tag.id}
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    toggleTagFilter(t.tag.id);
-                                  }}
-                                  title={`Filter by ${t.tag.name}`}
-                                  className="type-caption inline-flex items-center rounded-md px-1.5 py-px font-medium transition-opacity hover:opacity-75"
-                                  style={{
-                                    backgroundColor: `${t.tag.color}18`,
-                                    color: t.tag.color,
-                                  }}
-                                >
-                                  {t.tag.name}
-                                </button>
-                              ))}
-                              {(c.tags?.length ?? 0) > 2 && (
-                                <span className="type-caption text-muted-foreground/70">
-                                  +{c.tags!.length - 2}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </Link>
-                    );
-                  })}
+                  sec.rows.map((c) => (
+                    <ConversationRow
+                      key={c.id}
+                      c={c}
+                      active={c.id === activeId}
+                      isSelected={selected.has(c.id)}
+                      selecting={selecting}
+                      isPinned={pinnedIds.has(c.id)}
+                      hasDraft={draftIds.has(c.id)}
+                      showChannels={showChannels}
+                      onToggleSelect={onToggleSelect}
+                      onPin={onPin}
+                      onTagFilter={onTagFilter}
+                    />
+                  ))}
               </div>
             ))}
           </div>
@@ -1349,6 +1123,295 @@ export function ConversationListPane({
     </div>
   );
 }
+
+/**
+ * One row of the list. Memoised, and every prop is either the row's own data
+ * or a stable callback, so typing in the search box, selecting a row or a
+ * realtime patch to one conversation re-renders the rows that changed rather
+ * than all of them.
+ */
+const ConversationRow = memo(function ConversationRow({
+  c,
+  active,
+  isSelected,
+  selecting,
+  isPinned,
+  hasDraft,
+  showChannels,
+  onToggleSelect,
+  onPin,
+  onTagFilter,
+}: {
+  c: ConversationListItem;
+  active: boolean;
+  isSelected: boolean;
+  selecting: boolean;
+  isPinned: boolean;
+  hasDraft: boolean;
+  showChannels: boolean;
+  onToggleSelect: (id: string, e: React.MouseEvent) => void;
+  onPin: (id: string, name: string) => void;
+  onTagFilter: (tagId: string) => void;
+}) {
+  const nameInput = {
+    contactName: c.contact?.displayName,
+    contactAddress: c.contact?.identities?.[0]?.value,
+    // The GUID carries the number even when no contact was linked.
+    chatGuid: c.providerChatGuid,
+    title: c.title,
+    isGroup: c.isGroup,
+  };
+  const name = conversationName(nameInput);
+  const unread = c.unreadCount > 0;
+  const nudgeMeta = (c.metadata as { nudge?: { dismissedAt?: string } } | null)?.nudge;
+  const hasNudge = Boolean(nudgeMeta && !nudgeMeta.dismissedAt);
+  const muted = Boolean(c.mutedAt);
+  // Only for threads the classifier called a code — running the
+  // extractor over every preview would find false positives in
+  // order numbers and addresses.
+  const otpCode = c.kind === 'otp' ? extractOtpCode(c.lastMessagePreview) : null;
+  const hasMeta =
+    unread ||
+    hasNudge ||
+    c.readNoReply ||
+    Boolean(c.slaBreachedAt) ||
+    Boolean(c.nextResponseDueAt && c.status !== 'closed') ||
+    (c.status !== 'open' && c.status !== 'closed') ||
+    (showChannels && Boolean(c.inbox)) ||
+    (c.tags?.length ?? 0) > 0;
+
+  return (
+    <Link
+      key={c.id}
+      href={`/inbox/${c.id}`}
+      // Rows off-screen skip layout and paint until scrolled
+      // to: a few hundred rows render like a few dozen.
+      style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 76px' }}
+      className={cn(
+        'group relative flex gap-3 rounded-xl px-3 py-3 transition-colors duration-150',
+        active
+          ? 'bg-accent shadow-xs ring-border-strong/60 ring-1 ring-inset'
+          : isSelected
+            ? 'bg-brand-muted/70'
+            : 'hover:bg-accent/50',
+      )}
+    >
+      {/* Priority spine — urgent and high only. A marker that
+    appears on every row marks nothing. */}
+      {(c.priority === 'urgent' || c.priority === 'high') && (
+        <span
+          className={cn(
+            'absolute inset-y-3 left-0 w-[3px] rounded-full',
+            PRIORITY_SPINE[c.priority],
+          )}
+        />
+      )}
+
+      <div className="relative h-10 w-10 shrink-0">
+        <Avatar
+          className={cn(
+            'ring-border h-10 w-10 ring-1 transition-opacity duration-150',
+            // Only fade the face away once selecting is actually
+            // happening. Blanking every avatar on casual hover made
+            // scanning the list flicker.
+            selecting && 'group-hover:opacity-0',
+            isSelected && 'opacity-0',
+          )}
+        >
+          {c.contact?.avatarUrl && <AvatarImage src={c.contact.avatarUrl} alt={name} />}
+          <AvatarFallback className="type-caption font-semibold">
+            {initials(nameForInitials(nameInput))}
+          </AvatarFallback>
+        </Avatar>
+
+        {/* Checkbox occupies the avatar's slot on hover — no layout shift. */}
+        <button
+          onClick={(e) => onToggleSelect(c.id, e)}
+          className={cn(
+            'absolute inset-0 grid place-items-center rounded-full border transition-all duration-150',
+            isSelected
+              ? 'border-brand bg-brand text-brand-foreground opacity-100'
+              : cn(
+                  'border-border-strong bg-surface hover:border-brand hover:text-muted-foreground focus-visible:text-muted-foreground text-transparent opacity-0 focus-visible:opacity-100',
+                  // Reachable on hover of the avatar itself, and
+                  // shown across the list once selection begins.
+                  selecting ? 'group-hover:opacity-100' : 'hover:opacity-100',
+                ),
+          )}
+          aria-label={isSelected ? `Deselect ${name}` : `Select ${name}`}
+          aria-pressed={isSelected}
+        >
+          <Check className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-2.5">
+          <p className={cn('type-title truncate', !unread && 'text-foreground/90 font-medium')}>
+            {name}
+          </p>
+          <span className="tabular type-caption text-muted-foreground flex shrink-0 items-center gap-1">
+            {muted && <BellOff className="text-muted-foreground/60 h-3 w-3" aria-label="Muted" />}
+            {/* Visible once pinned, otherwise only on hover: an
+          affordance on every row at all times is noise, but
+          a pin you can't see isn't a pin. */}
+            <button
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onPin(c.id, name);
+              }}
+              title={isPinned ? 'Unpin' : 'Pin to top'}
+              aria-label={isPinned ? `Unpin ${name}` : `Pin ${name} to top`}
+              aria-pressed={isPinned}
+              className={cn(
+                'hover:text-foreground rounded p-0.5 transition-all duration-150',
+                isPinned
+                  ? 'text-brand'
+                  : 'text-muted-foreground/50 opacity-0 focus-visible:opacity-100 group-hover:opacity-100',
+              )}
+            >
+              <Pin className={cn('h-3 w-3', isPinned && 'fill-current')} />
+            </button>
+            {listTime(c.lastMessageAt)}
+          </span>
+        </div>
+
+        {/* Two lines, not one. A single truncated line tells you
+      almost nothing about a text message, and the second line
+      is what lets you triage without opening the thread. */}
+        {/* An unsent draft outranks everything — it is the thing
+      you have to deal with. Then the code chip: a
+      verification code is read once and never replied to,
+      so copying it here means never opening the thread. */}
+        {hasDraft ? (
+          <p className="type-body text-muted-foreground mt-1 flex items-center gap-1.5">
+            <Pencil className="text-warning h-3 w-3 shrink-0" />
+            <span className="truncate italic">Draft</span>
+          </p>
+        ) : otpCode ? (
+          <div className="mt-1 flex items-center gap-1.5">
+            <button
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                void navigator.clipboard
+                  .writeText(otpCode)
+                  .then(() => toast.success(`Copied ${otpCode}`))
+                  .catch(() => toast.error('Could not copy'));
+              }}
+              title="Copy code"
+              className="tabular border-brand/40 bg-brand-muted text-brand hover:bg-brand-muted/70 flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 font-mono text-[12px] font-semibold transition-colors"
+            >
+              <KeyRound className="h-3 w-3" />
+              {otpCode}
+              <Copy className="h-2.5 w-2.5 opacity-60" />
+            </button>
+          </div>
+        ) : (
+          <p
+            className={cn(
+              'type-body mt-1 line-clamp-2',
+              unread ? 'text-foreground/75' : 'text-muted-foreground',
+            )}
+          >
+            <NetworkTag channelType={c.channelType} />
+            {c.lastMessagePreview || 'No messages yet'}
+          </p>
+        )}
+
+        {hasMeta && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {unread && (
+              <Badge variant="brand" size="sm" className="tabular">
+                {c.unreadCount}
+              </Badge>
+            )}
+            {/* Apple tells us they opened it. Saying so is the
+          whole reason this data is worth having. */}
+            {c.readNoReply && !unread && (
+              <Badge variant="outline" size="sm" className="gap-1">
+                <Eye className="h-3 w-3" />
+                Seen
+              </Badge>
+            )}
+            {/* A promise you made and haven't kept outranks most
+          other row facts — it's the one only you can fix. */}
+            {hasNudge && (
+              <Badge variant="soft-warning" size="sm" className="gap-1">
+                <AlarmClockCheck className="h-3 w-3" />
+                Nudge
+              </Badge>
+            )}
+            {c.slaBreachedAt ? (
+              <Badge variant="soft-danger" size="sm">
+                Overdue
+              </Badge>
+            ) : c.nextResponseDueAt && c.status !== 'closed' ? (
+              <Badge variant="soft-warning" size="sm">
+                due {relativeTime(c.nextResponseDueAt)}
+              </Badge>
+            ) : null}
+            {/* In the snoozed folder the useful fact is when it
+          comes back, not that it is snoozed — you can see
+          that from the folder you are standing in. */}
+            {c.status === 'snoozed' && c.snoozedUntil ? (
+              <Badge variant="outline" size="sm">
+                wakes {relativeTime(c.snoozedUntil)}
+              </Badge>
+            ) : (
+              c.status !== 'open' &&
+              c.status !== 'closed' && (
+                <Badge variant="outline" size="sm" className="capitalize">
+                  {c.status}
+                </Badge>
+              )
+            )}
+            {showChannels && c.inbox && (
+              <span
+                className="type-caption inline-flex items-center gap-1 rounded-md px-1.5 py-px font-medium"
+                style={{
+                  backgroundColor: `${c.inbox.color}18`,
+                  color: c.inbox.color,
+                }}
+                title={`Number: ${c.inbox.name}`}
+              >
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: c.inbox.color }}
+                />
+                {c.inbox.name}
+              </span>
+            )}
+            {c.tags?.slice(0, 2).map((t) => (
+              // Clicking a tag filters the list by it — the whole
+              // point of tagging, and previously a dead end.
+              <button
+                key={t.tag.id}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onTagFilter(t.tag.id);
+                }}
+                title={`Filter by ${t.tag.name}`}
+                className="type-caption inline-flex items-center rounded-md px-1.5 py-px font-medium transition-opacity hover:opacity-75"
+                style={{
+                  backgroundColor: `${t.tag.color}18`,
+                  color: t.tag.color,
+                }}
+              >
+                {t.tag.name}
+              </button>
+            ))}
+            {(c.tags?.length ?? 0) > 2 && (
+              <span className="type-caption text-muted-foreground">+{c.tags!.length - 2}</span>
+            )}
+          </div>
+        )}
+      </div>
+    </Link>
+  );
+});
 
 /**
  * Which app a bridged conversation is on (WhatsApp, Signal, …). Renders
