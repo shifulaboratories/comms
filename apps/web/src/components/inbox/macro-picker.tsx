@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Zap, CornerDownLeft } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { rankMacros } from '@/lib/macro-search';
 
 export interface MacroOption {
   id: string;
@@ -10,6 +11,11 @@ export interface MacroOption {
   body: string;
   shortcut: string | null;
   hasActions: boolean;
+  /** Sends the reply on pick instead of filling the composer. */
+  sendNow?: boolean;
+  /** "Sends · Close · +billing" — shown so nobody fires a macro blind. */
+  actionSummary?: string[];
+  usageCount?: number;
 }
 
 /**
@@ -34,18 +40,7 @@ export function MacroPicker({
 }) {
   const listRef = useRef<HTMLDivElement>(null);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return macros.slice(0, 8);
-    return macros
-      .filter(
-        (m) =>
-          m.name.toLowerCase().includes(q) ||
-          (m.shortcut ?? '').toLowerCase().includes(q) ||
-          m.body.toLowerCase().includes(q),
-      )
-      .slice(0, 8);
-  }, [macros, query]);
+  const filtered = useMemo(() => filterMacros(macros, query), [macros, query]);
 
   // Keep the highlighted row in view as the user arrows through.
   useEffect(() => {
@@ -96,8 +91,13 @@ export function MacroPicker({
                 </span>
               )}
               {m.hasActions && (
-                <span className="bg-secondary text-muted-foreground ml-auto rounded px-1.5 text-[10px]">
-                  + actions
+                <span
+                  className={cn(
+                    'ml-auto truncate rounded px-1.5 text-[10px]',
+                    m.sendNow ? 'bg-brand-muted text-brand' : 'bg-secondary text-muted-foreground',
+                  )}
+                >
+                  {m.actionSummary?.length ? m.actionSummary.join(' · ') : '+ actions'}
                 </span>
               )}
             </span>
@@ -117,16 +117,7 @@ export function slashQuery(body: string): string | null {
 
 /** Filter helper shared with the composer so Enter picks the same row. */
 export function filterMacros(macros: MacroOption[], query: string): MacroOption[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return macros.slice(0, 8);
-  return macros
-    .filter(
-      (m) =>
-        m.name.toLowerCase().includes(q) ||
-        (m.shortcut ?? '').toLowerCase().includes(q) ||
-        m.body.toLowerCase().includes(q),
-    )
-    .slice(0, 8);
+  return rankMacros(macros, query);
 }
 
 /** Keep the visual list and the Enter target in sync. */

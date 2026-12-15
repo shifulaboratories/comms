@@ -2,11 +2,12 @@
 
 import { revalidatePath } from 'next/cache';
 import { hashPassword } from '@/server/password';
-import { eq, WILDCARD_PERMISSION } from '@comms/db';
+import { and, eq, ne, WILDCARD_PERMISSION } from '@comms/db';
 import { users, tags, macros, roles, AGENT_ROLE_ID } from '@comms/db';
 import { db } from '@/server/db';
 import { requirePermission } from '@/lib/session';
 import { getOrgSettings, setSetting } from '@/server/settings';
+import { macroHasActions, normalizeMacroShortcut, sanitizeMacroActions } from '@/lib/macro-actions';
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -66,20 +67,49 @@ export async function deleteTag(id: string): Promise<ActionResult> {
   return { ok: true };
 }
 
-export async function createMacro(input: {
+export interface MacroInput {
   name: string;
   body: string;
-  shortcut?: string;
-}): Promise<ActionResult> {
-  const admin = await requirePermission('workspace.manage');
+  shortcut?: string | null;
+  actions?: unknown;
+}
+
+/** Shared validation for create and edit. */
+async function macroValues(input: MacroInput, excludeId?: string) {
   const name = input.name.trim();
-  if (!name) return { ok: false, error: 'Macro name is required.' };
-  await db.insert(macros).values({
-    name,
-    body: input.body,
-    shortcut: input.shortcut?.trim() || null,
-    createdByUserId: admin.id,
-  });
+  if (!name) return { error: 'Macro name is required.' } as const;
+  const actions = sanitizeMacroActions(input.actions);
+  if (!input.body.trim() && !macroHasActions(actions))
+    return { error: 'Give the macro a message, an action, or both.' } as const;
+  if (actions.sendNow && !input.body.trim())
+    return { error: 'A macro that sends needs a message to send.' } as const;
+  const shortcut = normalizeMacroShortcut(input.shortcut);
+  if (shortcut) {
+    const clash = await db.query.macros.findFirst({
+      where: excludeId
+        ? and(eq(macros.shortcut, shortcut), ne(macros.id, excludeId))
+        : eq(macros.shortcut, shortcut),
+      columns: { name: true },
+    });
+    if (clash) return { error: `/${shortcut} is already used by "${clash.name}".` } as const;
+  }
+  return { values: { name, body: input.body, shortcut, actions } } as const;
+}
+
+export async function createMacro(input: MacroInput): Promise<ActionResult> {
+  const admin = await requirePermission('workspace.manage');
+  const v = await macroValues(input);
+  if ('error' in v) return { ok: false, error: v.error! };
+  await db.insert(macros).values({ ...v.values, createdByUserId: admin.id });
+  revalidatePath('/settings/macros');
+  return { ok: true };
+}
+
+export async function updateMacro(id: string, input: MacroInput): Promise<ActionResult> {
+  await requirePermission('workspace.manage');
+  const v = await macroValues(input, id);
+  if ('error' in v) return { ok: false, error: v.error! };
+  await db.update(macros).set(v.values).where(eq(macros.id, id));
   revalidatePath('/settings/macros');
   return { ok: true };
 }
@@ -117,12 +147,14 @@ export async function updateSlaSettings(input: {
 }): Promise<ActionResult> {
   await requirePermission('workspace.manage');
   await setSetting('sla', {
-    firstResponseMinutes: input.firstResponseMinutes && input.firstResponseMinutes > 0
-      ? input.firstResponseMinutes
-      : undefined,
-    nextResponseMinutes: input.nextResponseMinutes && input.nextResponseMinutes > 0
-      ? input.nextResponseMinutes
-      : undefined,
+    firstResponseMinutes:
+      input.firstResponseMinutes && input.firstResponseMinutes > 0
+        ? input.firstResponseMinutes
+        : undefined,
+    nextResponseMinutes:
+      input.nextResponseMinutes && input.nextResponseMinutes > 0
+        ? input.nextResponseMinutes
+        : undefined,
   });
   revalidatePath('/settings/workspace');
   return { ok: true };

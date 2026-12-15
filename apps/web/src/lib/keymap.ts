@@ -40,7 +40,9 @@ export type KeyActionId =
   | 'go.inbox'
   | 'go.mine'
   | 'go.unassigned'
-  | 'go.closed';
+  | 'go.closed'
+  | 'go.snoozed'
+  | 'go.focus';
 
 /** `g 1` … `g 9`: the sidebar's folders, in the order they are listed. */
 export type FolderActionId = `go.folder${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`;
@@ -105,6 +107,13 @@ export const KEY_ACTIONS: readonly KeyActionMeta[] = [
   { id: 'go.mine', label: 'Assigned to me', group: 'Jump to' },
   { id: 'go.unassigned', label: 'Unassigned', group: 'Jump to' },
   { id: 'go.closed', label: 'Closed', group: 'Jump to' },
+  { id: 'go.snoozed', label: 'Snoozed', group: 'Jump to' },
+  {
+    id: 'go.focus',
+    label: 'Focus mode',
+    group: 'Jump to',
+    hint: 'One conversation at a time, full screen',
+  },
   ...FOLDER_SLOTS.map((n) => ({
     id: folderId(n),
     label: `Folder ${n}`,
@@ -148,6 +157,8 @@ const SHARED_BINDINGS = {
   'conversation.macro': [';'],
   'view.details': [']'],
   'app.undo': ['z'],
+  'go.snoozed': ['g s'],
+  'go.focus': ['g f'],
   ...Object.fromEntries(FOLDER_SLOTS.map((n) => [folderId(n), [`g ${n}`]])),
 } as Pick<
   Keymap,
@@ -161,6 +172,8 @@ const SHARED_BINDINGS = {
   | 'conversation.macro'
   | 'view.details'
   | 'app.undo'
+  | 'go.snoozed'
+  | 'go.focus'
   | FolderActionId
 >;
 
@@ -179,10 +192,7 @@ export interface KeymapPreference {
  * bindings people actually have in muscle memory, and anything unique to Comms
  * keeps the Comms binding. Every one of them is editable.
  */
-export const PRESETS: Record<
-  PresetId,
-  { label: string; description: string; keymap: Keymap }
-> = {
+export const PRESETS: Record<PresetId, { label: string; description: string; keymap: Keymap }> = {
   comms: {
     label: 'Comms',
     description: 'Built for texting: one key per action, no sequences to learn.',
