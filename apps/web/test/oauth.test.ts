@@ -135,3 +135,10 @@ describe('clientRedirect and newSecret', () => {
     expect(a).not.toBe(newSecret('comms_oat_'));
   });
 });
+
+describe('parseBasicAuth hardening', () => {
+  it('returns null for malformed percent-encoding instead of throwing', () => {
+    const header = 'Basic ' + Buffer.from('cli_%E0%A4%A:secret').toString('base64');
+    expect(parseBasicAuth(header)).toBeNull();
+  });
+});
