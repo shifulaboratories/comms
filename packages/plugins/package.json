@@ -22,6 +22,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@comms/connect": "workspace:*",
     "@comms/core": "workspace:*",
     "@comms/db": "workspace:*",
     "@comms/plugin-sdk": "workspace:*"

@@ -44,6 +44,25 @@ importers:
         specifier: ^18.0.0
         version: 18.4.2
 
+  apps/relay:
+    dependencies:
+      '@comms/connect':
+        specifier: workspace:*
+        version: link:../../packages/connect
+      pg:
+        specifier: ^8.13.1
+        version: 8.22.0
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.5
+        version: 22.20.0
+      '@types/pg':
+        specifier: ^8.11.10
+        version: 8.20.0
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+
   apps/web:
     dependencies:
       '@auth/drizzle-adapter':
@@ -273,6 +292,15 @@ importers:
         specifier: ^5.7.3
         version: 5.9.3
 
+  packages/connect:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.5
+        version: 22.20.0
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+
   packages/core:
     dependencies:
       '@aws-sdk/client-s3':
@@ -350,6 +378,9 @@ importers:
 
   packages/plugins:
     dependencies:
+      '@comms/connect':
+        specifier: workspace:*
+        version: link:../connect
       '@comms/core':
         specifier: workspace:*
         version: link:../core

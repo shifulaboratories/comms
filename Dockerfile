@@ -17,8 +17,10 @@ COPY packages/enterprise/package.json ./packages/enterprise/
 COPY packages/ai/package.json ./packages/ai/
 COPY packages/plugin-sdk/package.json ./packages/plugin-sdk/
 COPY packages/plugins/package.json ./packages/plugins/
+COPY packages/connect/package.json ./packages/connect/
 COPY apps/web/package.json ./apps/web/
 COPY apps/worker/package.json ./apps/worker/
+COPY apps/relay/package.json ./apps/relay/
 # The marketing and docs sites never ship in this image — `pnpm build` does not include them
 # (see build:www, build:docs). Their manifests are here only so the workspace matches the
 # lockfile; without it, --frozen-lockfile fails on a missing importer.
@@ -36,8 +38,10 @@ COPY --from=deps /app/packages/enterprise/node_modules ./packages/enterprise/nod
 COPY --from=deps /app/packages/ai/node_modules ./packages/ai/node_modules
 COPY --from=deps /app/packages/plugin-sdk/node_modules ./packages/plugin-sdk/node_modules
 COPY --from=deps /app/packages/plugins/node_modules ./packages/plugins/node_modules
+COPY --from=deps /app/packages/connect/node_modules ./packages/connect/node_modules
 COPY --from=deps /app/apps/web/node_modules ./apps/web/node_modules
 COPY --from=deps /app/apps/worker/node_modules ./apps/worker/node_modules
+COPY --from=deps /app/apps/relay/node_modules ./apps/relay/node_modules
 COPY . .
 RUN pnpm build
 
