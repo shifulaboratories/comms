@@ -251,9 +251,12 @@ export async function undoSend(messageId: string): Promise<ActionResult> {
 
   const msg = await db.query.messages.findFirst({ where: eq(messages.id, messageId) });
   if (!msg) return { ok: false, error: 'Message not found.' };
-  // Autopilot replies have no sender; any teammate who can reply may stop one.
-  const isAutopilot = Boolean(msg.metadata && 'autopilot' in msg.metadata);
-  if (msg.authorUserId !== user.id && !isAutopilot) {
+  // Autopilot replies and booking reminders have no sender; any teammate who
+  // can reply may stop one.
+  const isAutomatic = Boolean(
+    msg.metadata && ('autopilot' in msg.metadata || 'appReminder' in msg.metadata),
+  );
+  if (msg.authorUserId !== user.id && !isAutomatic) {
     return { ok: false, error: 'Only the sender can undo.' };
   }
   if (msg.status !== 'queued') return { ok: false, error: 'Too late — already sent.' };
@@ -267,6 +270,25 @@ export async function undoSend(messageId: string): Promise<ActionResult> {
   }
 
   await db.delete(messages).where(eq(messages.id, messageId));
+
+  // A reminder never became the conversation's preview, so there is nothing to
+  // roll back; anyone else looking at the thread should see it go, though.
+  if (msg.metadata && 'appReminder' in msg.metadata) {
+    const c = await db.query.conversations.findFirst({
+      where: eq(conversations.id, msg.conversationId),
+      columns: { inboxId: true },
+    });
+    if (c) {
+      await publishEvent({
+        type: 'message.updated',
+        conversationId: msg.conversationId,
+        inboxId: c.inboxId,
+        messageId,
+      });
+    }
+    revalidatePath(`/inbox/${msg.conversationId}`);
+    return { ok: true };
+  }
 
   // Roll the conversation preview back to the latest remaining message.
   const latest = await db.query.messages.findFirst({

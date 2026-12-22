@@ -42,16 +42,26 @@ export const nav = [
     ],
   },
   {
-    section: 'AI and developers',
+    section: 'Apps',
     pages: [
-      { slug: 'mcp', file: 'docs/mcp.md', title: 'Claude, ChatGPT and MCP' },
-      { slug: 'api', file: 'docs/api.md', title: 'REST API and webhooks' },
       { slug: 'plugins', file: 'docs/plugins.md', title: 'Apps and CRM integrations' },
+      { slug: 'calendly', file: 'docs/calendly.md', title: 'Calendly' },
+      { slug: 'calcom', file: 'docs/calcom.md', title: 'Cal.com' },
+      { slug: 'google-calendar', file: 'docs/google-calendar.md', title: 'Google Calendar' },
+      { slug: 'stripe', file: 'docs/stripe.md', title: 'Stripe' },
+      { slug: 'shopify', file: 'docs/shopify.md', title: 'Shopify' },
       { slug: 'hubspot', file: 'docs/hubspot.md', title: 'HubSpot' },
       { slug: 'attio', file: 'docs/attio.md', title: 'Attio' },
       { slug: 'gohighlevel', file: 'docs/gohighlevel.md', title: 'GoHighLevel' },
       { slug: 'zendesk', file: 'docs/zendesk.md', title: 'Zendesk' },
       { slug: 'connect', file: 'docs/connect.md', title: 'Comms Connect' },
+    ],
+  },
+  {
+    section: 'AI and developers',
+    pages: [
+      { slug: 'mcp', file: 'docs/mcp.md', title: 'Claude, ChatGPT and MCP' },
+      { slug: 'api', file: 'docs/api.md', title: 'REST API and webhooks' },
     ],
   },
   {

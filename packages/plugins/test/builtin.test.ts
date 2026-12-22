@@ -76,9 +76,19 @@ function convLog(over: Partial<ConversationLog> = {}): ConversationLog {
 }
 
 describe('built-in manifests', () => {
-  it('ship six valid apps with unique ids', () => {
+  it('are valid, with unique ids', () => {
     const ids = BUILTIN_PLUGINS.map((p) => p.manifest.id);
-    expect(ids).toEqual(['shopify', 'stripe', 'hubspot', 'salesforce', 'pipedrive', 'attio']);
+    expect(ids).toEqual([
+      'shopify',
+      'stripe',
+      'hubspot',
+      'salesforce',
+      'pipedrive',
+      'attio',
+      'calendly',
+      'calcom',
+      'google-calendar',
+    ]);
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
@@ -127,7 +137,7 @@ describe('shopify', () => {
       ],
     ]);
     const r = await shopify.lookup!(ctx({ shopDomain: 'acme', accessToken: 'shpat_x' }, f), ada);
-    expect(calls[0]!.url).toBe('https://acme.myshopify.com/admin/api/2024-10/graphql.json');
+    expect(calls[0]!.url).toBe('https://acme.myshopify.com/admin/api/2026-10/graphql.json');
     expect(calls[0]!.headers['x-shopify-access-token']).toBe('shpat_x');
     const card = r.cards[0]!;
     expect(card.url).toBe('https://acme.myshopify.com/admin/customers/42');

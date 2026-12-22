@@ -150,6 +150,7 @@ async function main() {
         await refreshConnectFlag();
         if (await refreshActiveFlag()) {
           await enqueueIntegration({ type: 'crmPull' });
+          await enqueueIntegration({ type: 'appWebhooksEnsure' });
           if (await due('integrationsPrune', 24 * 60 * 60)) {
             await enqueueIntegration({ type: 'prune' });
           }

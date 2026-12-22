@@ -118,7 +118,8 @@ What makes Comms enterprise rather than a personal bridge.
 - ✅ Mute — permanently silence a thread (group chats) without archiving it
 - ✅ Signatures — personal + per-inbox, with a workspace-level switch
 - ✅ Instant Intro — region, local time, history and self-introduction extraction for unknown numbers
-- ✅ Offer times — business-hours availability inserted into a reply as text
+- ✅ Offer times — business-hours availability inserted into a reply as text, minus busy times
+  from Google Calendar when it's connected
 - ⬜ Semantic search (pgvector embeddings, kept fresh by the worker)
 - ⬜ Linear-style local sync engine (IndexedDB store + optimistic mutations + delta sync)
 - ⬜ Native mobile app (reply on the go)
@@ -137,6 +138,8 @@ What makes Comms enterprise rather than a personal bridge.
 - ✅ CRM sync — HubSpot, Salesforce, Pipedrive, Attio: contacts both ways, closed conversations
   logged to the timeline. ⬜ Twenty
 - ⬜ Channel driver abstraction (WhatsApp, SMS/Twilio, Instagram, Telegram, email)
+- ✅ Booking links (Calendly, Cal.com), Stripe payment links, Shopify carts, discount codes and
+  order updates, from the reply box and in the conversation
 - ✅ Sidebar apps framework (Stripe/Shopify/CRM cards in the contact panel, AI context)
 - ✅ REST API (`/api/v1`, OpenAPI) + signed outbound webhooks (same tokens as MCP)
 - ⬜ CLI; reply-from-Slack

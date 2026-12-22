@@ -1,9 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  computeSlots,
-  formatSlotsAsText,
-  DEFAULT_BUSINESS_HOURS,
-} from '../src/lib/availability';
+import { computeSlots, formatSlotsAsText, DEFAULT_BUSINESS_HOURS } from '../src/lib/availability';
 
 /** Wednesday 12 March 2025, 10:00 local — inside default business hours. */
 const NOW = new Date(2025, 2, 12, 10, 0, 0, 0);
@@ -33,8 +29,26 @@ describe('computeSlots', () => {
     }
   });
 
+  it('leaves out every slot that touches a busy time', () => {
+    const start = new Date(2025, 2, 13, 9, 15);
+    const end = new Date(2025, 2, 13, 16, 0);
+    const slots = computeSlots(DEFAULT_BUSINESS_HOURS, {
+      durationMinutes: 30,
+      now: NOW,
+      busy: [{ start: start.toISOString(), end: end.toISOString() }],
+    }).filter((s) => s.start.getDate() === 13);
+    expect(slots.map((s) => [s.start.getHours(), s.start.getMinutes()])).toEqual([
+      [16, 0],
+      [16, 30],
+    ]);
+  });
+
   it('caps slots per day', () => {
-    const slots = computeSlots(DEFAULT_BUSINESS_HOURS, { durationMinutes: 30, now: NOW, perDay: 3 });
+    const slots = computeSlots(DEFAULT_BUSINESS_HOURS, {
+      durationMinutes: 30,
+      now: NOW,
+      perDay: 3,
+    });
     const byDay = new Map<string, number>();
     for (const s of slots) {
       const k = s.start.toDateString();

@@ -10,7 +10,9 @@ import {
 export const PLUGIN_ID_PATTERN = /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/;
 
 const CATEGORIES = ['commerce', 'payments', 'crm', 'support', 'productivity', 'other'];
-const CAPABILITIES = ['lookup', 'crm', 'events', 'actions'];
+const CAPABILITIES = ['lookup', 'crm', 'events', 'actions', 'webhooks', 'calendar'];
+/** These hand the app raw requests or live settings, so they only run inside Comms. */
+const IN_PROCESS_ONLY = ['webhooks', 'calendar'];
 const PLACEMENTS = ['composer', 'conversation'];
 const ACTION_ID = /^[a-z0-9][a-z0-9-]{0,48}[a-z0-9]$/;
 const FIELD_TYPES = ['text', 'secret', 'url', 'number', 'boolean', 'select'];
@@ -39,6 +41,9 @@ export function validateManifest(input: unknown): string[] {
   } else {
     for (const c of m.capabilities) {
       if (!CAPABILITIES.includes(c)) errors.push(`Unknown capability "${String(c)}".`);
+      else if (m.remote && IN_PROCESS_ONLY.includes(c)) {
+        errors.push(`"${c}" is only available to apps that run inside Comms.`);
+      }
     }
   }
   if (!Array.isArray(m.settings)) {
@@ -139,6 +144,10 @@ export function definePlugin<S extends SettingsValues = SettingsValues>(
     errors.push('Declares "actions" but has no runAction().');
   if (caps.includes('actions') && !plugin.manifest.actions?.length)
     errors.push('Declares "actions" but lists no manifest.actions.');
+  if (caps.includes('webhooks') && !plugin.webhooks)
+    errors.push('Declares "webhooks" but has no webhooks hooks.');
+  if (caps.includes('calendar') && !plugin.busy)
+    errors.push('Declares "calendar" but has no busy().');
   if (errors.length) {
     throw new Error(
       `Invalid Comms plugin "${plugin.manifest?.id ?? '?'}":\n - ${errors.join('\n - ')}`,

@@ -141,7 +141,7 @@ Teammates on Windows, Mac or Linux open **Comms Desktop**, and it finds the offi
 | 💬 **Other apps, optional**          | WhatsApp, Instagram, Messenger, Signal, Telegram and SMS in the same inbox through the mautrix bridges, each switched on individually ([how](docs/channels.md)) |
 | 🔌 **Full BlueBubbles support**      | Webhooks register themselves, Private API features are detected (reactions, typing, edits), history backfills                                                   |
 | 🛟 **Backup Macs**                   | A second Mac takes over if the first one sleeps or goes offline ([details](#how-the-imessage-bridge-works))                                                     |
-| 🧩 **Apps and API**                  | Shopify, Stripe and CRM lookups, a REST API and webhooks ([plugins](docs/plugins.md))                                                                           |
+| 🧩 **Apps and API**                  | Shopify, Stripe and CRM lookups, booking and payment links, a REST API and webhooks ([plugins](docs/plugins.md))                                                |
 | 🔐 **Sign-in your way**              | Email and password (zero config), magic links, Google or GitHub                                                                                                 |
 | 🌗 **Light and dark**                | A clean black-and-white UI built on shadcn/ui                                                                                                                   |
 

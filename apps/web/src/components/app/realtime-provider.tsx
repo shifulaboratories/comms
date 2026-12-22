@@ -151,7 +151,10 @@ export function RealtimeProvider({
         if (!path.startsWith('/inbox') && !path.startsWith('/focus')) refresh();
         if (open && ids.includes(open)) {
           const after = headerFingerprint(delta.rows.find((r) => r.id === open));
-          if (before === null || after !== before) refresh();
+          // A message that was asked for and isn't there was withdrawn (a
+          // cancelled reminder). A patch can't remove it; a render does.
+          const arrived = Object.values(delta.messages).flat().length;
+          if (before === null || after !== before || arrived < msgs.length) refresh();
         }
       } catch {
         // Can't patch (offline blip, deploy in progress): the old way still works.
