@@ -1,0 +1,13 @@
+{
+  "url": "/conversations/search",
+  "method": "GET",
+  "qs": {
+    "query": "{{parameters.query}}",
+    "status": "all",
+    "limit": 50
+  },
+  "response": {
+    "iterate": "{{body.results}}",
+    "output": "{{item}}"
+  }
+}

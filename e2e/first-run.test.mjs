@@ -16,7 +16,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -48,6 +49,8 @@ let adminCtx;
 /** @type {import('playwright').BrowserContext} */
 let mateCtx;
 let joinPath = '';
+/** The admin's OAuth access token, reused for the REST API. */
+let adminBearer = '';
 
 for (const v of ['DATABASE_URL', 'REDIS_URL']) {
   if (!process.env[v]) throw new Error(`${v} is required (an empty database).`);
@@ -313,6 +316,7 @@ test('an agent connects over MCP with OAuth and reads the inbox', async () => {
   });
   assert.equal(tokenRes.status, 200, await tokenRes.clone().text());
   const { access_token, refresh_token } = await tokenRes.json();
+  adminBearer = access_token;
   assert.ok(refresh_token);
 
   /** @param {string} method @param {unknown} [params] */
@@ -388,4 +392,157 @@ test('an agent runs the inbox over MCP: find, read, tag, mark, report', async ()
   const r = await mcpCall('get_report', { days: 7 }).catch((/** @type {Error} */ e) => e);
   if (r instanceof Error) assert.match(r.message, /switched off/);
   else assert.equal(typeof r.volume.inbound, 'number');
+});
+
+/** A tiny HTTP server that records what it receives and answers with `handler`. */
+async function listen(handler) {
+  /** @type {{ method: string, url: string, headers: import('node:http').IncomingHttpHeaders, body: string }[]} */
+  const got = [];
+  const server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', async () => {
+      const r = { method: req.method ?? '', url: req.url ?? '', headers: req.headers, body };
+      got.push(r);
+      const [status, out] = await handler(r);
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(out === undefined ? '' : JSON.stringify(out));
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', () => r(undefined)));
+  const port = /** @type {import('node:net').AddressInfo} */ (server.address()).port;
+  return { got, port, close: () => new Promise((r) => server.close(() => r(undefined))) };
+}
+
+/** @param {string} path @param {RequestInit} [init] */
+const api = (path, init = {}) =>
+  fetch(`${BASE}/api/v1${path}`, {
+    ...init,
+    headers: {
+      authorization: `Bearer ${adminBearer}`,
+      'content-type': 'application/json',
+      ...(init.headers ?? {}),
+    },
+  });
+
+test('an automation tool subscribes to events and gets signed deliveries (REST hooks)', async () => {
+  assert.ok(adminBearer, 'the MCP test left an admin token');
+  const receiver = await listen(async () => [200, { ok: true }]);
+  try {
+    const sub = await api('/hooks', {
+      method: 'POST',
+      body: JSON.stringify({
+        url: `http://127.0.0.1:${receiver.port}/zap`,
+        event: 'message.received',
+        source: 'zapier',
+      }),
+    });
+    assert.equal(sub.status, 201);
+    const { id, secret } = await sub.json();
+    assert.match(id, /^whk/);
+
+    // Samples come from real data, for mapping fields.
+    const sample = await (await api('/hooks/sample?event=message.received')).json();
+    assert.ok(
+      sample.some((/** @type {any} */ e) => e.data.message.text === 'Great, are you open Sunday?'),
+    );
+
+    // The "is anything listening" flag is cached for up to ten seconds per process.
+    await new Promise((r) => setTimeout(r, 11_000));
+    assert.equal(await bb.inbound(CUSTOMER, 'Do you ship to Canada?'), 1);
+    const hit = await waitFor(
+      async () =>
+        receiver.got.find(
+          (r) => JSON.parse(r.body || '{}').data?.message?.text === 'Do you ship to Canada?',
+        ),
+      'the event at the subscribed URL',
+      45_000,
+    );
+    const event = JSON.parse(hit.body);
+    assert.equal(event.type, 'message.received');
+    assert.equal(event.data.conversation.contact.phones[0], CUSTOMER);
+    const sig = String(hit.headers['comms-signature']);
+    const [, t, v1] = /t=(\d+),v1=([0-9a-f]+)/.exec(sig) ?? [];
+    assert.equal(v1, createHmac('sha256', secret).update(`${t}.${hit.body}`).digest('hex'));
+
+    assert.equal((await api(`/hooks/${id}`, { method: 'DELETE' })).status, 204);
+    assert.deepEqual((await (await api('/hooks')).json()).hooks, []);
+  } finally {
+    await receiver.close();
+  }
+});
+
+test('an app adds buttons: composer text and a conversation note', async () => {
+  /** @param {any} r */
+  const handler = async (r) => {
+    const manifest = {
+      id: 'e2e-quotes',
+      name: 'E2E Quotes',
+      version: '1.0.0',
+      description: 'Quotes for the e2e test.',
+      category: 'other',
+      capabilities: ['actions'],
+      settings: [],
+      actions: [
+        {
+          id: 'quote',
+          label: 'Send a quote',
+          placement: 'composer',
+          inputs: [{ key: 'amount', label: 'Amount', type: 'number', required: true }],
+        },
+        { id: 'log', label: 'Log a call', placement: 'conversation' },
+      ],
+    };
+    if (r.method === 'GET') return [200, manifest];
+    assert.ok(r.headers['comms-signature'], 'Comms signs app requests');
+    const body = JSON.parse(r.body);
+    if (body.type === 'test') return [200, { ok: true }];
+    if (body.type === 'action' && body.request.actionId === 'quote')
+      return [
+        200,
+        { insertText: `Your quote is $${body.request.input.amount}.`, toast: 'Quote ready' },
+      ];
+    if (body.type === 'action' && body.request.actionId === 'log')
+      return [200, { note: `Call logged for ${body.request.subject.phones[0]}` }];
+    return [400, { error: 'unexpected' }];
+  };
+  const app = await listen(handler);
+  try {
+    const page = await adminCtx.newPage();
+    await page.goto('/settings/admin?tab=apps', HYDRATED);
+    const manifestUrl = page.getByPlaceholder('https://your-app.example.com/comms');
+    await manifestUrl.fill(`http://localhost:${app.port}/comms`);
+    await page
+      .locator('form')
+      .filter({ has: manifestUrl })
+      .getByRole('button', { name: 'Install' })
+      .click();
+    await page.getByText('App installed. Copy its signing secret now').waitFor();
+
+    await page.goto('/inbox', HYDRATED);
+    await page.locator('a[href^="/inbox/conv_"]').first().click();
+    await page.getByText('Do you ship to Canada?').waitFor();
+
+    // Composer: the app's text lands in the reply box, nothing is sent.
+    await page.getByRole('button', { name: 'Apps', exact: true }).click();
+    await page.getByRole('button', { name: /Send a quote/ }).click();
+    await page.getByLabel('Amount').fill('42');
+    await page.getByRole('button', { name: 'Run' }).click();
+    await waitFor(
+      async () =>
+        (await page.locator('textarea').first().inputValue()).includes('Your quote is $42.'),
+      'the quote in the composer',
+    );
+    assert.ok(!bb.sent.some((s) => s.message.includes('Your quote is')), 'nothing was sent');
+
+    // Sidebar: a conversation action adds an internal note.
+    await page.getByRole('button', { name: /Log a call/ }).click();
+    await page.getByRole('button', { name: 'Run' }).click();
+    await page
+      .getByText(`E2E Quotes · Log a call\nCall logged for ${CUSTOMER}`, { exact: true })
+      .waitFor({ timeout: 15_000 });
+    await page.close();
+  } finally {
+    await app.close();
+  }
 });

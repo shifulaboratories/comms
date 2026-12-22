@@ -1,0 +1,158 @@
+{
+  "fileVersion": 1,
+  "generalCodeFiles": {
+    "base": "general/base.iml.json"
+  },
+  "components": {
+    "connection": {
+      "comms": {
+        "label": "Comms",
+        "connectionType": "basic",
+        "codeFiles": {
+          "communication": "connections/comms/comms.communication.iml.json",
+          "params": "connections/comms/comms.params.iml.json"
+        }
+      }
+    },
+    "webhook": {
+      "events": {
+        "label": "Comms events",
+        "webhookType": "dedicated-attached",
+        "connection": "comms",
+        "codeFiles": {
+          "communication": "webhooks/events/events.communication.iml.json",
+          "params": "webhooks/events/events.params.iml.json",
+          "attach": "webhooks/events/events.attach.iml.json",
+          "detach": "webhooks/events/events.detach.iml.json"
+        }
+      }
+    },
+    "module": {
+      "watchEvents": {
+        "label": "Watch Events",
+        "description": "Triggers instantly on Comms events: new texts, notes, assignments, contacts.",
+        "moduleType": "instant_trigger",
+        "connection": "comms",
+        "webhook": "events",
+        "codeFiles": {
+          "communication": "modules/watchEvents/watchEvents.communication.iml.json",
+          "mappableParams": "modules/watchEvents/watchEvents.mappable-params.iml.json",
+          "staticParams": "modules/watchEvents/watchEvents.static-params.iml.json",
+          "interface": "modules/watchEvents/watchEvents.interface.iml.json"
+        }
+      },
+      "sendMessage": {
+        "label": "Send a Message",
+        "description": "Replies in a conversation from your shared number.",
+        "moduleType": "action",
+        "connection": "comms",
+        "codeFiles": {
+          "communication": "modules/sendMessage/sendMessage.communication.iml.json",
+          "mappableParams": "modules/sendMessage/sendMessage.mappable-params.iml.json",
+          "staticParams": "modules/sendMessage/sendMessage.static-params.iml.json",
+          "interface": "modules/sendMessage/sendMessage.interface.iml.json"
+        }
+      },
+      "startConversation": {
+        "label": "Text Someone New",
+        "description": "Texts a phone number or iMessage email; replies in their conversation if one exists.",
+        "moduleType": "action",
+        "connection": "comms",
+        "codeFiles": {
+          "communication": "modules/startConversation/startConversation.communication.iml.json",
+          "mappableParams": "modules/startConversation/startConversation.mappable-params.iml.json",
+          "staticParams": "modules/startConversation/startConversation.static-params.iml.json",
+          "interface": "modules/startConversation/startConversation.interface.iml.json"
+        }
+      },
+      "draftReply": {
+        "label": "Draft a Reply",
+        "description": "Puts a reply in the composer for a teammate to review. Never texts the customer.",
+        "moduleType": "action",
+        "connection": "comms",
+        "codeFiles": {
+          "communication": "modules/draftReply/draftReply.communication.iml.json",
+          "mappableParams": "modules/draftReply/draftReply.mappable-params.iml.json",
+          "staticParams": "modules/draftReply/draftReply.static-params.iml.json",
+          "interface": "modules/draftReply/draftReply.interface.iml.json"
+        }
+      },
+      "addNote": {
+        "label": "Add an Internal Note",
+        "description": "Adds a note only your team can see.",
+        "moduleType": "action",
+        "connection": "comms",
+        "codeFiles": {
+          "communication": "modules/addNote/addNote.communication.iml.json",
+          "mappableParams": "modules/addNote/addNote.mappable-params.iml.json",
+          "staticParams": "modules/addNote/addNote.static-params.iml.json",
+          "interface": "modules/addNote/addNote.interface.iml.json"
+        }
+      },
+      "tagConversation": {
+        "label": "Tag a Conversation",
+        "description": "Adds or removes tags. Tags that do not exist yet are created.",
+        "moduleType": "action",
+        "connection": "comms",
+        "codeFiles": {
+          "communication": "modules/tagConversation/tagConversation.communication.iml.json",
+          "mappableParams": "modules/tagConversation/tagConversation.mappable-params.iml.json",
+          "staticParams": "modules/tagConversation/tagConversation.static-params.iml.json",
+          "interface": "modules/tagConversation/tagConversation.interface.iml.json"
+        }
+      },
+      "updateConversation": {
+        "label": "Update a Conversation",
+        "description": "Changes status, priority or assignee. Empty fields are left as they are.",
+        "moduleType": "action",
+        "connection": "comms",
+        "codeFiles": {
+          "communication": "modules/updateConversation/updateConversation.communication.iml.json",
+          "mappableParams": "modules/updateConversation/updateConversation.mappable-params.iml.json",
+          "staticParams": "modules/updateConversation/updateConversation.static-params.iml.json",
+          "interface": "modules/updateConversation/updateConversation.interface.iml.json"
+        }
+      },
+      "findContacts": {
+        "label": "Search Contacts",
+        "description": "Finds contacts by name, company, phone or email.",
+        "moduleType": "search",
+        "connection": "comms",
+        "codeFiles": {
+          "communication": "modules/findContacts/findContacts.communication.iml.json",
+          "mappableParams": "modules/findContacts/findContacts.mappable-params.iml.json",
+          "staticParams": "modules/findContacts/findContacts.static-params.iml.json",
+          "interface": "modules/findContacts/findContacts.interface.iml.json"
+        }
+      },
+      "searchConversations": {
+        "label": "Search Conversations",
+        "description": "Full-text search across conversations.",
+        "moduleType": "search",
+        "connection": "comms",
+        "codeFiles": {
+          "communication": "modules/searchConversations/searchConversations.communication.iml.json",
+          "mappableParams": "modules/searchConversations/searchConversations.mappable-params.iml.json",
+          "staticParams": "modules/searchConversations/searchConversations.static-params.iml.json",
+          "interface": "modules/searchConversations/searchConversations.interface.iml.json"
+        }
+      }
+    },
+    "rpc": {
+      "listInboxes": {
+        "label": "List inboxes",
+        "connection": "comms",
+        "codeFiles": {
+          "communication": "rpcs/listInboxes/listInboxes.communication.iml.json"
+        }
+      },
+      "listTeammates": {
+        "label": "List teammates",
+        "connection": "comms",
+        "codeFiles": {
+          "communication": "rpcs/listTeammates/listTeammates.communication.iml.json"
+        }
+      }
+    }
+  }
+}

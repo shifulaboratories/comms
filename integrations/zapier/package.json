@@ -1,0 +1,19 @@
+{
+  "name": "comms-zapier",
+  "version": "1.0.0",
+  "description": "Zapier integration for Comms, the team inbox for iMessage.",
+  "main": "index.js",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "validate": "zapier validate",
+    "push": "zapier push",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "zapier-platform-core": "^17.0.0"
+  }
+}

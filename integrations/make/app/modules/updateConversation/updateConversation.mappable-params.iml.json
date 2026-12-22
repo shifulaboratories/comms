@@ -1,0 +1,57 @@
+[
+  {
+    "name": "conversationId",
+    "type": "text",
+    "label": "Conversation",
+    "help": "A conversation ID (`cnv_…`) or number (`#1042`), e.g. from the Watch Events trigger.",
+    "required": true
+  },
+  {
+    "name": "status",
+    "type": "select",
+    "label": "Status",
+    "options": [
+      {
+        "label": "Open",
+        "value": "open"
+      },
+      {
+        "label": "Pending",
+        "value": "pending"
+      },
+      {
+        "label": "Closed",
+        "value": "closed"
+      }
+    ]
+  },
+  {
+    "name": "priority",
+    "type": "select",
+    "label": "Priority",
+    "options": [
+      {
+        "label": "Low",
+        "value": "low"
+      },
+      {
+        "label": "Normal",
+        "value": "normal"
+      },
+      {
+        "label": "High",
+        "value": "high"
+      },
+      {
+        "label": "Urgent",
+        "value": "urgent"
+      }
+    ]
+  },
+  {
+    "name": "assignee",
+    "type": "select",
+    "label": "Assignee",
+    "options": "rpc://listTeammates"
+  }
+]

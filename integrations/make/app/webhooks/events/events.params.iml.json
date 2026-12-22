@@ -1,0 +1,55 @@
+[
+  {
+    "name": "events",
+    "type": "select",
+    "label": "Events",
+    "multiple": true,
+    "required": true,
+    "options": [
+      {
+        "label": "Message received",
+        "value": "message.received"
+      },
+      {
+        "label": "Message sent",
+        "value": "message.sent"
+      },
+      {
+        "label": "Message failed",
+        "value": "message.failed"
+      },
+      {
+        "label": "Internal note added",
+        "value": "note.created"
+      },
+      {
+        "label": "Conversation created",
+        "value": "conversation.created"
+      },
+      {
+        "label": "Conversation updated",
+        "value": "conversation.updated"
+      },
+      {
+        "label": "Conversation closed",
+        "value": "conversation.closed"
+      },
+      {
+        "label": "Conversation assigned",
+        "value": "conversation.assigned"
+      },
+      {
+        "label": "Tag added",
+        "value": "conversation.tagged"
+      },
+      {
+        "label": "Contact created",
+        "value": "contact.created"
+      },
+      {
+        "label": "Contact updated",
+        "value": "contact.updated"
+      }
+    ]
+  }
+]

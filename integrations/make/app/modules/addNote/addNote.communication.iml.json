@@ -1,0 +1,10 @@
+{
+  "url": "/conversations/{{encodeURL(parameters.conversationId)}}/notes",
+  "method": "POST",
+  "body": {
+    "body": "{{parameters.body}}"
+  },
+  "response": {
+    "output": "{{body}}"
+  }
+}

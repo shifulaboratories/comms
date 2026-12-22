@@ -1,0 +1,11 @@
+{
+  "url": "/teammates",
+  "method": "GET",
+  "response": {
+    "iterate": "{{body.teammates}}",
+    "output": {
+      "label": "{{ifempty(item.name; item.email)}}",
+      "value": "{{item.id}}"
+    }
+  }
+}

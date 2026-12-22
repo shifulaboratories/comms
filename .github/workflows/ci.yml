@@ -59,6 +59,25 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
+  automation-apps:
+    name: Zapier and n8n apps
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Each app has its own npm lockfile: neither is part of the pnpm workspace.
+      - name: Zapier app
+        working-directory: integrations/zapier
+        run: npm ci && npm test
+      - name: n8n node
+        working-directory: integrations/n8n-nodes-comms
+        run: npm ci && npm test
+      # The Make app is generated; a stale copy fails here.
+      - name: Make app is up to date
+        run: node integrations/make/generate.mjs && git diff --exit-code -- integrations/make
+
   docker:
     name: Docker image builds
     runs-on: ubuntu-latest

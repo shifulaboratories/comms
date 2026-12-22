@@ -1,0 +1,27 @@
+[
+  {
+    "name": "conversationId",
+    "type": "text",
+    "label": "Conversation",
+    "help": "A conversation ID (`cnv_…`) or number (`#1042`), e.g. from the Watch Events trigger.",
+    "required": true
+  },
+  {
+    "name": "add",
+    "type": "array",
+    "label": "Tags to add",
+    "spec": {
+      "type": "text",
+      "label": "Tag"
+    }
+  },
+  {
+    "name": "remove",
+    "type": "array",
+    "label": "Tags to remove",
+    "spec": {
+      "type": "text",
+      "label": "Tag"
+    }
+  }
+]

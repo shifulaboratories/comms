@@ -62,6 +62,7 @@ const CAPABILITY_LABEL: Record<string, string> = {
   lookup: 'Sidebar lookup',
   crm: 'CRM sync',
   events: 'Events',
+  actions: 'Actions',
 };
 
 /**

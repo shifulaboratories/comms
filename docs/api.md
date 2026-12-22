@@ -121,6 +121,8 @@ and shown as such; switching it back on resumes delivery.
 
 ## Subscriptions for automation tools (REST hooks)
 
+Ready-made apps for these tools are described in [Zapier, Make and n8n](automation.md).
+
 Zapier, Make and n8n use instant triggers: they subscribe a URL when a Zap,
 scenario or workflow is switched on, and unsubscribe when it's switched off.
 Comms supports that directly, with an **admin's** API token (read-only is

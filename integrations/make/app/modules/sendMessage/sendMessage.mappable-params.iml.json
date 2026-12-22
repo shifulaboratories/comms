@@ -1,0 +1,22 @@
+[
+  {
+    "name": "conversationId",
+    "type": "text",
+    "label": "Conversation",
+    "help": "A conversation ID (`cnv_…`) or number (`#1042`), e.g. from the Watch Events trigger.",
+    "required": true
+  },
+  {
+    "name": "body",
+    "type": "text",
+    "label": "Text",
+    "multiline": true,
+    "required": true
+  },
+  {
+    "name": "scheduledFor",
+    "type": "date",
+    "label": "Send at",
+    "help": "Leave empty to send now."
+  }
+]

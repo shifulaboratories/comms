@@ -1,0 +1,11 @@
+{
+  "url": "/conversations/{{encodeURL(parameters.conversationId)}}/messages",
+  "method": "POST",
+  "body": {
+    "body": "{{parameters.body}}",
+    "scheduledFor": "{{parameters.scheduledFor}}"
+  },
+  "response": {
+    "output": "{{body}}"
+  }
+}

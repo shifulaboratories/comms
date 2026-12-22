@@ -1,0 +1,204 @@
+[
+  {
+    "name": "id",
+    "type": "text",
+    "label": "Event ID"
+  },
+  {
+    "name": "type",
+    "type": "text",
+    "label": "Event type"
+  },
+  {
+    "name": "createdAt",
+    "type": "date",
+    "label": "Created at"
+  },
+  {
+    "name": "data",
+    "type": "collection",
+    "label": "Data",
+    "spec": [
+      {
+        "name": "conversation",
+        "type": "collection",
+        "label": "Conversation",
+        "spec": [
+          {
+            "name": "id",
+            "type": "text",
+            "label": "ID"
+          },
+          {
+            "name": "number",
+            "type": "number",
+            "label": "Number"
+          },
+          {
+            "name": "url",
+            "type": "url",
+            "label": "Link"
+          },
+          {
+            "name": "status",
+            "type": "text",
+            "label": "Status"
+          },
+          {
+            "name": "priority",
+            "type": "text",
+            "label": "Priority"
+          },
+          {
+            "name": "inboxId",
+            "type": "text",
+            "label": "Inbox ID"
+          },
+          {
+            "name": "tags",
+            "type": "array",
+            "label": "Tags",
+            "spec": {
+              "type": "text"
+            }
+          },
+          {
+            "name": "assignee",
+            "type": "collection",
+            "label": "Assignee",
+            "spec": [
+              {
+                "name": "id",
+                "type": "text",
+                "label": "ID"
+              },
+              {
+                "name": "name",
+                "type": "text",
+                "label": "Name"
+              },
+              {
+                "name": "email",
+                "type": "email",
+                "label": "Email"
+              }
+            ]
+          },
+          {
+            "name": "contact",
+            "type": "collection",
+            "label": "Contact",
+            "spec": [
+              {
+                "name": "id",
+                "type": "text",
+                "label": "ID"
+              },
+              {
+                "name": "name",
+                "type": "text",
+                "label": "Name"
+              },
+              {
+                "name": "company",
+                "type": "text",
+                "label": "Company"
+              },
+              {
+                "name": "emails",
+                "type": "array",
+                "label": "Emails",
+                "spec": {
+                  "type": "email"
+                }
+              },
+              {
+                "name": "phones",
+                "type": "array",
+                "label": "Phones",
+                "spec": {
+                  "type": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "message",
+        "type": "collection",
+        "label": "Message",
+        "spec": [
+          {
+            "name": "id",
+            "type": "text",
+            "label": "ID"
+          },
+          {
+            "name": "direction",
+            "type": "text",
+            "label": "Direction"
+          },
+          {
+            "name": "text",
+            "type": "text",
+            "label": "Text"
+          },
+          {
+            "name": "status",
+            "type": "text",
+            "label": "Status"
+          },
+          {
+            "name": "error",
+            "type": "text",
+            "label": "Error"
+          },
+          {
+            "name": "createdAt",
+            "type": "date",
+            "label": "Sent at"
+          }
+        ]
+      },
+      {
+        "name": "contact",
+        "type": "collection",
+        "label": "Contact",
+        "spec": [
+          {
+            "name": "id",
+            "type": "text",
+            "label": "ID"
+          },
+          {
+            "name": "name",
+            "type": "text",
+            "label": "Name"
+          },
+          {
+            "name": "company",
+            "type": "text",
+            "label": "Company"
+          },
+          {
+            "name": "emails",
+            "type": "array",
+            "label": "Emails",
+            "spec": {
+              "type": "email"
+            }
+          },
+          {
+            "name": "phones",
+            "type": "array",
+            "label": "Phones",
+            "spec": {
+              "type": "text"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

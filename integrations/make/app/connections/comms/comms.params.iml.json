@@ -1,0 +1,16 @@
+[
+  {
+    "name": "baseUrl",
+    "type": "url",
+    "label": "Comms address",
+    "help": "The address you open Comms at, e.g. `https://comms.yourshop.com` (no trailing slash).",
+    "required": true
+  },
+  {
+    "name": "apiToken",
+    "type": "password",
+    "label": "API token",
+    "help": "Settings → API & MCP → Personal tokens. Use an admin's token so Make can subscribe to events; sending needs Full access.",
+    "required": true
+  }
+]

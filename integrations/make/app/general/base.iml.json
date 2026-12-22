@@ -1,0 +1,16 @@
+{
+  "baseUrl": "{{connection.baseUrl}}/api/v1",
+  "headers": {
+    "Authorization": "Bearer {{connection.apiToken}}"
+  },
+  "response": {
+    "error": {
+      "message": "[{{statusCode}}] {{ifempty(body.error.message; \"Comms answered with an error.\")}}"
+    }
+  },
+  "log": {
+    "sanitize": [
+      "request.headers.authorization"
+    ]
+  }
+}
