@@ -23,7 +23,11 @@ export type PluginCapability =
   /** Receive Comms events (new messages, status changes…). */
   | 'events'
   /** Buttons in the composer or on a conversation that run the plugin's code ("Send payment link"). */
-  | 'actions';
+  | 'actions'
+  /** Receive the vendor's own webhooks. Only for apps that run inside Comms. */
+  | 'webhooks'
+  /** Say when the team is busy, for "Offer times". Only for apps that run inside Comms. */
+  | 'calendar';
 
 export type PluginCategory = 'commerce' | 'payments' | 'crm' | 'support' | 'productivity' | 'other';
 
@@ -122,6 +126,14 @@ export interface ActionResult {
   cards?: Card[];
   /** A short confirmation line ("Payment link created"). */
   toast?: string;
+}
+
+/**
+ * Throw this from `runAction` when the teammate typed something that can't
+ * work. They see the message; the app isn't marked as broken over it.
+ */
+export class ActionInputError extends Error {
+  override readonly name = 'ActionInputError';
 }
 
 // ---- Who a lookup is about ------------------------------------------------------
@@ -358,6 +370,69 @@ export interface PluginContext<S extends SettingsValues = SettingsValues> {
   appUrl: string | null;
 }
 
+// ---- Inbound webhooks ----------------------------------------------------------------
+
+/** A request the vendor sent to this installation's webhook address. */
+export interface InboundRequest {
+  /** Lowercased header names. */
+  headers: Record<string, string>;
+  /** The raw body, exactly as received (signatures are computed over it). */
+  body: string;
+}
+
+/**
+ * Something that happened at the vendor, to show in the right conversation:
+ * a booking, a payment, an order. Comms finds the conversation, writes the
+ * line, tells the assignee and looks after the reminder.
+ */
+export interface InboundUpdate {
+  /** Unique per happening. The same key is only ever shown once, however often the vendor retries. */
+  dedupeKey: string;
+  /**
+   * The booking, order or payment this is about. Later updates with the same
+   * key land in the same conversation as the first.
+   */
+  key: string;
+  /** The key this one replaces (a rescheduled booking). Its pending reminder is withdrawn. */
+  previousKey?: string;
+  /** A token from `threadRef()`, carried through the vendor in a link. The surest match. */
+  ref?: string | null;
+  /** Otherwise the most recent conversation with someone at one of these addresses. */
+  emails?: string[];
+  phones?: string[];
+  /** The line in the timeline. Omit for housekeeping, e.g. only withdrawing a reminder. */
+  text?: string;
+  /** Text the customer at this time. `null` withdraws the pending one. */
+  reminder?: { at: string; text: string; expiresAt: string } | null;
+}
+
+export interface PluginWebhooks<S extends SettingsValues = SettingsValues> {
+  /** False while the admin's settings leave webhooks off; nothing is registered then. */
+  enabled?(ctx: PluginContext<S>): boolean;
+  /**
+   * Register `url` with the vendor. `secret` is a random value Comms made for
+   * signing; return `signingSecret` when the vendor insists on its own.
+   * Called again whenever the address or the settings change, so it should
+   * replace an earlier registration rather than add a second one.
+   */
+  connect(
+    ctx: PluginContext<S>,
+    opts: { url: string; secret: string },
+  ): Promise<{ signingSecret?: string } | void>;
+  /** Remove the registration (app disabled or uninstalled). Best effort. */
+  disconnect?(ctx: PluginContext<S>): Promise<void>;
+  /** Is this request really from the vendor? Anything else is refused. */
+  verify(ctx: PluginContext<S>, req: InboundRequest, secret: string): Promise<boolean> | boolean;
+  handle(ctx: PluginContext<S>, req: InboundRequest): Promise<InboundUpdate[]> | InboundUpdate[];
+}
+
+// ---- Calendar ------------------------------------------------------------------------
+
+export interface BusyInterval {
+  start: string;
+  end: string;
+}
+
 // ---- The plugin itself --------------------------------------------------------------
 
 export interface CommsPlugin<S extends SettingsValues = SettingsValues> {
@@ -372,6 +447,13 @@ export interface CommsPlugin<S extends SettingsValues = SettingsValues> {
   onEvent?(ctx: PluginContext<S>, event: CommsEvent): Promise<void>;
   /** `actions` capability: run one of `manifest.actions`. */
   runAction?(ctx: PluginContext<S>, request: ActionRequest): Promise<ActionResult>;
+  /** `webhooks` capability. */
+  webhooks?: PluginWebhooks<S>;
+  /** `calendar` capability: when nobody can take a meeting between `from` and `to`. */
+  busy?(
+    ctx: PluginContext<S>,
+    range: { from: string; to: string; userEmail: string | null },
+  ): Promise<BusyInterval[]>;
 }
 
 // ---- Remote protocol ---------------------------------------------------------------

@@ -636,7 +636,7 @@ export function Composer({
             />
           </div>
         </div>
-        <div className="flex items-center gap-2 px-2 pb-2 pt-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 pb-2 pt-1">
           {/* Segmented reply/note switch — clearer than a bare toggle. */}
           <div className="seg">
             <button
@@ -678,7 +678,7 @@ export function Composer({
             </button>
           </div>
 
-          <div className="ml-auto flex items-center gap-0.5">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-0.5">
             {/* Share draft: hand what you've written to the team for review. */}
             {!isNote && (body.trim() || shared) && (
               <Button
@@ -766,7 +766,7 @@ export function Composer({
               </Popover>
             )}
           </div>
-          <div className="flex items-center gap-1">
+          <div className="ml-auto flex items-center gap-1">
             {!isNote && canSend && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>

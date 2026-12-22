@@ -25,6 +25,7 @@ import { useFeatures } from '@/components/app/features-provider';
 import { transcribeVoiceMemo } from '@/server/actions/features';
 import { toast } from 'sonner';
 import { AutopilotPending } from '@/components/inbox/autopilot-pending';
+import { ReminderPending } from '@/components/inbox/reminder-pending';
 import {
   Highlighted,
   ThreadFindBar,
@@ -63,6 +64,8 @@ export type ThreadMessage = {
   draftedByName?: string | null;
   /** Set when autopilot wrote this reply: its topic, and when it is due if scheduled. */
   autopilot?: { topic: string; scheduledFor: string | null } | null;
+  /** Set on a reminder text an app scheduled for a booking. */
+  appReminder?: { app: string; scheduledFor: string | null } | null;
   reactionType: string | null;
   /** For a tapback: the provider guid of the message it decorates. */
   associatedMessageGuid?: string | null;
@@ -790,6 +793,10 @@ export function MessageThread({
 
                   {m.autopilot?.scheduledFor && m.status === 'queued' && (
                     <AutopilotPending messageId={m.id} scheduledFor={m.autopilot.scheduledFor} />
+                  )}
+
+                  {m.appReminder?.scheduledFor && m.status === 'queued' && (
+                    <ReminderPending messageId={m.id} scheduledFor={m.appReminder.scheduledFor} />
                   )}
 
                   {m.id === readReceiptId && (

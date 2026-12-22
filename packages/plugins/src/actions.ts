@@ -165,7 +165,8 @@ export async function runPluginAction(input: {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     log.warn({ plugin: m.id, action: action.id, err: message }, 'action failed');
-    await recordError(app.installation.id, err);
+    // By name, not instanceof: an app may bundle its own copy of the SDK.
+    if ((err as Error)?.name !== 'ActionInputError') await recordError(app.installation.id, err);
     return { ok: false, error: message };
   }
 }
