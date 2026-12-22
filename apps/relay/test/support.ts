@@ -17,9 +17,7 @@ export function setup(over: Partial<RelayConfig> = {}, store: Store = new Memory
       HUBSPOT_CLIENT_SECRET: 'hs-secret',
       HUBSPOT_CHANNEL_ID: '77',
     }),
-    goHighLevelKeys: [
-      vendor.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
-    ],
+    goHighLevelKeys: [vendor.publicKey.export({ type: 'spki', format: 'der' }).toString('base64')],
     ...over,
   };
   const ctx = {
@@ -119,7 +117,9 @@ export function setup(over: Partial<RelayConfig> = {}, store: Store = new Memory
       return call('/webhooks/hl', {
         method: 'POST',
         body: raw,
-        headers: { 'x-ghl-signature': sign(null, Buffer.from(raw), vendor.privateKey).toString('base64') },
+        headers: {
+          'x-ghl-signature': sign(null, Buffer.from(raw), vendor.privateKey).toString('base64'),
+        },
       });
     },
   });

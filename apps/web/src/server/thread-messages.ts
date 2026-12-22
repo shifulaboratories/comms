@@ -12,6 +12,8 @@ export function toThreadMessage(m: MessageRow): ThreadMessage {
   const meta = m.metadata as {
     autopilot?: { topicName?: string };
     draftedBy?: { name?: string | null };
+    /** Written in an outside inbox (GoHighLevel, HubSpot, Zendesk). */
+    connect?: { provider?: string };
   } | null;
   const autopilot = meta?.autopilot ?? null;
   return {
@@ -23,7 +25,7 @@ export function toThreadMessage(m: MessageRow): ThreadMessage {
     isPrivateNote: m.isPrivateNote,
     status: m.status,
     error: m.error,
-    authorName: m.authorUser?.name ?? (autopilot ? 'Autopilot' : null),
+    authorName: m.authorUser?.name ?? (autopilot ? 'Autopilot' : (meta?.connect?.provider ?? null)),
     autopilot: autopilot
       ? { topic: autopilot.topicName ?? '', scheduledFor: m.scheduledFor?.toISOString() ?? null }
       : null,

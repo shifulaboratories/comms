@@ -222,7 +222,8 @@ export function createRelay(deps: RelayDeps) {
     if (hits.size > 10_000) for (const [k, h] of hits) if (h.until <= t) hits.delete(k);
     const h = hits.get(key);
     if (!h || h.until <= t) return void hits.set(key, { n: 1, until: t + windowMs });
-    if (++h.n > max) throw new HttpError(429, 'Too many requests. Try again later.', 'rate_limited');
+    if (++h.n > max)
+      throw new HttpError(429, 'Too many requests. Try again later.', 'rate_limited');
   }
 
   async function api(req: Request, url: URL, ip: string): Promise<Response> {
@@ -481,7 +482,9 @@ export function createRelay(deps: RelayDeps) {
   function parse(raw: string): Record<string, unknown> | null {
     try {
       const v = JSON.parse(raw) as unknown;
-      return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+      return v && typeof v === 'object' && !Array.isArray(v)
+        ? (v as Record<string, unknown>)
+        : null;
     } catch {
       return null;
     }
@@ -494,7 +497,10 @@ export function createRelay(deps: RelayDeps) {
       if (!verifyGoHighLevel(raw, req.headers.get('x-ghl-signature'), config.goHighLevelKeys))
         throw new HttpError(401, 'Bad signature.');
       const body = parse(raw);
-      return json({ ok: true, routed: body ? await route('gohighlevel', body.locationId, body) : false });
+      return json({
+        ok: true,
+        routed: body ? await route('gohighlevel', body.locationId, body) : false,
+      });
     }
     if (url.pathname === '/webhooks/hubspot') {
       const app = config.apps.hubspot;

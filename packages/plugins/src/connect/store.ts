@@ -281,13 +281,17 @@ export async function syncHubSpotApp(userId: string | null = null): Promise<void
     )
     .limit(1);
   if (conn && !app) {
-    await installPlugin({ pluginId: 'hubspot', settings: { accessToken: HUBSPOT_SIGN_IN } }, userId);
+    await installPlugin(
+      { pluginId: 'hubspot', settings: { accessToken: HUBSPOT_SIGN_IN } },
+      userId,
+    );
     return;
   }
   if (!app?.secretsEncrypted) return;
-  const secrets = JSON.parse(
-    decryptSecret(app.secretsEncrypted, loadConfig().appSecret),
-  ) as Record<string, string>;
+  const secrets = JSON.parse(decryptSecret(app.secretsEncrypted, loadConfig().appSecret)) as Record<
+    string,
+    string
+  >;
   if (secrets.accessToken === HUBSPOT_SIGN_IN && app.enabled !== Boolean(conn))
     await setPluginEnabled(app.id, Boolean(conn));
 }

@@ -119,7 +119,8 @@ export async function collectOnce(
   signal?: AbortSignal,
 ): Promise<number> {
   const { events, unreadable } = await collectEvents(relay, waitSeconds, signal);
-  if (unreadable.length) log.warn({ n: unreadable.length }, 'dropped events sealed for another key');
+  if (unreadable.length)
+    log.warn({ n: unreadable.length }, 'dropped events sealed for another key');
   const done = [...unreadable];
   try {
     for (const e of events) {
@@ -174,7 +175,9 @@ export async function receiveZendesk(
 
 function keyMatches(row: ConnectConnection, apiKey: string): boolean {
   const c = readCredentials(row);
-  return Boolean(c && 'webhookSecret' in c && c.webhookSecret && safeEqual(c.webhookSecret, apiKey));
+  return Boolean(
+    c && 'webhookSecret' in c && c.webhookSecret && safeEqual(c.webhookSecret, apiKey),
+  );
 }
 
 /** Worker: act on one queued event. */
@@ -262,7 +265,8 @@ export async function saveZendesk(
   if (!appId || Object.values(credentials).some((v) => !v))
     return { ok: false, error: 'Fill in the app ID, key ID, secret key and shared secret.' };
   const other = await findConnection('zendesk', appId);
-  if (other && other.id !== id) return { ok: false, error: 'That Zendesk app is already connected.' };
+  if (other && other.id !== id)
+    return { ok: false, error: 'That Zendesk app is already connected.' };
 
   const next: ConnectConnection = {
     ...row,

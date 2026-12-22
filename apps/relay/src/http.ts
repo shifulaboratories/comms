@@ -4,10 +4,7 @@ import type { Relay } from './relay.js';
 const MAX_BODY = 1024 * 1024;
 
 /** Serve a relay over Node's http, streaming nothing and buffering at most 1 MB. */
-export function serveRelay(
-  relay: Relay,
-  opts: { publicUrl: string; trustProxy: boolean },
-): Server {
+export function serveRelay(relay: Relay, opts: { publicUrl: string; trustProxy: boolean }): Server {
   return createServer((req, res) => {
     void (async () => {
       const chunks: Buffer[] = [];
@@ -26,7 +23,10 @@ export function serveRelay(
       const gone = new AbortController();
       res.on('close', () => gone.abort());
       const method = req.method ?? 'GET';
-      const forwarded = String(req.headers['x-forwarded-for'] ?? '').split(',').pop()?.trim();
+      const forwarded = String(req.headers['x-forwarded-for'] ?? '')
+        .split(',')
+        .pop()
+        ?.trim();
       const response = await relay.handle(
         new Request(new URL(req.url ?? '/', opts.publicUrl), {
           method,

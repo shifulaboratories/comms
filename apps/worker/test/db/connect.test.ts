@@ -1,10 +1,14 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
 import type { Server } from 'node:http';
+import { mkdtemp, rm } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { DelayedError } from 'bullmq';
 import type { Job } from 'bullmq';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  attachments,
   connectConnections,
   connectMessages,
   connectThreads,
@@ -17,7 +21,14 @@ import {
   users,
   type ConnectConnection,
 } from '@comms/db';
-import { getRedis, integrationsQueue, outboundQueue, type OutboundJob } from '@comms/core';
+import {
+  getRedis,
+  integrationsQueue,
+  _resetConfigCache,
+  outboundQueue,
+  putObject,
+  type OutboundJob,
+} from '@comms/core';
 import {
   accessToken,
   collectOnce,
@@ -159,7 +170,11 @@ async function drain() {
       try {
         if (job.queueName.includes('outbound'))
           await processOutbound(
-            { data: job.data, timestamp: job.timestamp, moveToDelayed: async () => {} } as never as Job<OutboundJob>,
+            {
+              data: job.data,
+              timestamp: job.timestamp,
+              moveToDelayed: async () => {},
+            } as never as Job<OutboundJob>,
             'token',
           );
         else
@@ -368,7 +383,10 @@ describe('GoHighLevel', () => {
         return { guid: other } as never;
       });
     await ghlSends({ messageId: 'm1', phone: ALICE, message: 'Welcome!' });
-    const all = await getDb().select().from(conversations).where(eq(conversations.inboxId, inbox.id));
+    const all = await getDb()
+      .select()
+      .from(conversations)
+      .where(eq(conversations.inboxId, inbox.id));
     expect(all).toHaveLength(1);
     expect(all[0]!.providerChatGuid).toBe(other);
     expect(await messagesIn(all[0]!.id)).toHaveLength(1);
@@ -388,7 +406,7 @@ describe('GoHighLevel', () => {
     ]);
   });
 
-  it('sends files as files', async () => {
+  it('sends links to files when there is nowhere to keep them', async () => {
     const { mac, inbox } = await goHighLevel();
     await ingestNewMessage(mac.id, bbMessage(ALICE, 'show me'));
     await ghlSends({
@@ -401,6 +419,65 @@ describe('GoHighLevel', () => {
     const last = (await messagesIn(conv.id)).at(-1)!;
     // The test instance has no storage: the link goes out instead.
     expect(last.body).toBe('Here\nhttps://files.example.com/fern.png');
+  });
+
+  it('sends and copies files as files when Comms has storage', async () => {
+    const { mac, inbox } = await goHighLevel();
+    const dir = await mkdtemp(join(tmpdir(), 'comms-connect-'));
+    vi.stubEnv('STORAGE_DIR', dir);
+    _resetConfigCache();
+    try {
+      const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+      const plain = globalThis.fetch;
+      vi.stubGlobal('fetch', async (u: string | URL, init?: RequestInit) =>
+        String(u).startsWith('https://files.example.com/')
+          ? new Response(png, { headers: { 'content-type': 'image/png' } })
+          : plain(u, init),
+      );
+      await ghlSends({
+        messageId: 'm1',
+        phone: ALICE,
+        message: 'Here',
+        attachments: ['https://files.example.com/a.png', 'https://files.example.com/b.png'],
+      });
+      vi.stubGlobal('fetch', plain);
+      // Someone new: the text opens the chat, then each file is its own bubble.
+      expect(bb.sent.map((s) => s.message ?? s.fileName)).toEqual(['Here', 'a.png', 'b.png']);
+
+      const conv = (await conversationFor(inbox.id, ALICE))!;
+      const [m] = await getDb()
+        .insert(messages)
+        .values({
+          conversationId: conv.id,
+          direction: 'inbound',
+          authorType: 'contact',
+          status: 'delivered',
+          sentAt: new Date(),
+        })
+        .returning();
+      await putObject('attachments/x.png', png, 'image/png');
+      await getDb().insert(attachments).values({
+        messageId: m!.id,
+        fileName: 'fern.png',
+        mimeType: 'image/png',
+        storageKey: 'attachments/x.png',
+        status: 'stored',
+      });
+      answers['POST /conversations/messages/upload'] = () => ({
+        body: { uploadedFiles: { 'fern.png': 'https://ghl.example.com/fern.png' } },
+      });
+      await integrationsQueue().add('x', { type: 'connectMessage', messageId: m!.id });
+      await drain();
+      const file = called('POST /conversations/messages/upload')[0]!.body.get('fileAttachment');
+      expect([file.name, file.size]).toEqual(['fern.png', png.length]);
+      expect(called('POST /conversations/messages/inbound').at(-1)!.body.attachments).toEqual([
+        'https://ghl.example.com/fern.png',
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+      _resetConfigCache();
+      await rm(dir, { recursive: true });
+    }
   });
 
   it('retries a hiccup, then records a refusal where an admin can see it', async () => {
@@ -436,7 +513,9 @@ describe('GoHighLevel', () => {
       body: { access_token: 'ghl-2', refresh_token: 'r2', expires_in: 86400, locationId: 'loc1' },
     });
     const row = await stale();
-    expect(await Promise.all([1, 2, 3].map(() => accessToken(row)))).toEqual(Array(3).fill('ghl-2'));
+    expect(await Promise.all([1, 2, 3].map(() => accessToken(row)))).toEqual(
+      Array(3).fill('ghl-2'),
+    );
     expect(called('POST /oauth/token')).toHaveLength(1);
     expect(called('POST /oauth/token')[0]!.body.refresh_token).toBe('r1');
 

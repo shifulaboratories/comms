@@ -49,13 +49,27 @@ export async function startFakeBlueBubbles(opts = {}) {
 
   const server = http.createServer((req, res) => {
     let raw = '';
+    req.setEncoding('latin1'); // uploads are binary
     req.on('data', (c) => (raw += c));
     req.on('end', () => {
       const url = new URL(req.url ?? '/', 'http://bb');
       if (url.searchParams.get('password') !== password) return reply(res, null, 401);
       const path = url.pathname.replace(/^\/api\/v1\//, '');
-      const body = raw ? JSON.parse(raw) : {};
       const m = req.method;
+      if (path === 'message/attachment') {
+        const field = (/** @type {string} */ name) =>
+          new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)`).exec(raw)?.[1];
+        const addr = String(field('chatGuid')).split(';').pop() ?? '';
+        const msg = message({ addr, text: '', fromMe: true, tempGuid: field('tempGuid') });
+        sent.push({
+          chatGuid: field('chatGuid'),
+          tempGuid: field('tempGuid'),
+          fileName: /filename="([^"]*)"/.exec(raw)?.[1],
+        });
+        history.push(msg);
+        return reply(res, msg);
+      }
+      const body = raw ? JSON.parse(Buffer.from(raw, 'latin1').toString('utf8')) : {};
 
       if (path === 'ping') return reply(res, 'pong');
       if (path === 'server/info') {

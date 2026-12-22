@@ -64,8 +64,7 @@ export class MemoryStore implements Store {
   async deleteInstance(id: string) {
     this.instances.delete(id);
     for (const [k, s] of this.sessions) if (s.instanceId === id) this.sessions.delete(k);
-    for (const m of [this.accounts, this.hooks])
-      for (const [k, v] of m) if (v === id) m.delete(k);
+    for (const m of [this.accounts, this.hooks]) for (const [k, v] of m) if (v === id) m.delete(k);
     this.events = this.events.filter((e) => e.instanceId !== id);
   }
   async putSession(s: OAuthSession) {

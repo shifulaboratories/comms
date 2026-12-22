@@ -72,7 +72,10 @@ export async function accessToken(connection: ConnectConnection, force = false):
 /** For the HubSpot app. Blank when there is no working sign-in, which it reports as "add a key". */
 export async function hubspotToken(): Promise<string> {
   const row = await getDb().query.connectConnections.findFirst({
-    where: and(eq(connectConnections.provider, 'hubspot'), eq(connectConnections.status, 'connected')),
+    where: and(
+      eq(connectConnections.provider, 'hubspot'),
+      eq(connectConnections.status, 'connected'),
+    ),
   });
   return row ? accessToken(row).catch(() => '') : '';
 }

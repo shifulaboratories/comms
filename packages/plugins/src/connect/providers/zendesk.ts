@@ -109,7 +109,9 @@ export const zendesk: Adapter = {
             ...(input.authorName ? { displayName: input.authorName } : {}),
           };
     // Upload first: a retry after a failed upload must not post the text twice.
-    const contents: Record<string, string>[] = input.text ? [{ type: 'text', text: input.text }] : [];
+    const contents: Record<string, string>[] = input.text
+      ? [{ type: 'text', text: input.text }]
+      : [];
     for (const f of input.files) {
       const form = new FormData();
       form.set(

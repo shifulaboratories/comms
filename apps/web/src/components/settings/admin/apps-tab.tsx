@@ -38,6 +38,7 @@ import {
   uninstallApp,
   type AppCatalogItem,
 } from '@/server/actions/apps';
+import { ConnectPanel } from '@/components/settings/admin/connect-panel';
 import { cn } from '@/lib/utils';
 
 /**
@@ -609,6 +610,8 @@ export function AppsTab() {
           </CardContent>
         </Card>
       ))}
+
+      <ConnectPanel />
 
       <Card>
         <CardHeader>

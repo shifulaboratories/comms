@@ -32,8 +32,7 @@ describe('relay', () => {
     const r = setup();
     const me = await r.register();
     const { sessionId, cookie } = await me.confirm();
-    const go = () =>
-      r.call(`/oauth/callback?code=abc&state=${sessionId}`, { headers: { cookie } });
+    const go = () => r.call(`/oauth/callback?code=abc&state=${sessionId}`, { headers: { cookie } });
     expect((await go()).status).toBe(303);
     expect((await go()).status).toBe(400);
   });
@@ -114,7 +113,10 @@ describe('relay', () => {
     const r = setup();
     const a = await r.register();
     const b = await r.register();
-    const hook = (await (await a.api('POST', '/v1/hooks')).json()) as { hookId: string; url: string };
+    const hook = (await (await a.api('POST', '/v1/hooks')).json()) as {
+      hookId: string;
+      url: string;
+    };
     await b.api('DELETE', `/v1/hooks/${hook.hookId}`); // not theirs: no effect
     const res = await r.call(hook.url, {
       method: 'POST',

@@ -135,16 +135,13 @@ export const hubspot: Adapter = {
   },
 
   async report(api, r) {
-    await api.json(
-      `${CHANNELS}/${channelId(api)}/messages/${encodeURIComponent(r.externalId)}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify({
-          statusType: r.status.toUpperCase(),
-          ...(r.status === 'failed' ? { errorMessage: r.error ?? 'Not delivered.' } : {}),
-        }),
-      },
-    );
+    await api.json(`${CHANNELS}/${channelId(api)}/messages/${encodeURIComponent(r.externalId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        statusType: r.status.toUpperCase(),
+        ...(r.status === 'failed' ? { errorMessage: r.error ?? 'Not delivered.' } : {}),
+      }),
+    });
   },
 };
 

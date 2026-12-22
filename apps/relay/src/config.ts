@@ -47,6 +47,7 @@ const HUBSPOT_OPTIONAL_SCOPES = [
   'conversations.custom_channels.read',
   'conversations.custom_channels.write',
   'files',
+  'crm.schemas.contacts.write',
 ];
 
 export function loadRelayConfig(env: Record<string, string | undefined>): RelayConfig {

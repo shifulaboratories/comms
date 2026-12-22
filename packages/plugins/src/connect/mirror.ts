@@ -125,7 +125,10 @@ async function copy(c: ConnectConnection, msg: Message, attempt: Attempt): Promi
   }
 
   if (existing)
-    await db.update(connectMessages).set({ error: null }).where(eq(connectMessages.id, existing.id));
+    await db
+      .update(connectMessages)
+      .set({ error: null })
+      .where(eq(connectMessages.id, existing.id));
   else
     await db.insert(connectMessages).values({
       connectionId: c.id,
@@ -142,8 +145,7 @@ async function copy(c: ConnectConnection, msg: Message, attempt: Attempt): Promi
       ),
     })) ?? null;
   const contact = msg.conversation.contact!;
-  const address = (kind: string) =>
-    contact.identities.find((i) => i.kind === kind)?.value ?? null;
+  const address = (kind: string) => contact.identities.find((i) => i.kind === kind)?.value ?? null;
   const { files, missing } = filesOf(msg);
 
   try {
@@ -206,9 +208,7 @@ function filesOf(msg: Message): { files: PushFile[]; missing: string[] } {
     const converted = a.playableStorageKey && a.playableStorageKey !== a.storageKey;
     const name = a.fileName ?? 'attachment';
     files.push({
-      fileName: converted
-        ? `${name.replace(/\.[^.]+$/, '')}.${key.split('.').pop()}`
-        : name,
+      fileName: converted ? `${name.replace(/\.[^.]+$/, '')}.${key.split('.').pop()}` : name,
       mimeType: (converted ? a.playableMimeType : a.mimeType) ?? 'application/octet-stream',
       size: converted ? null : a.sizeBytes,
       bytes: () => getObjectBytes(key),
@@ -308,4 +308,3 @@ async function report(
     .where(eq(connectMessages.id, link.id));
   return status;
 }
-

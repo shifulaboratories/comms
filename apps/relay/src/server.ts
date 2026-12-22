@@ -22,7 +22,8 @@ async function main() {
     log('info', 'Comms Connect relay started', { port, services: Object.keys(config.apps) }),
   );
   const prune = setInterval(
-    () => void relay.prune().catch((err: Error) => log('warn', 'prune failed', { err: err.message })),
+    () =>
+      void relay.prune().catch((err: Error) => log('warn', 'prune failed', { err: err.message })),
     60_000,
   );
 
