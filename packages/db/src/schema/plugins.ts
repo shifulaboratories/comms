@@ -103,6 +103,15 @@ export const webhookEndpoints = pgTable('webhook_endpoints', {
   lastDeliveryAt: timestamp('last_delivery_at', { withTimezone: true }),
   lastStatus: integer('last_status'),
   createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+  /**
+   * Set for subscriptions an automation tool made through the API (REST
+   * hooks): 'zapier', 'make', 'n8n' or 'api'. Null for endpoints made in
+   * Settings. A hook is removed when its tool says it is gone (HTTP 410) or
+   * when the token that made it is revoked.
+   */
+  source: text('source'),
+  /** The API token or OAuth grant that created this hook (REST hooks only). */
+  ownerTokenId: text('owner_token_id'),
   ...timestamps,
 });
 

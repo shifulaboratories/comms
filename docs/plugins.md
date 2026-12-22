@@ -71,7 +71,7 @@ export default definePlugin({
     version: '1.0.0',
     description: 'Orders from the Acme back office.',
     category: 'commerce', // commerce | payments | crm | support | productivity | other
-    capabilities: ['lookup'], // lookup | crm | events
+    capabilities: ['lookup'], // lookup | crm | events | actions
     settings: [{ key: 'apiKey', label: 'API key', type: 'secret', required: true }],
   },
 
@@ -125,11 +125,41 @@ error on the app.
 
 **Hooks by capability:**
 
-| Capability | Hook(s)                                                                    |
-| ---------- | -------------------------------------------------------------------------- |
-| `lookup`   | `lookup(ctx, subject) → { cards, summary? }`                               |
-| `crm`      | `crm.upsertContact`, `crm.logConversation`, `crm.pullContacts` (see below) |
-| `events`   | `onEvent(ctx, event)` and `manifest.events: ['message.received', …]`       |
+| Capability | Hook(s)                                                                      |
+| ---------- | ---------------------------------------------------------------------------- |
+| `lookup`   | `lookup(ctx, subject) → { cards, summary? }`                                 |
+| `crm`      | `crm.upsertContact`, `crm.logConversation`, `crm.pullContacts` (see below)   |
+| `events`   | `onEvent(ctx, event)` and `manifest.events: ['message.received', …]`         |
+| `actions`  | `runAction(ctx, request)` and `manifest.actions: [{ id, label, placement }]` |
+
+**Actions** add buttons. `placement: 'composer'` puts one in the reply box's
+**Apps** menu; `placement: 'conversation'` lists it under **Actions** in the
+conversation sidebar. Declare `inputs` (same shape as settings fields, no
+secrets) and Comms asks for them before running:
+
+```ts
+manifest: {
+  // …
+  capabilities: ['actions'],
+  actions: [
+    {
+      id: 'payment-link',
+      label: 'Send payment link',
+      placement: 'composer',
+      inputs: [{ key: 'amount', label: 'Amount', type: 'number', required: true }],
+    },
+  ],
+},
+async runAction(ctx, { actionId, subject, conversationId, input, user }) {
+  const url = await createLink(ctx, input.amount as number);
+  return { insertText: `Here's your payment link: ${url}`, toast: 'Link created' };
+},
+```
+
+An action returns any of `insertText` (put in the composer for a person to
+review and send; Comms never texts a customer on an app's behalf), `note`
+(added to the thread as an internal note), `cards` (shown in the result) and
+`toast` (a one-line confirmation). Actions time out after 15 seconds.
 
 ### 2a. Ship it remote (works with every Comms)
 
@@ -156,7 +186,7 @@ If you don't use `createRemoteHandler`, the protocol is a `POST` of JSON:
 
 ```jsonc
 { "type": "lookup", "settings": { … }, "subject": { … } }
-// also: "test", "event", "crm.upsertContact", "crm.logConversation", "crm.pullContacts"
+// also: "test", "event", "action", "crm.upsertContact", "crm.logConversation", "crm.pullContacts"
 ```
 
 Answer with the hook's return value as JSON (any non-2xx is treated as an
@@ -225,11 +255,13 @@ const lookups = await lookupContact(contactId);
 The MCP server exposes the same thing as the `lookup_customer` tool.
 
 How events flow: `publishEvent` (core/realtime) forwards `message.created`,
-`conversation.created` and `conversation.updated` to the `comms-integrations`
+`message.updated`, `conversation.created` and `conversation.updated` (and
+`signalContactChange` forwards contact edits) to the `comms-integrations`
 queue **only while `comms:integrations:active` is set**, which the runtime
 keeps in step with "is any app enabled or any webhook live". The worker turns
 them into public events (`toPublicEvents`), then fans out to webhook
 endpoints, `events` apps and, on close, CRM logging.
 
 Tables: `plugin_installations`, `plugin_links`, `plugin_storage`,
-`webhook_endpoints`, `webhook_deliveries` (migration `0018_plugins`).
+`webhook_endpoints`, `webhook_deliveries` (migration `0018_plugins`;
+`0025_hook_subscriptions` adds `source` and `owner_token_id` for REST hooks).

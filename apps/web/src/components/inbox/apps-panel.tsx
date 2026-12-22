@@ -47,7 +47,7 @@ function MaybeLink({
   );
 }
 
-function AppCard({ card }: { card: Card }) {
+export function AppCard({ card }: { card: Card }) {
   return (
     <div className="space-y-1.5 rounded-lg border px-2.5 py-2">
       <div className="flex items-start justify-between gap-2">
