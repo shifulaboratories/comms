@@ -110,18 +110,9 @@ export const useCases: UseCase[] = [
       },
     ],
     example: [
-      {
-        from: 'them',
-        text: 'Hi! Is the 3 bed on Maple still available? Could we see it Saturday?',
-      },
-      {
-        from: 'note',
-        text: 'Assigned to Dana (round-robin). Pre-approved, met at the open house last week.',
-      },
-      {
-        from: 'us',
-        text: 'It is! Dana here. I have 11:00 or 2:30 on Saturday. Which works better?',
-      },
+      { from: 'them', text: 'Hi! Is the 3 bed on Maple still available? Could we see it Saturday?' },
+      { from: 'note', text: 'Assigned to Dana (round-robin). Pre-approved, met at the open house last week.' },
+      { from: 'us', text: 'It is! Dana here. I have 11:00 or 2:30 on Saturday. Which works better?' },
     ],
     faq: [
       {
@@ -184,15 +175,9 @@ export const useCases: UseCase[] = [
       },
     ],
     example: [
-      {
-        from: 'us',
-        text: 'Hi Sam, it’s Priya from Northwind. Still good for the 10:00 with the hiring manager tomorrow?',
-      },
+      { from: 'us', text: 'Hi Sam, it’s Priya from Northwind. Still good for the 10:00 with the hiring manager tomorrow?' },
       { from: 'them', text: 'Yes! Should I bring anything?' },
-      {
-        from: 'note',
-        text: 'Macro: interview prep. Reassign to Leo after the interview for the offer.',
-      },
+      { from: 'note', text: 'Macro: interview prep. Reassign to Leo after the interview for the offer.' },
     ],
     faq: [
       {
@@ -321,14 +306,8 @@ export const useCases: UseCase[] = [
     ],
     example: [
       { from: 'them', text: 'Got the proposal. Can we do annual billing instead?' },
-      {
-        from: 'note',
-        text: 'HubSpot: Acme, deal stage Proposal, $24k. Annual is fine at 10% off.',
-      },
-      {
-        from: 'us',
-        text: 'Absolutely. Annual comes with 10% off. I’ll send the updated order form now.',
-      },
+      { from: 'note', text: 'HubSpot: Acme, deal stage Proposal, $24k. Annual is fine at 10% off.' },
+      { from: 'us', text: 'Absolutely. Annual comes with 10% off. I’ll send the updated order form now.' },
     ],
     faq: [
       {
