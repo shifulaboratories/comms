@@ -4,6 +4,7 @@ import stripe from './stripe.js';
 import hubspot from './hubspot.js';
 import salesforce from './salesforce.js';
 import pipedrive from './pipedrive.js';
+import attio from './attio.js';
 
 /**
  * Apps that ship with Comms. Shipping is not installing: each one stays
@@ -15,6 +16,7 @@ export const BUILTIN_PLUGINS: CommsPlugin[] = [
   hubspot,
   salesforce,
   pipedrive,
+  attio,
 ] as unknown as CommsPlugin[];
 
-export { shopify, stripe, hubspot, salesforce, pipedrive };
+export { shopify, stripe, hubspot, salesforce, pipedrive, attio };

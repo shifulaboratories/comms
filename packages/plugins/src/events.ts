@@ -196,6 +196,11 @@ export async function conversationLog(conversationId: string) {
   const db = getDb();
   const conversation = await conversationPayload(conversationId);
   if (!conversation) return null;
+  const [thread] = await db
+    .select({ channel: conversations.channelType })
+    .from(conversations)
+    .where(eq(conversations.id, conversationId))
+    .limit(1);
   const rows = await db
     .select({
       body: messages.body,
@@ -226,6 +231,7 @@ export async function conversationLog(conversationId: string) {
       subject: conversation.title || contactName,
       status: conversation.status,
       url: conversation.url,
+      channel: thread?.channel,
       startedAt: msgs[0]?.at ?? conversation.createdAt,
       endedAt: msgs[msgs.length - 1]?.at ?? new Date().toISOString(),
       messages: msgs,
