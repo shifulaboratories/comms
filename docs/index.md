@@ -18,6 +18,7 @@ have.
 | Let Claude, ChatGPT or Cursor work the inbox        | [Claude, ChatGPT and MCP](mcp.md)                                                                              |
 | Script Comms or get events in your own systems      | [REST API and webhooks](api.md)                                                                                |
 | See customers' orders and CRM records next to chats | [Apps and CRM integrations](plugins.md)                                                                        |
+| Answer customers from Slack or Microsoft Teams      | [Slack and Microsoft Teams](slack-teams.md)                                                                    |
 | Update to a new version                             | [Updates](updates.md)                                                                                          |
 | Fix something that stopped working                  | [Troubleshooting](troubleshooting.md)                                                                          |
 

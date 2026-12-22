@@ -140,7 +140,8 @@ What makes Comms enterprise rather than a personal bridge.
   order updates, from the reply box and in the conversation
 - ✅ Sidebar apps framework (Stripe/Shopify/CRM cards in the contact panel, AI context)
 - ✅ REST API (`/api/v1`, OpenAPI) + signed outbound webhooks (same tokens as MCP)
-- ⬜ CLI; reply-from-Slack
+- ✅ Reply from Slack or Microsoft Teams (conversations as channel threads, assign/snooze/close buttons)
+- ⬜ CLI
 - ⬜ Marketplace for macros / automations / apps
 
 ## Wave 6 — Trust, security, compliance (enterprise)

@@ -107,6 +107,10 @@ export type IntegrationJob =
   | { type: 'crmLog'; installationId: string; conversationId: string }
   /** Pull changed contacts from every enabled CRM. */
   | { type: 'crmPull'; installationId?: string }
+  /** Mirror a reply into its Slack or Teams thread once it has left; re-queued until it has. */
+  | { type: 'chatMessage'; installationId: string; messageId: string; tries: number }
+  /** Redraw a conversation's card in Slack or Teams. */
+  | { type: 'chatRefresh'; installationId: string; conversationId: string }
   /** A verified webhook from an app's vendor (Calendly, Stripe…), to turn into timeline lines. */
   | {
       type: 'appWebhook';

@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { MessageOrigin } from '@comms/plugins';
 import type { Access } from './access';
 
 /**
@@ -14,10 +15,16 @@ import type { Access } from './access';
 export interface ActingUser {
   userId: string;
   /** How the request authenticated, for logs and attribution. */
-  via: 'api_token' | 'oauth';
+  via: 'api_token' | 'oauth' | 'chat';
   tokenId: string;
   /** What the connection may do. Missing means full (older callers, tests). */
   access?: Access;
+  /**
+   * The Slack or Teams message being acted on. Recorded on what it sends, so
+   * the reply isn't mirrored back into the thread it was typed in. Lives here
+   * rather than in sendMessage's input, which browsers can fill in.
+   */
+  origin?: MessageOrigin;
 }
 
 const store = new AsyncLocalStorage<ActingUser>();

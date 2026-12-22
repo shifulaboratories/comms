@@ -8,6 +8,7 @@
  *    server/embedded-worker.ts), so a single service runs all of Comms.
  * 3. Event-loop lag is measured, so slow CPU-bound code shows up in the logs
  *    and /api/health (see @comms/core loop-lag).
+ * 4. If the Slack app uses Socket Mode, its connection is opened here.
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
@@ -39,5 +40,10 @@ export async function register() {
   if (process.env.DATABASE_URL) {
     const { startEmbeddedWorker } = await import('./server/embedded-worker');
     startEmbeddedWorker();
+
+    // Slack's Socket Mode connection. Idle unless the Slack app is installed
+    // with an app-level token.
+    const { startSlackSocket } = await import('./server/chat/slack-socket');
+    startSlackSocket();
   }
 }
