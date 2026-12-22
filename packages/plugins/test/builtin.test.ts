@@ -46,9 +46,17 @@ const ada: Subject = {
 };
 
 describe('built-in manifests', () => {
-  it('ship five valid apps with unique ids', () => {
+  it('ship valid apps with unique ids', () => {
     const ids = BUILTIN_PLUGINS.map((p) => p.manifest.id);
-    expect(ids).toEqual(['shopify', 'stripe', 'hubspot', 'salesforce', 'pipedrive']);
+    expect(ids).toEqual([
+      'shopify',
+      'stripe',
+      'hubspot',
+      'salesforce',
+      'pipedrive',
+      'slack',
+      'teams',
+    ]);
     expect(new Set(ids).size).toBe(ids.length);
   });
 });

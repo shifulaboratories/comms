@@ -216,6 +216,16 @@ export async function getLoaded(installationId: string): Promise<LoadedPlugin | 
   return row ? loadInstallation(row) : null;
 }
 
+/** An installed app by its manifest id (one installation per app). */
+export async function getLoadedByPluginId(pluginId: string): Promise<LoadedPlugin | null> {
+  const [row] = await getDb()
+    .select()
+    .from(pluginInstallations)
+    .where(eq(pluginInstallations.pluginId, pluginId))
+    .limit(1);
+  return row ? loadInstallation(row) : null;
+}
+
 export async function recordError(installationId: string, err: unknown): Promise<void> {
   const message = (err instanceof Error ? err.message : String(err)).slice(0, 500);
   await getDb()
@@ -223,6 +233,13 @@ export async function recordError(installationId: string, err: unknown): Promise
     .set({ lastError: message, lastErrorAt: new Date() })
     .where(eq(pluginInstallations.id, installationId))
     .catch(() => {});
+}
+
+export async function clearError(installationId: string): Promise<void> {
+  await getDb()
+    .update(pluginInstallations)
+    .set({ lastError: null, lastErrorAt: null })
+    .where(eq(pluginInstallations.id, installationId));
 }
 
 // ---- Install / configure / remove ----------------------------------------------------

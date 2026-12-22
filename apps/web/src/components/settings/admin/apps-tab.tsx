@@ -38,6 +38,7 @@ import {
   uninstallApp,
   type AppCatalogItem,
 } from '@/server/actions/apps';
+import { CHAT_APP_IDS, ChatAppSetup, ChatPeopleList } from './chat-app-setup';
 import { cn } from '@/lib/utils';
 
 /**
@@ -278,6 +279,10 @@ function AppDialog({
           </div>
         )}
 
+        {CHAT_APP_IDS.includes(manifest.id) && (
+          <ChatAppSetup appId={manifest.id} teamsAppId={String(values.appId ?? '').trim()} />
+        )}
+
         <div className="space-y-3.5">
           {manifest.settings.map((f) => (
             <SettingInput
@@ -292,6 +297,10 @@ function AppDialog({
             <p className="text-muted-foreground text-[12.5px]">This app has no settings.</p>
           )}
         </div>
+
+        {installation && CHAT_APP_IDS.includes(manifest.id) && (
+          <ChatPeopleList installationId={installation.id} />
+        )}
 
         {installation && manifest.capabilities.includes('crm') && (
           <p className="text-muted-foreground text-[11.5px]">

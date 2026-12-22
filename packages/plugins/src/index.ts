@@ -24,6 +24,7 @@ export {
   ACTIVE_KEY,
   clearLookupCache,
   getLoaded,
+  getLoadedByPluginId,
   installPlugin,
   listInstallations,
   loadEnabled,
@@ -67,4 +68,5 @@ export {
   MAX_CONSECUTIVE_FAILURES,
   type WebhookEndpointView,
 } from './webhooks.js';
+export * from './chat/index.js';
 export { processIntegrationJob, fanOut, type IntegrationJobLike } from './processor.js';

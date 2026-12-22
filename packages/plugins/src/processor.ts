@@ -1,9 +1,17 @@
 import { enqueueIntegration, logger, type IntegrationJob } from '@comms/core';
 import { getDb, lt, pluginStorage } from '@comms/db';
 import type { CommsEvent } from '@comms/plugin-sdk';
+import {
+  CHAT_JOB_OPTS,
+  chatAdapter,
+  isSetupError,
+  mirrorEvent,
+  mirrorOutbound,
+  refreshThread,
+} from './chat/mirror.js';
 import { pullAllCrms, syncConversationToCrm } from './crm.js';
 import { toPublicEvents, wants, type ForwardedRealtime } from './events.js';
-import { getLoaded, loadEnabled } from './store.js';
+import { clearError, getLoaded, loadEnabled, recordError, type LoadedPlugin } from './store.js';
 import { deliverWebhook, endpointsFor, pruneDeliveries } from './webhooks.js';
 
 const log = logger.child({ module: 'plugins.worker' });
@@ -27,7 +35,9 @@ export async function fanOut(event: CommsEvent): Promise<void> {
     if (wants(app.plugin.manifest.events, event.type)) {
       await enqueueIntegration(
         { type: 'pluginEvent', installationId: app.installation.id, event },
-        { attempts: 4, backoff: { type: 'exponential', delay: 5000 } },
+        chatAdapter(app.plugin.manifest.id)
+          ? CHAT_JOB_OPTS
+          : { attempts: 4, backoff: { type: 'exponential', delay: 5000 } },
       );
     }
   }
@@ -54,6 +64,24 @@ export async function fanOut(event: CommsEvent): Promise<void> {
   }
 }
 
+/** Run a chat job, showing problems on the app's card in Settings. */
+async function runChat(
+  installationId: string,
+  fn: (l: LoadedPlugin) => Promise<string>,
+): Promise<string> {
+  const l = await getLoaded(installationId);
+  if (!l?.installation.enabled) return 'skipped';
+  try {
+    const result = await fn(l);
+    if (l.installation.lastError) await clearError(installationId);
+    return result;
+  } catch (err) {
+    await recordError(installationId, err);
+    if (isSetupError(err)) return `setup: ${err.message}`;
+    throw err;
+  }
+}
+
 export async function processIntegrationJob(job: IntegrationJobLike): Promise<unknown> {
   const data = job.data;
   switch (data.type) {
@@ -69,10 +97,17 @@ export async function processIntegrationJob(job: IntegrationJobLike): Promise<un
     }
     case 'pluginEvent': {
       const l = await getLoaded(data.installationId);
+      if (l && chatAdapter(l.plugin.manifest.id)) {
+        return runChat(data.installationId, (chat) => mirrorEvent(chat, data.event as CommsEvent));
+      }
       if (!l?.installation.enabled || !l.plugin.onEvent) return 'skipped';
       await l.plugin.onEvent(l.ctx, data.event as CommsEvent);
       return 'ok';
     }
+    case 'chatMessage':
+      return runChat(data.installationId, (l) => mirrorOutbound(l, data.messageId, data.tries));
+    case 'chatRefresh':
+      return runChat(data.installationId, (l) => refreshThread(l, data.conversationId));
     case 'crmLog':
       return syncConversationToCrm(data.installationId, data.conversationId);
     case 'crmPull':

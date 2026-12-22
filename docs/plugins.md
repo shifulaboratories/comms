@@ -23,6 +23,9 @@ nothing for them until an admin turns one on.
 | Salesforce | Contact or lead, opportunities                    | Contacts both ways; closed conversations logged as Tasks |
 | Pipedrive  | Person, organisation, deals                       | People both ways; closed conversations logged as notes   |
 
+**Slack** and **Microsoft Teams** are apps too, of a different kind: conversations appear in a
+channel and the team answers from there. See [Slack and Microsoft Teams](slack-teams.md).
+
 Lookups match people by email and phone. Results show in the conversation
 sidebar under **Apps**, are cached for two minutes, and are available to the
 AI (see [For Comms contributors](#for-comms-contributors)).

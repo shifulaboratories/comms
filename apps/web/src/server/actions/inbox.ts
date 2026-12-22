@@ -24,6 +24,7 @@ import {
 } from '@comms/core';
 import { desc } from '@comms/db';
 import { db } from '@/server/db';
+import { getActingUser } from '@/lib/acting-user';
 import { customerMessagingRefusal, requireUser, requireWriter } from '@/lib/session';
 import { getConnectionForInbox } from '@/server/queries';
 import { unpinClosedFor } from '@/server/actions/pins';
@@ -156,6 +157,8 @@ export async function sendMessage(input: {
     if (author) draftedBy = { userId: author.id, name: author.name };
   }
 
+  const origin = getActingUser()?.origin;
+
   const [msg] = await db
     .insert(messages)
     .values({
@@ -170,11 +173,12 @@ export async function sendMessage(input: {
       replyToMessageGuid: input.replyToMessageGuid ?? null,
       sentAt: input.isPrivateNote ? new Date() : null,
       scheduledFor: scheduledAt,
-      ...(draftedBy || aiAttribution
+      ...(draftedBy || aiAttribution || origin
         ? {
             metadata: {
               ...(draftedBy ? { draftedBy } : {}),
               ...(aiAttribution ? { ai: aiAttribution } : {}),
+              ...(origin ? { origin } : {}),
             },
           }
         : {}),
@@ -353,7 +357,8 @@ export async function updateConversation(input: {
   if (input.status === 'closed' && conv.status !== 'closed') {
     const inbox = await db.query.inboxes.findFirst({ where: eq(inboxes.id, conv.inboxId) });
     const connection = await getConnectionForInbox(conv.inboxId, conv);
-    if (inbox?.settings?.csatEnabled && connection) {
+    // The survey is a text to the customer, so a drafts-only connection closes without it.
+    if (inbox?.settings?.csatEnabled && connection && !customerMessagingRefusal()) {
       const body =
         inbox.settings.csatMessage ||
         'Thanks for reaching out! How would you rate your support experience? Reply with a number from 1 (poor) to 5 (great).';
@@ -449,7 +454,14 @@ export async function bulkUpdateConversations(
   if (patch.assigneeId !== undefined) set.assigneeId = patch.assigneeId;
   if (Object.keys(set).length === 0) return { ok: true };
 
-  await db.update(conversations).set(set).where(inArray(conversations.id, ids));
+  const changed = await db
+    .update(conversations)
+    .set(set)
+    .where(inArray(conversations.id, ids))
+    .returning({ id: conversations.id, inboxId: conversations.inboxId });
+  for (const c of changed) {
+    await publishEvent({ type: 'conversation.updated', conversationId: c.id, inboxId: c.inboxId });
+  }
   if (patch.status === 'closed') await unpinClosedFor(ids);
   revalidatePath('/inbox');
   return { ok: true };

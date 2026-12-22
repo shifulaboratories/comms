@@ -4,6 +4,8 @@ import stripe from './stripe.js';
 import hubspot from './hubspot.js';
 import salesforce from './salesforce.js';
 import pipedrive from './pipedrive.js';
+import slack from './slack.js';
+import teams from './teams.js';
 
 /**
  * Apps that ship with Comms. Shipping is not installing: each one stays
@@ -15,6 +17,8 @@ export const BUILTIN_PLUGINS: CommsPlugin[] = [
   hubspot,
   salesforce,
   pipedrive,
+  slack,
+  teams,
 ] as unknown as CommsPlugin[];
 
-export { shopify, stripe, hubspot, salesforce, pipedrive };
+export { shopify, stripe, hubspot, salesforce, pipedrive, slack, teams };
