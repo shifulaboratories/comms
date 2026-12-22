@@ -20,6 +20,8 @@ export interface RestRoute {
   tool?: string;
   /** Webhook routes: which handler. */
   webhook?: 'list' | 'create' | 'update' | 'delete' | 'test' | 'rotate' | 'deliveries';
+  /** REST hook routes (Zapier, Make, n8n): which handler. */
+  hook?: 'list' | 'subscribe' | 'unsubscribe' | 'sample';
   status?: number;
 }
 
@@ -238,6 +240,38 @@ export const ROUTES: RestRoute[] = [
 
   {
     method: 'GET',
+    path: '/hooks',
+    summary: 'List the event subscriptions this token made (admin)',
+    tag: 'Webhooks',
+    hook: 'list',
+  },
+  {
+    method: 'POST',
+    path: '/hooks',
+    summary:
+      'Subscribe a URL to events (REST hooks for Zapier, Make, n8n). Removed when the token is revoked or the URL answers 410.',
+    tag: 'Webhooks',
+    hook: 'subscribe',
+    status: 201,
+  },
+  {
+    method: 'GET',
+    path: '/hooks/sample',
+    summary: 'Recent example events of one type, for mapping fields in an automation tool',
+    tag: 'Webhooks',
+    hook: 'sample',
+  },
+  {
+    method: 'DELETE',
+    path: '/hooks/:hookId',
+    summary: 'Unsubscribe (only the token that subscribed can)',
+    tag: 'Webhooks',
+    hook: 'unsubscribe',
+    status: 204,
+  },
+
+  {
+    method: 'GET',
     path: '/webhooks',
     summary: 'List webhook endpoints (admin)',
     tag: 'Webhooks',
@@ -382,9 +416,34 @@ export function openApiDocument(
       schema: { type: 'string' },
     }));
     let requestBody: unknown;
-    if (r.method === 'GET' || r.method === 'DELETE') {
+    if (r.hook === 'sample') {
+      parameters.push({
+        name: 'event',
+        in: 'query',
+        required: true,
+        schema: { type: 'string', description: 'An event type, e.g. message.received' },
+      });
+    } else if (r.method === 'GET' || r.method === 'DELETE') {
       for (const [name, schema] of Object.entries(props))
         parameters.push({ name, in: 'query', schema });
+    } else if (r.hook === 'subscribe') {
+      requestBody = {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: {
+                url: { type: 'string', format: 'uri', description: 'Where to POST events' },
+                event: { type: 'string', description: 'One event type (or use events)' },
+                events: { type: 'array', items: { type: 'string' } },
+                source: { type: 'string', enum: ['zapier', 'make', 'n8n', 'api'] },
+              },
+              required: ['url'],
+            },
+          },
+        },
+      };
     } else if (r.webhook === 'create' || r.webhook === 'update') {
       requestBody = {
         required: r.webhook === 'create',

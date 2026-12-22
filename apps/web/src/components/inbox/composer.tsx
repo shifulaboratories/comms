@@ -39,6 +39,7 @@ import { clearDraft, saveDraft, shareMyDraft, unshareDraft } from '@/server/acti
 import { SEND_LATER_PRESETS } from '@/lib/snooze';
 import { CustomTimePicker } from '@/components/inbox/time-picker';
 import { OfferTimes } from '@/components/inbox/offer-times';
+import { ComposerAppActions } from '@/components/inbox/app-actions';
 import type { BusinessHours } from '@/lib/availability';
 import { cn } from '@/lib/utils';
 import { useKeymap } from '@/components/app/keymap-provider';
@@ -697,6 +698,15 @@ export function Composer({
             {businessHours && !isNote && (
               <OfferTimes
                 hours={businessHours}
+                onInsert={(text) => {
+                  setBody((b) => (b.trim() ? `${b.trimEnd()}\n${text}` : text));
+                  ref.current?.focus();
+                }}
+              />
+            )}
+            {!isNote && (
+              <ComposerAppActions
+                conversationId={conversationId}
                 onInsert={(text) => {
                   setBody((b) => (b.trim() ? `${b.trimEnd()}\n${text}` : text));
                   ref.current?.focus();

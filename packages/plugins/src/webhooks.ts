@@ -1,8 +1,11 @@
 import { decryptSecret, encryptSecret, loadConfig, randomToken } from '@comms/core';
 import {
+  and,
+  apiTokens,
   desc,
   eq,
   getDb,
+  oauthGrants,
   lt,
   sql,
   webhookDeliveries,
@@ -30,6 +33,8 @@ export interface WebhookEndpointView {
   consecutiveFailures: number;
   lastDeliveryAt: string | null;
   lastStatus: number | null;
+  /** 'zapier' | 'make' | 'n8n' | 'api' for subscriptions an automation tool made; null otherwise. */
+  source: string | null;
   createdAt: string;
 }
 
@@ -44,6 +49,7 @@ function view(e: WebhookEndpoint): WebhookEndpointView {
     consecutiveFailures: e.consecutiveFailures,
     lastDeliveryAt: e.lastDeliveryAt?.toISOString() ?? null,
     lastStatus: e.lastStatus,
+    source: e.source ?? null,
     createdAt: e.createdAt.toISOString(),
   };
 }
@@ -183,6 +189,12 @@ export async function deliverWebhook(
     .where(eq(webhookEndpoints.id, endpointId))
     .limit(1);
   if (!ep || !ep.enabled) return { ok: true, status: null }; // removed or paused since: drop quietly
+  if (ep.ownerTokenId && !(await hookOwnerActive(ep.ownerTokenId))) {
+    // The token that subscribed was revoked: the subscription goes with it.
+    await db.delete(webhookEndpoints).where(eq(webhookEndpoints.id, endpointId));
+    await refreshActiveFlag();
+    return { ok: true, status: null };
+  }
   const body = JSON.stringify(event);
   const secret = decryptSecret(ep.secretEncrypted, loadConfig().appSecret);
   const started = Date.now();
@@ -208,6 +220,13 @@ export async function deliverWebhook(
     error = err instanceof Error ? err.message : String(err);
   }
   const ok = error === null;
+  if (status === 410 && ep.source) {
+    // REST hooks: 410 Gone means the Zap/scenario/workflow was turned off or
+    // deleted. Unsubscribe instead of retrying (Zapier's documented contract).
+    await db.delete(webhookEndpoints).where(eq(webhookEndpoints.id, endpointId));
+    await refreshActiveFlag();
+    return { ok: true, status };
+  }
   await db.insert(webhookDeliveries).values({
     endpointId,
     eventId: event.id,
@@ -277,4 +296,83 @@ export async function pruneDeliveries(days = 14): Promise<void> {
   await getDb()
     .delete(webhookDeliveries)
     .where(lt(webhookDeliveries.createdAt, sql`now() - make_interval(days => ${days})`));
+}
+
+// ---- REST hooks (Zapier, Make, n8n) ------------------------------------------------
+
+export const HOOK_SOURCES = ['zapier', 'make', 'n8n', 'api'] as const;
+export type HookSource = (typeof HOOK_SOURCES)[number];
+
+/** Is the API token or OAuth grant that made a hook still live? */
+async function hookOwnerActive(tokenId: string): Promise<boolean> {
+  const db = getDb();
+  const [tok] = await db
+    .select({ revokedAt: apiTokens.revokedAt })
+    .from(apiTokens)
+    .where(eq(apiTokens.id, tokenId))
+    .limit(1);
+  if (tok) return tok.revokedAt === null;
+  const [grant] = await db
+    .select({ revokedAt: oauthGrants.revokedAt })
+    .from(oauthGrants)
+    .where(eq(oauthGrants.id, tokenId))
+    .limit(1);
+  return grant ? grant.revokedAt === null : false;
+}
+
+/**
+ * Subscribe a URL to events on behalf of an API token (the REST hook pattern
+ * Zapier, Make and n8n use for instant triggers). Same signing and retries as
+ * a webhook endpoint; shown in Settings → Webhooks with its source.
+ */
+export async function createHookSubscription(input: {
+  url: string;
+  events: string[];
+  source?: string | null;
+  ownerTokenId: string;
+  userId: string;
+}): Promise<
+  { ok: true; endpoint: WebhookEndpointView; secret: string } | { ok: false; error: string }
+> {
+  const source = (HOOK_SOURCES as readonly string[]).includes(input.source ?? '')
+    ? (input.source as HookSource)
+    : 'api';
+  const error = validateWebhookInput(input);
+  if (error) return { ok: false, error };
+  const secret = `whsec_${randomToken(32)}`;
+  const label = { zapier: 'Zapier', make: 'Make', n8n: 'n8n', api: 'API' }[source];
+  const [row] = await getDb()
+    .insert(webhookEndpoints)
+    .values({
+      url: input.url,
+      events: [...new Set(input.events)],
+      description: `${label} subscription`,
+      secretEncrypted: encryptSecret(secret, loadConfig().appSecret),
+      createdBy: input.userId,
+      source,
+      ownerTokenId: input.ownerTokenId,
+    })
+    .returning();
+  await refreshActiveFlag();
+  return { ok: true, endpoint: view(row!), secret };
+}
+
+/** Hooks this token made. */
+export async function listHookSubscriptions(ownerTokenId: string): Promise<WebhookEndpointView[]> {
+  const rows = await getDb()
+    .select()
+    .from(webhookEndpoints)
+    .where(eq(webhookEndpoints.ownerTokenId, ownerTokenId))
+    .orderBy(webhookEndpoints.createdAt);
+  return rows.map(view);
+}
+
+/** Unsubscribe. Only the token that subscribed can remove its hook. */
+export async function deleteHookSubscription(id: string, ownerTokenId: string): Promise<boolean> {
+  const res = await getDb()
+    .delete(webhookEndpoints)
+    .where(and(eq(webhookEndpoints.id, id), eq(webhookEndpoints.ownerTokenId, ownerTokenId)))
+    .returning({ id: webhookEndpoints.id });
+  await refreshActiveFlag();
+  return res.length > 0;
 }

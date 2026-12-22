@@ -13,6 +13,7 @@ import {
   describeConnectionError,
   publishEvent,
   logger,
+  signalContactChange,
 } from '@comms/core';
 import { db } from '@/server/db';
 import { assertMayMessageCustomers, requireUser, requireWriter } from '@/lib/session';
@@ -196,6 +197,7 @@ export async function startConversation(input: {
         .insert(contactIdentities)
         .values({ contactId, kind: norm.kind, value: norm.value, rawValue: norm.raw })
         .onConflictDoNothing();
+      await signalContactChange(contactId, 'created');
     }
   }
 
