@@ -24,7 +24,8 @@ export function toThreadMessage(m: MessageRow): ThreadMessage {
     isPrivateNote: m.isPrivateNote,
     status: m.status,
     error: m.error,
-    authorName: m.authorUser?.name ?? (autopilot ? 'Autopilot' : meta?.appReminder ? 'Reminder' : null),
+    authorName:
+      m.authorUser?.name ?? (autopilot ? 'Autopilot' : meta?.appReminder ? 'Reminder' : null),
     appReminder: meta?.appReminder
       ? { app: meta.appReminder.app ?? '', scheduledFor: m.scheduledFor?.toISOString() ?? null }
       : null,

@@ -271,6 +271,25 @@ export async function undoSend(messageId: string): Promise<ActionResult> {
 
   await db.delete(messages).where(eq(messages.id, messageId));
 
+  // A reminder never became the conversation's preview, so there is nothing to
+  // roll back; anyone else looking at the thread should see it go, though.
+  if (msg.metadata && 'appReminder' in msg.metadata) {
+    const c = await db.query.conversations.findFirst({
+      where: eq(conversations.id, msg.conversationId),
+      columns: { inboxId: true },
+    });
+    if (c) {
+      await publishEvent({
+        type: 'message.updated',
+        conversationId: msg.conversationId,
+        inboxId: c.inboxId,
+        messageId,
+      });
+    }
+    revalidatePath(`/inbox/${msg.conversationId}`);
+    return { ok: true };
+  }
+
   // Roll the conversation preview back to the latest remaining message.
   const latest = await db.query.messages.findFirst({
     where: eq(messages.conversationId, msg.conversationId),

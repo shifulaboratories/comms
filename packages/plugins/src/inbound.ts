@@ -224,6 +224,13 @@ async function claim(installationId: string, key: string): Promise<boolean> {
 
 type Conversation = typeof conversations.$inferSelect;
 
+/**
+ * Bring open screens up to date with one message. "updated" even when it is
+ * new: "created" would tell webhooks and automations that somebody replied.
+ */
+const showMessage = (conversationId: string, inboxId: string, messageId: string) =>
+  publishEvent({ type: 'message.updated', conversationId, inboxId, messageId });
+
 async function findConversation(
   l: LoadedPlugin,
   u: InboundUpdate,
@@ -285,15 +292,18 @@ export async function applyInboundUpdate(
     if (u.reminder) await scheduleReminder(l, conv, u.key, u.reminder);
 
     if (u.text) {
-      await db.insert(messages).values({
-        conversationId: conv.id,
-        direction: 'outbound',
-        authorType: 'system',
-        body: u.text.slice(0, 1000),
-        status: 'sent',
-        sentAt: new Date(),
-        metadata: { app: l.installation.pluginId },
-      });
+      const [line] = await db
+        .insert(messages)
+        .values({
+          conversationId: conv.id,
+          direction: 'outbound',
+          authorType: 'system',
+          body: u.text.slice(0, 1000),
+          status: 'sent',
+          sentAt: new Date(),
+          metadata: { app: l.installation.pluginId },
+        })
+        .returning({ id: messages.id });
       const people = await db
         .select({ id: users.id })
         .from(users)
@@ -322,11 +332,7 @@ export async function applyInboundUpdate(
           .set({ unreadCount: sql`greatest(${conversations.unreadCount}, 1)` })
           .where(eq(conversations.id, conv.id));
       }
-      await publishEvent({
-        type: 'conversation.updated',
-        conversationId: conv.id,
-        inboxId: conv.inboxId,
-      });
+      await showMessage(conv.id, conv.inboxId, line!.id);
     }
     return 'applied';
   } catch (err) {
@@ -398,11 +404,7 @@ async function scheduleReminder(
     { messageId: msg!.id, conversationId: conv.id, connectionId: connection.id },
     { jobId: msg!.id, delay: at.getTime() - Date.now() },
   );
-  await publishEvent({
-    type: 'conversation.updated',
-    conversationId: conv.id,
-    inboxId: conv.inboxId,
-  });
+  await showMessage(conv.id, conv.inboxId, msg!.id);
 }
 
 /** Withdraw the unsent reminder for a booking. One already on its way is left alone. */
@@ -432,11 +434,7 @@ export async function cancelReminder(installationId: string, key?: string): Prom
       .catch(() => true);
     if (sending) continue;
     await db.delete(messages).where(eq(messages.id, m.id));
-    await publishEvent({
-      type: 'conversation.updated',
-      conversationId: m.conversationId,
-      inboxId: m.inboxId,
-    });
+    await showMessage(m.conversationId, m.inboxId, m.id);
     n++;
   }
   return n;

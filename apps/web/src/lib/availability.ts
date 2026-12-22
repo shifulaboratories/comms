@@ -80,7 +80,11 @@ export function computeSlots(
     if (candidates.length === 0) continue;
 
     const step = Math.max(1, Math.floor(candidates.length / perDay));
-    for (let i = 0; i < candidates.length && slots.filter(sameDay(day)).length < perDay; i += step) {
+    for (
+      let i = 0;
+      i < candidates.length && slots.filter(sameDay(day)).length < perDay;
+      i += step
+    ) {
       slots.push({ start: candidates[i]!, end: new Date(candidates[i]!.getTime() + duration) });
     }
   }
