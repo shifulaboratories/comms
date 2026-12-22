@@ -89,3 +89,16 @@ describe('openApiDocument', () => {
     expect(count).toBe(ROUTES.length);
   });
 });
+
+describe('REST hooks routes', () => {
+  it('matches subscribe, sample and unsubscribe', async () => {
+    const { matchRoute } = await import('../src/server/rest/routes');
+    const sub = matchRoute('POST', ['hooks']);
+    expect(sub && 'route' in sub && sub.route.hook).toBe('subscribe');
+    const sample = matchRoute('GET', ['hooks', 'sample']);
+    expect(sample && 'route' in sample && sample.route.hook).toBe('sample');
+    const del = matchRoute('DELETE', ['hooks', 'whk_1']);
+    expect(del && 'route' in del && del.route.hook).toBe('unsubscribe');
+    expect(del && 'route' in del && del.params.hookId).toBe('whk_1');
+  });
+});

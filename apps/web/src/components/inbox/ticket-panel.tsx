@@ -37,6 +37,7 @@ import { PersonCard, type PersonCardProps } from '@/components/inbox/person-card
 import { cn, initials } from '@/lib/utils';
 import { MemoryPanel, type MemoryData } from '@/components/inbox/memory-panel';
 import { AppsPanel } from '@/components/inbox/apps-panel';
+import { ConversationAppActions } from '@/components/inbox/app-actions';
 
 const UNASSIGNED = '__unassigned__';
 
@@ -486,6 +487,15 @@ export function TicketPanel({
           )}
         />
       )}
+
+      <ConversationAppActions
+        conversationId={conversation.id}
+        renderSection={(children) => (
+          <Section label="Actions" icon={Blocks}>
+            {children}
+          </Section>
+        )}
+      />
 
       {memory && (
         <Section label="Memory" icon={Brain}>

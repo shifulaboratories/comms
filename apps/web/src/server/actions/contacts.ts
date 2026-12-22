@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { and, eq } from '@comms/db';
 import { contacts, contactIdentities, contactFacts } from '@comms/db';
-import { normalizeAddress } from '@comms/core';
+import { normalizeAddress, signalContactChange } from '@comms/core';
 import { db } from '@/server/db';
 import { requireUser, requireWriter } from '@/lib/session';
 
@@ -35,6 +35,7 @@ export async function nameContact(input: {
       ...(input.company?.trim() && !contact.company ? { company: input.company.trim() } : {}),
     })
     .where(eq(contacts.id, input.contactId));
+  await signalContactChange(input.contactId, 'updated');
 
   revalidatePath('/inbox');
   revalidatePath(`/people/${input.contactId}`);
@@ -58,6 +59,7 @@ export async function updateContactDetails(input: {
   if (Object.keys(patch).length === 0) return { ok: true };
 
   await db.update(contacts).set(patch).where(eq(contacts.id, input.contactId));
+  await signalContactChange(input.contactId, 'updated');
   revalidatePath('/inbox');
   revalidatePath(`/people/${input.contactId}`);
   return { ok: true };
@@ -93,6 +95,7 @@ export async function setContactAttribute(input: {
   }
 
   await db.update(contacts).set({ attributes }).where(eq(contacts.id, input.contactId));
+  await signalContactChange(input.contactId, 'updated');
   revalidatePath('/inbox');
   revalidatePath(`/people/${input.contactId}`);
   return { ok: true };
@@ -197,6 +200,7 @@ export async function setContactOptOut(input: {
     .update(contacts)
     .set({ optedOutAt: input.optedOut ? new Date() : null })
     .where(eq(contacts.id, input.contactId));
+  await signalContactChange(input.contactId, 'updated');
 
   revalidatePath('/inbox');
   revalidatePath(`/people/${input.contactId}`);

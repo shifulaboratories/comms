@@ -53,6 +53,9 @@ export {
   messagePayload,
   conversationLog,
   diffFingerprints,
+  eventsForChanges,
+  sampleEvents,
+  exampleEvent,
   wants,
 } from './events.js';
 export {
@@ -64,8 +67,20 @@ export {
   sendTestWebhook,
   updateWebhookEndpoint,
   validateWebhookInput,
+  createHookSubscription,
+  deleteHookSubscription,
+  listHookSubscriptions,
+  HOOK_SOURCES,
   MAX_CONSECUTIVE_FAILURES,
   type WebhookEndpointView,
 } from './webhooks.js';
+export {
+  listActions,
+  runPluginAction,
+  sanitizeActionResult,
+  coerceActionInput,
+  type AvailableAction,
+  type RunActionOutcome,
+} from './actions.js';
 export { processIntegrationJob, fanOut, type IntegrationJobLike } from './processor.js';
 export * from './connect/index.js';

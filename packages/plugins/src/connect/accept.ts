@@ -8,6 +8,7 @@ import {
   phoneMatchKey,
   publishEvent,
   putObject,
+  signalContactChange,
   sniffFormat,
 } from '@comms/core';
 import {
@@ -205,6 +206,7 @@ async function collectFiles(connection: ConnectConnection, m: ExternalMessage) {
 interface Queued {
   conversation: Conversation;
   created: boolean;
+  newContact: boolean;
   channelId: string;
   messageIds: string[];
 }
@@ -343,7 +345,13 @@ async function queue(
         slaBreachedAt: null,
       })
       .where(eq(conversations.id, conv.id));
-    return { conversation: conv, created: !conversation, channelId, messageIds: ids };
+    return {
+      conversation: conv,
+      created: !conversation,
+      newContact: !contactId,
+      channelId,
+      messageIds: ids,
+    };
   });
 }
 
@@ -475,6 +483,8 @@ async function announce(q: Queued): Promise<void> {
       { jobId: messageId, delay: i * 1500 },
     );
   if (q.created) await publishEvent({ type: 'conversation.created', conversationId, inboxId });
+  if (q.newContact && q.conversation.contactId)
+    await signalContactChange(q.conversation.contactId, 'created');
   for (const messageId of q.messageIds)
     await publishEvent({ type: 'message.created', conversationId, inboxId, messageId });
   await publishEvent({ type: 'conversation.updated', conversationId, inboxId });

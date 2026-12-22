@@ -38,6 +38,8 @@ export async function publishEvent(event: RealtimeEvent): Promise<void> {
 /** Realtime events that can become public events (message.*, conversation.*). */
 const INTEGRATION_EVENTS = new Set<RealtimeEvent['type']>([
   'message.created',
+  // Only failures become public events (message.failed); the rest are dropped cheaply.
+  'message.updated',
   'conversation.created',
   'conversation.updated',
 ]);
@@ -59,7 +61,7 @@ async function integrationsActive(): Promise<boolean> {
  * listening. With no app or webhook configured this is one cached Redis GET
  * every ten seconds and nothing else: integrations stay strictly opt-in.
  */
-async function forwardToIntegrations(event: RealtimeEvent): Promise<void> {
+async function forwardToIntegrations(event: RealtimeEvent | ContactSignal): Promise<void> {
   if (!(await integrationsActive())) return;
   await enqueueIntegration({ type: 'realtime', event, at: Date.now() });
 }
@@ -95,6 +97,20 @@ export const CONNECT_JOB_OPTS = {
   attempts: 7,
   backoff: { type: 'exponential' as const, delay: 5000 },
 };
+
+/** A contact change, forwarded to apps and webhooks only (browsers don't need it). */
+export type ContactSignal = { type: 'contact.created' | 'contact.updated'; contactId: string };
+
+/**
+ * Tell apps and webhooks that a contact was created or edited. A no-op unless
+ * an app or webhook is live, and never throws: callers fire and forget.
+ */
+export async function signalContactChange(
+  contactId: string,
+  kind: 'created' | 'updated',
+): Promise<void> {
+  await forwardToIntegrations({ type: `contact.${kind}`, contactId }).catch(() => {});
+}
 
 /**
  * Subscribe to realtime events. Returns an unsubscribe function.

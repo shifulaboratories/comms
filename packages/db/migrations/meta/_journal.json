@@ -176,6 +176,20 @@
       "when": 1797310405744,
       "tag": "0024_list_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797968144211,
+      "tag": "0025_hook_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797969346244,
+      "tag": "0026_connect",
+      "breakpoints": true
     }
   ]
 }
