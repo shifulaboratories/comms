@@ -11,6 +11,7 @@ import {
 } from './chat/mirror.js';
 import { pullAllCrms, syncConversationToCrm } from './crm.js';
 import { toPublicEvents, wants, type ForwardedRealtime } from './events.js';
+import { ensureAppWebhooks, processAppWebhook } from './inbound.js';
 import { clearError, getLoaded, loadEnabled, recordError, type LoadedPlugin } from './store.js';
 import { deliverWebhook, endpointsFor, pruneDeliveries } from './webhooks.js';
 
@@ -117,6 +118,11 @@ export async function processIntegrationJob(job: IntegrationJobLike): Promise<un
       return syncConversationToCrm(data.installationId, data.conversationId);
     case 'crmPull':
       await pullAllCrms(data.installationId);
+      return 'ok';
+    case 'appWebhook':
+      return processAppWebhook(data.installationId, { headers: data.headers, body: data.body });
+    case 'appWebhooksEnsure':
+      await ensureAppWebhooks();
       return 'ok';
     case 'prune':
       await pruneDeliveries();

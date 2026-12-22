@@ -2,10 +2,9 @@
  * Free slots computed from the workspace business hours, for offering times
  * over text without leaving the thread.
  *
- * Comms doesn't sync an external calendar, so "free" means "inside the hours
- * this workspace answers messages" — which is the honest version of the
- * feature: the slots you offer a customer are the slots someone will actually
- * be at the keyboard. The picker inserts them as plain text, because the
+ * "Free" means "inside the hours this workspace answers messages": the slots
+ * you offer a customer are the slots someone will actually be at the keyboard.
+ * With a calendar app installed, times the team is booked are left out too. The picker inserts them as plain text, because the
  * other side of an iMessage thread has no booking widget.
  */
 
@@ -47,6 +46,8 @@ export function computeSlots(
     perDay?: number;
     now?: Date;
     leadMinutes?: number;
+    /** Times already taken, from a connected calendar. */
+    busy?: { start: string; end: string }[];
   },
 ): AvailabilitySlot[] {
   const now = opts.now ?? new Date();
@@ -54,6 +55,8 @@ export function computeSlots(
   const perDay = opts.perDay ?? 3;
   const lead = (opts.leadMinutes ?? 60) * 60_000;
   const duration = opts.durationMinutes * 60_000;
+
+  const busy = (opts.busy ?? []).map((b) => [Date.parse(b.start), Date.parse(b.end)] as const);
 
   const slots: AvailabilitySlot[] = [];
 
@@ -71,12 +74,17 @@ export function computeSlots(
     const candidates: Date[] = [];
     for (let t = dayStart.getTime(); t + duration <= dayEnd.getTime(); t += 30 * 60_000) {
       if (t < now.getTime() + lead) continue;
+      if (busy.some(([s, e]) => t < e && t + duration > s)) continue;
       candidates.push(new Date(t));
     }
     if (candidates.length === 0) continue;
 
     const step = Math.max(1, Math.floor(candidates.length / perDay));
-    for (let i = 0; i < candidates.length && slots.filter(sameDay(day)).length < perDay; i += step) {
+    for (
+      let i = 0;
+      i < candidates.length && slots.filter(sameDay(day)).length < perDay;
+      i += step
+    ) {
       slots.push({ start: candidates[i]!, end: new Date(candidates[i]!.getTime() + duration) });
     }
   }

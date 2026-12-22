@@ -27,6 +27,16 @@ nothing for them until an admin turns one on.
 **Slack** and **Microsoft Teams** are apps too, of a different kind: conversations appear in a
 channel and the team answers from there. See [Slack and Microsoft Teams](slack-teams.md).
 
+Some apps also work from the reply box and in the conversation itself:
+
+| App                                   | In a reply                       | In the conversation                                               |
+| ------------------------------------- | -------------------------------- | ----------------------------------------------------------------- |
+| [Calendly](calendly.md)               | Booking link                     | Bookings, reschedules and cancellations; optional reminder text   |
+| [Cal.com](calcom.md)                  | Booking link                     | The same as Calendly                                              |
+| [Google Calendar](google-calendar.md) | Hides busy times in Offer times  | —                                                                 |
+| [Stripe](stripe.md)                   | Payment link                     | When a payment link is paid (switch, off by default)              |
+| [Shopify](shopify.md)                 | Ready-to-pay cart, discount code | New, shipped, cancelled, refunded orders (switch, off by default) |
+
 Lookups match people by email and phone. Results show in the conversation
 sidebar under **Apps**, are cached for two minutes, and are available to the
 AI (see [For Comms contributors](#for-comms-contributors)).
@@ -40,11 +50,8 @@ losing its settings, **Test connection**, and **Uninstall**.
 
 Where to get credentials:
 
-- **Shopify**: Shopify admin → Settings → Apps and sales channels → Develop apps →
-  create an app with `read_customers` and `read_orders`, install it, copy the
-  Admin API access token (`shpat_…`).
-- **Stripe**: Developers → API keys → **Create restricted key** with read access
-  to Customers, Subscriptions and Charges (`rk_live_…`).
+- **Calendly**, **Cal.com**, **Google Calendar**, **Stripe** and **Shopify**:
+  each has its own page, linked above.
 - **HubSpot**: Development → Keys → Service keys → scopes
   `crm.objects.contacts.read`, `crm.objects.contacts.write`,
   `crm.objects.deals.read`. See [HubSpot](hubspot.md).
@@ -76,7 +83,7 @@ export default definePlugin({
     version: '1.0.0',
     description: 'Orders from the Acme back office.',
     category: 'commerce', // commerce | payments | crm | support | productivity | other
-    capabilities: ['lookup'], // lookup | crm | events | actions
+    capabilities: ['lookup'], // lookup | crm | events | actions | webhooks | calendar
     settings: [{ key: 'apiKey', label: 'API key', type: 'secret', required: true }],
   },
 
@@ -130,12 +137,14 @@ error on the app.
 
 **Hooks by capability:**
 
-| Capability | Hook(s)                                                                      |
-| ---------- | ---------------------------------------------------------------------------- |
-| `lookup`   | `lookup(ctx, subject) → { cards, summary? }`                                 |
-| `crm`      | `crm.upsertContact`, `crm.logConversation`, `crm.pullContacts` (see below)   |
-| `events`   | `onEvent(ctx, event)` and `manifest.events: ['message.received', …]`         |
-| `actions`  | `runAction(ctx, request)` and `manifest.actions: [{ id, label, placement }]` |
+| Capability | Hook(s)                                                                        |
+| ---------- | ------------------------------------------------------------------------------ |
+| `lookup`   | `lookup(ctx, subject) → { cards, summary? }`                                   |
+| `crm`      | `crm.upsertContact`, `crm.logConversation`, `crm.pullContacts` (see below)     |
+| `events`   | `onEvent(ctx, event)` and `manifest.events: ['message.received', …]`           |
+| `actions`  | `runAction(ctx, request)` and `manifest.actions: [{ id, label, placement }]`   |
+| `webhooks` | `webhooks.connect`, `verify`, `handle` (in-process apps only, see below)       |
+| `calendar` | `busy(ctx, { from, to, userEmail }) → [{ start, end }]` (in-process apps only) |
 
 **Actions** add buttons. `placement: 'composer'` puts one in the reply box's
 **Apps** menu; `placement: 'conversation'` lists it under **Actions** in the
@@ -162,9 +171,40 @@ async runAction(ctx, { actionId, subject, conversationId, input, user }) {
 ```
 
 An action returns any of `insertText` (put in the composer for a person to
-review and send; Comms never texts a customer on an app's behalf), `note`
+review and send; an action never texts a customer by itself), `note`
 (added to the thread as an internal note), `cards` (shown in the result) and
 `toast` (a one-line confirmation). Actions time out after 15 seconds.
+
+Throw `ActionInputError` when the person typed something that can't work ("Enter
+an amount, like 120"). They see the message, and the app isn't marked as failing.
+
+**Webhooks** bring things that happen at the vendor into the conversation:
+
+```ts
+webhooks: {
+  // Optional: return false while the admin has them switched off.
+  enabled: (ctx) => ctx.settings.orderUpdates === true,
+  // Register `url` with the vendor. Return { signingSecret } if the vendor picks its own.
+  async connect(ctx, { url, secret }) { … },
+  async disconnect(ctx) { … },
+  // Anyone can call the URL, so check the vendor's signature here.
+  verify: (ctx, req, secret) => …,
+  // Say what happened. Runs in the worker, and is retried if it throws.
+  async handle(ctx, req) {
+    return [{ dedupeKey: 'order:42:paid', key: 'order:42', emails: ['ada@acme.com'], text: 'Order #42 was paid' }];
+  },
+},
+```
+
+Each update finds its conversation by the `ref` an action stored, by an earlier
+update with the same `key`, or by `emails` and `phones`. Its `text` becomes a
+line in the timeline that only the team sees. An update with a `dedupeKey` Comms
+has seen before is dropped.
+
+An update can also carry a `reminder`: a text sent to the customer at a set
+time, visible and cancellable in the conversation until then. This is the only
+way an app texts a customer by itself, so keep it behind a setting that is off
+by default.
 
 ### 2a. Ship it remote (works with every Comms)
 
@@ -261,6 +301,11 @@ if (fromApps) system += `\n\nWhat connected apps know about this person:\n${from
 // Structured cards, per app.
 const lookups = await lookupContact(contactId);
 ```
+
+Incoming app webhooks arrive at `/api/apps/<installation>/webhook`
+(`inbound.ts`): the web app checks the signature and queues them, and the worker
+applies them. The worker also registers them again every 15 minutes if the
+public address changed or the last try failed.
 
 The MCP server exposes the same thing as the `lookup_customer` tool.
 

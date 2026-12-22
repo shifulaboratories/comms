@@ -9,7 +9,10 @@ import {
   type PluginManifest,
 } from '@comms/plugin-sdk';
 import {
+  busyTimes,
+  cancelReminder,
   codeCatalog,
+  connectAppWebhooks,
   createHookSubscription,
   createWebhookEndpoint,
   deleteHookSubscription,
@@ -17,6 +20,7 @@ import {
   sampleEvents,
   crmLinksForContact,
   deleteWebhookEndpoint,
+  disconnectAppWebhooks,
   getLoaded,
   installPlugin,
   listInstallations,
@@ -33,11 +37,15 @@ import {
   uninstallPlugin,
   updatePluginSettings,
   updateWebhookEndpoint,
+  webhookStatus,
   type AppLookup,
+  type BusyTimes,
   type WebhookEndpointView,
+  type WebhookStatus,
 } from '@comms/plugins';
 import { db } from '@/server/db';
 import {
+  assertMayMessageCustomers,
   requireDbUser,
   requirePermission,
   requirePermissionForRead,
@@ -85,6 +93,8 @@ export interface AppCatalogItem {
     lastError: string | null;
     lastErrorAt: string | null;
     lastSyncAt: string | null;
+    /** Null for apps that don't take webhooks, or have them off. */
+    webhook: WebhookStatus | null;
   } | null;
 }
 
@@ -93,6 +103,9 @@ export async function listApps(): Promise<AppCatalogItem[]> {
   await requirePermissionForRead('system.admin');
   const [catalog, installs] = await Promise.all([codeCatalog(), listInstallations()]);
   const byId = new Map(installs.map((i) => [i.pluginId, i]));
+  const hooks = new Map(
+    await Promise.all(installs.map(async (i) => [i.id, await webhookStatus(i.id)] as const)),
+  );
   const view = (i: (typeof installs)[number]) => {
     const s = publicSettings(i);
     return {
@@ -104,6 +117,7 @@ export async function listApps(): Promise<AppCatalogItem[]> {
       lastError: i.lastError,
       lastErrorAt: i.lastErrorAt?.toISOString() ?? null,
       lastSyncAt: i.lastSyncAt?.toISOString() ?? null,
+      webhook: hooks.get(i.id) ?? null,
     };
   };
   const items: AppCatalogItem[] = catalog.map((c) => {
@@ -122,6 +136,11 @@ export async function listApps(): Promise<AppCatalogItem[]> {
   return items;
 }
 
+/** Turning reminders on lets an app text customers by itself. */
+function guardReminders(settings: Record<string, unknown>) {
+  if (settings.remindBefore && settings.remindBefore !== 'off') assertMayMessageCustomers();
+}
+
 export async function installApp(input: {
   pluginId?: string;
   manifestUrl?: string;
@@ -129,6 +148,7 @@ export async function installApp(input: {
 }): Promise<ActionResult<{ installationId: string; signingSecret?: string }>> {
   const me = await requirePermission('system.admin');
   try {
+    guardReminders(input.settings);
     const res = input.manifestUrl
       ? await installPlugin(
           { manifestUrl: input.manifestUrl.trim(), settings: input.settings },
@@ -136,6 +156,7 @@ export async function installApp(input: {
         )
       : await installPlugin({ pluginId: input.pluginId ?? '', settings: input.settings }, me.id);
     if (!res.ok) return res;
+    await connectAppWebhooks(res.installation.id);
     await audit(me.id, 'app.install', res.installation.id, { pluginId: res.installation.pluginId });
     revalidate();
     return { ok: true, installationId: res.installation.id, signingSecret: res.signingSecret };
@@ -149,8 +170,10 @@ export async function saveAppSettings(
   settings: Record<string, unknown>,
 ): Promise<ActionResult> {
   const me = await requirePermission('system.admin');
+  guardReminders(settings);
   const res = await updatePluginSettings(installationId, settings);
   if (res.ok) {
+    await connectAppWebhooks(installationId);
     await audit(me.id, 'app.configure', installationId);
     revalidate();
   }
@@ -164,6 +187,11 @@ export async function setAppEnabled(
   const me = await requirePermission('system.admin');
   try {
     await setPluginEnabled(installationId, enabled);
+    if (enabled) await connectAppWebhooks(installationId);
+    else {
+      await disconnectAppWebhooks(installationId);
+      await cancelReminder(installationId);
+    }
     await audit(me.id, enabled ? 'app.enable' : 'app.disable', installationId);
     revalidate();
     return { ok: true };
@@ -175,6 +203,8 @@ export async function setAppEnabled(
 export async function uninstallApp(installationId: string): Promise<ActionResult> {
   const me = await requirePermission('system.admin');
   try {
+    await disconnectAppWebhooks(installationId);
+    await cancelReminder(installationId);
     await uninstallPlugin(installationId);
     await audit(me.id, 'app.uninstall', installationId);
     revalidate();
@@ -239,6 +269,22 @@ export async function getContactApps(
     lookups,
     links: links.map((l) => ({ pluginId: l.pluginId, externalId: l.externalId, url: l.url })),
   };
+}
+
+/** When the team is already booked, for "Offer times". */
+export async function getBusyTimes(from: string, to: string): Promise<BusyTimes> {
+  const me = await requireDbUser();
+  const start = Date.parse(from);
+  const end = Date.parse(to);
+  if (!(end > start) || end - start > 31 * 24 * 3600_000) {
+    return { connected: false, busy: [], error: 'Pick a range of up to a month.' };
+  }
+  const res = await busyTimes({
+    from: new Date(start).toISOString(),
+    to: new Date(end).toISOString(),
+    userEmail: me.email ?? null,
+  });
+  return res;
 }
 
 /** "Add to CRM" from the sidebar. */

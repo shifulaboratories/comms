@@ -370,6 +370,27 @@ describe('Slack', () => {
     ]);
   });
 
+  it('shows a line another app added, such as a booking, without passing it off as a reply', async () => {
+    await install();
+    await customerSays('Hi');
+    calls = [];
+    const [m] = await db
+      .insert(messages)
+      .values({
+        conversationId: conv.id,
+        direction: 'outbound',
+        authorType: 'system',
+        body: 'Booked: Intro call',
+        status: 'sent',
+        metadata: { app: 'calendly' },
+      })
+      .returning();
+    await realtime({ type: 'message.created', conversationId: conv.id, inboxId, messageId: m!.id });
+    const [line] = called('chat.postMessage');
+    expect(line).toMatchObject({ text: 'Booked: Intro call', thread_ts: await threadTs() });
+    expect(line!.username).toBeUndefined();
+  });
+
   it('does not open a thread for outbound messages, such as a campaign', async () => {
     await install();
     const [m] = await db

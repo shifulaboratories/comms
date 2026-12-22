@@ -111,6 +111,15 @@ export type IntegrationJob =
   | { type: 'chatMessage'; installationId: string; messageId: string; tries: number }
   /** Redraw a conversation's card in Slack or Teams. */
   | { type: 'chatRefresh'; installationId: string; conversationId: string }
+  /** A verified webhook from an app's vendor (Calendly, Stripe…), to turn into timeline lines. */
+  | {
+      type: 'appWebhook';
+      installationId: string;
+      headers: Record<string, string>;
+      body: string;
+    }
+  /** Re-register app webhooks whose address changed. */
+  | { type: 'appWebhooksEnsure' }
   /** Trim old delivery logs and expired app storage. */
   | { type: 'prune' };
 

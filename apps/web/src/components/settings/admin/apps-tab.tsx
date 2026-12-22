@@ -63,6 +63,9 @@ const CAPABILITY_LABEL: Record<string, string> = {
   lookup: 'Sidebar lookup',
   crm: 'CRM sync',
   events: 'Events',
+  actions: 'Reply actions',
+  webhooks: 'Live updates',
+  calendar: 'Calendar',
 };
 
 /**
@@ -305,6 +308,19 @@ function AppDialog({
 
         {installation && CHAT_APP_IDS.includes(manifest.id) && (
           <ChatPeopleList installationId={installation.id} />
+        )}
+
+        {installation?.webhook && (
+          <p
+            className={cn(
+              'text-[11.5px] leading-snug',
+              installation.webhook.connected ? 'text-muted-foreground' : 'text-warning',
+            )}
+          >
+            {installation.webhook.connected
+              ? 'Live updates are connected.'
+              : `Live updates aren’t connected. ${installation.webhook.error ?? 'Press Save to connect.'}`}
+          </p>
         )}
 
         {installation && manifest.capabilities.includes('crm') && (

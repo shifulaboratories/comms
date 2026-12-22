@@ -251,6 +251,14 @@ export async function mirrorOutbound(
       });
     } else if (fromHere) {
       await adapter.markSent?.(l.ctx, thread, fromHere.externalId);
+    } else if (row.authorType === 'system' && !row.metadata.autoReply) {
+      // A timeline line, such as a booking or an order from another app. Nobody
+      // said it to the customer, so it must not read as a reply.
+      await adapter.postReply(l.ctx, thread, {
+        author: 'Comms',
+        from: 'comms',
+        text: row.body ?? '',
+      });
     } else {
       const message = await messagePayload(messageId);
       if (!message) return 'gone';

@@ -7,6 +7,9 @@ import pipedrive from './pipedrive.js';
 import attio from './attio.js';
 import slack from './slack.js';
 import teams from './teams.js';
+import calendly from './calendly.js';
+import calcom from './calcom.js';
+import googleCalendar from './google-calendar.js';
 
 /**
  * Apps that ship with Comms. Shipping is not installing: each one stays
@@ -21,6 +24,21 @@ export const BUILTIN_PLUGINS: CommsPlugin[] = [
   attio,
   slack,
   teams,
+  calendly,
+  calcom,
+  googleCalendar,
 ] as unknown as CommsPlugin[];
 
-export { shopify, stripe, hubspot, salesforce, pipedrive, attio, slack, teams };
+export {
+  shopify,
+  stripe,
+  hubspot,
+  salesforce,
+  pipedrive,
+  attio,
+  slack,
+  teams,
+  calendly,
+  calcom,
+  googleCalendar,
+};

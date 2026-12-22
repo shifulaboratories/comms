@@ -21,6 +21,7 @@ import { getDb, eq, and, getRuntimeOverrides } from '@comms/db';
 import { messages, conversations, contacts, channelConnections } from '@comms/db';
 import { clientFor, routeConversation } from '../lib/connection.js';
 import { withChatLock } from '../lib/lock.js';
+import { appReminderHoldReason } from '@comms/plugins';
 import { campaignSendAllowed } from '../lib/campaigns.js';
 import { connectionProvider, loadMatrixConnection } from '../lib/matrix.js';
 import {
@@ -47,6 +48,14 @@ const TRANSIENT_PROBLEMS = new Set<ConnectionProblem>([
 
 /** How long to keep trying before admitting defeat. */
 const MAX_RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * When this message was first due. A message scheduled days ahead spends those
+ * days in the queue, and that wait must not count against its retry window.
+ */
+function dueSince(job: Job<OutboundJob>, msg: { scheduledFor: Date | null }): number {
+  return Math.max(job.timestamp ?? Date.now(), msg.scheduledFor?.getTime() ?? 0);
+}
 
 /**
  * Back off as the outage lengthens: responsive to a brief blip, gentle on a
@@ -129,6 +138,13 @@ export async function processOutbound(job: Job<OutboundJob>, token?: string): Pr
     return;
   }
 
+  // A booking reminder that is no longer true, or whose app was switched off.
+  const stale = await appReminderHoldReason(msg.metadata);
+  if (stale) {
+    await failMessage(msg.id, conv, `Reminder not sent: ${stale}.`);
+    return;
+  }
+
   // Bridged networks (WhatsApp, Signal, …) send through Matrix instead.
   if ((await connectionProvider(connectionId)) === 'matrix') {
     await sendViaMatrix(job, token, msg, conv);
@@ -162,7 +178,7 @@ export async function processOutbound(job: Job<OutboundJob>, token?: string): Pr
     const verdict = await checkUncertainSend(msg, conv, via, uncertain.at);
     if (verdict === 'sent') return;
     if (verdict === 'unknown') {
-      const elapsed = Date.now() - (job.timestamp ?? Date.now());
+      const elapsed = Date.now() - dueSince(job, msg);
       if (elapsed < MAX_RETRY_WINDOW_MS) {
         await job.moveToDelayed(Date.now() + retryDelayFor(elapsed), token);
         throw new DelayedError();
@@ -263,7 +279,7 @@ export async function processOutbound(job: Job<OutboundJob>, token?: string): Pr
   // conditions, not send failures — the message must survive them. Park it
   // and keep trying rather than burning five retries in the first minute.
   const diagnosis = lastTransient;
-  const elapsed = Date.now() - (job.timestamp ?? Date.now());
+  const elapsed = Date.now() - dueSince(job, msg);
   if (elapsed < MAX_RETRY_WINDOW_MS) {
     // Only while still 'sending': the Mac's echo may have confirmed the send
     // in the meantime, and parking it again would send it twice.
@@ -630,7 +646,7 @@ async function sendViaMatrix(
         messageId: msg.id,
       });
     } catch (err) {
-      const elapsed = Date.now() - (job.timestamp ?? Date.now());
+      const elapsed = Date.now() - dueSince(job, msg);
       const explained = describeMatrixError(err, connection.serverUrl);
       if (isTransientMatrixError(err) && elapsed < MAX_RETRY_WINDOW_MS) {
         await db
