@@ -1,6 +1,8 @@
 import { randomInt } from 'node:crypto';
 import {
+  ActionInputError,
   definePlugin,
+  type ActionRequest,
   type ActionResult,
   type Card,
   type InboundUpdate,
@@ -227,7 +229,7 @@ export default definePlugin<Settings>({
     actions: [
       {
         id: 'draft-order',
-        label: 'Shopify cart',
+        label: 'Create cart',
         description: 'Build a cart and insert its checkout link.',
         placement: 'composer',
         inputs: [
@@ -250,7 +252,7 @@ export default definePlugin<Settings>({
       },
       {
         id: 'discount-code',
-        label: 'Shopify discount',
+        label: 'Create discount code',
         description: 'Create a one-use discount code and insert it.',
         placement: 'composer',
         inputs: [
@@ -312,7 +314,7 @@ export default definePlugin<Settings>({
 
   async runAction(ctx, req) {
     if (req.actionId === 'draft-order') {
-      return draftOrder(ctx, req.input, req.subject, req.conversationId);
+      return draftOrder(ctx, req);
     }
     if (req.actionId === 'discount-code') return discountCode(ctx, req.input);
     throw new Error('Unknown action.');
@@ -475,21 +477,20 @@ function amountText(raw: unknown): string | null {
     .replace(/^[^\d.-]+/, '')
     .replace(/,(?=\d{3}(\D|$))/g, '');
   if (!text) return null;
-  if (!/^\d+(\.\d+)?$/.test(text)) throw new Error('Enter a price, like 49.50.');
+  if (!/^\d+(\.\d+)?$/.test(text)) throw new ActionInputError('Enter a price, like 49.50.');
   return text;
 }
 
 async function draftOrder(
   ctx: PluginContext<Settings>,
-  input: Record<string, unknown>,
-  subject: Subject | null,
-  conversationId: string,
+  req: ActionRequest,
 ): Promise<ActionResult> {
+  const { input, subject } = req;
   const item = str(input.item);
-  if (!item) throw new Error('Say which product.');
+  if (!item) throw new ActionInputError('Say which product.');
   const quantity = str(input.quantity) ? Number(input.quantity) : 1;
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999) {
-    throw new Error('Quantity has to be a whole number from 1.');
+    throw new ActionInputError('Quantity has to be a whole number from 1.');
   }
   const price = amountText(input.price);
   let line: Record<string, unknown>;
@@ -508,7 +509,8 @@ async function draftOrder(
     line = { variantId: await findVariant(ctx, item), quantity };
   }
 
-  const q = subject ? shopifyCustomerQuery(subject) : null;
+  const ref = await threadRef(ctx, req);
+  const q = shopifyCustomerQuery(subject);
   const customer = q
     ? (
         await gql<{ customers: { nodes: { id: string }[] } }>(
@@ -544,10 +546,10 @@ async function draftOrder(
       input: {
         lineItems: [line],
         tags: ['Comms'],
-        customAttributes: [{ key: REF_ATTRIBUTE, value: await threadRef(ctx, conversationId) }],
+        ...(ref ? { customAttributes: [{ key: REF_ATTRIBUTE, value: ref }] } : {}),
         ...(customer
           ? { purchasingEntity: { customerId: customer.id } }
-          : subject?.emails[0]
+          : subject.emails[0]
             ? { email: subject.emails[0] }
             : {}),
       },
@@ -591,9 +593,9 @@ async function findVariant(ctx: PluginContext<Settings>, item: string): Promise<
   const pick = exact.length === 1 ? exact[0] : found.length === 1 ? found[0] : null;
   if (pick) return pick.id;
   if (!found.length) {
-    throw new Error(`Nothing in your store matches “${item}”. Add a custom price to sell it anyway.`);
+    throw new ActionInputError(`Nothing in your store matches “${item}”. Add a custom price to sell it anyway.`);
   }
-  throw new Error(
+  throw new ActionInputError(
     `Several products match “${item}”: ${found.slice(0, 8).map((v) => label(v) + (v.sku ? ` (${v.sku})` : '')).join(', ')}. Use the SKU or the full name.`,
   );
 }
@@ -614,7 +616,7 @@ async function discountCode(
   let label: string;
   if (percent) {
     const n = Number(percent[1]);
-    if (n <= 0 || n > 100) throw new Error('A percentage has to be between 0 and 100.');
+    if (n <= 0 || n > 100) throw new ActionInputError('A percentage has to be between 0 and 100.');
     value = { percentage: n / 100 };
     label = `${n}% off`;
   } else {
@@ -624,7 +626,7 @@ async function discountCode(
     } catch {
       /* same message as an empty one */
     }
-    if (!amount || Number(amount) <= 0) throw new Error('Enter a discount, like 10% or 5.00.');
+    if (!amount || Number(amount) <= 0) throw new ActionInputError('Enter a discount, like 10% or 5.00.');
     const { shop } = await gql<{ shop: { currencyCode: string } }>(
       ctx,
       '{ shop { currencyCode } }',
@@ -635,7 +637,7 @@ async function discountCode(
   }
   const days = str(input.days) ? Number(input.days) : 30;
   if (!Number.isInteger(days) || days < 1 || days > 3650) {
-    throw new Error('Expiry has to be a whole number of days.');
+    throw new ActionInputError('Expiry has to be a whole number of days.');
   }
   const code = randomCode();
   const now = Date.now();

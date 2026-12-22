@@ -127,6 +127,9 @@ export function createRemoteHandler<S extends SettingsValues>(
         case 'crm.pullContacts':
           if (!plugin.crm?.pullContacts) return json({ error: 'not supported' }, 404);
           return json(await plugin.crm.pullContacts(ctx, body.cursor));
+        case 'action':
+          if (!plugin.runAction) return json({ error: 'actions not supported' }, 404);
+          return json(await plugin.runAction(ctx, body.request));
         default:
           return json({ error: 'Unknown request type' }, 400);
       }

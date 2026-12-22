@@ -1,8 +1,14 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { PluginContext, SettingField } from '@comms/plugin-sdk';
+import type { ActionRequest, PluginContext, SettingField } from '@comms/plugin-sdk';
 import { str } from './http.js';
 
 /** Pieces shared by the apps that hand out links and hear back about them. */
+
+/** Where a link was made, and by whom (they hear about it, like the assignee does). */
+export interface ThreadPointer {
+  conversationId: string;
+  userId: string | null;
+}
 
 const REF_TTL = 180 * 24 * 3600;
 export const refKey = (ref: string) => `ref:${ref}`;
@@ -12,9 +18,14 @@ export const refKey = (ref: string) => `ref:${ref}`;
  * rather than the conversation id because whoever opens the link can edit it:
  * a guessable value would let them write into somebody else's thread.
  */
-export async function threadRef(ctx: PluginContext, conversationId: string): Promise<string> {
+export async function threadRef(
+  ctx: PluginContext,
+  req: Pick<ActionRequest, 'conversationId' | 'user'>,
+): Promise<string | null> {
+  if (!req.conversationId) return null;
   const ref = randomBytes(9).toString('base64url');
-  await ctx.storage.set(refKey(ref), { conversationId }, REF_TTL);
+  await ctx.storage.set(refKey(ref), { conversationId: req.conversationId, userId: req.user?.id ?? null } satisfies ThreadPointer,
+    REF_TTL);
   return ref;
 }
 
@@ -138,8 +149,8 @@ export function reminderFor(
 }
 
 /** Add query parameters to a link, assuming https when it was typed without. */
-export function withQuery(link: string, params: Record<string, string>): string {
+export function withQuery(link: string, params: Record<string, string | null>): string {
   const u = new URL(/^https?:\/\//i.test(link) ? link : `https://${link}`);
-  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  for (const [k, v] of Object.entries(params)) if (v) u.searchParams.set(k, v);
   return u.toString();
 }

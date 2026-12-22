@@ -75,13 +75,19 @@ curl -X PATCH https://comms.example.com/api/v1/conversations/$ID \
 **Settings → API & MCP → Webhooks** (admins), or `POST /api/v1/webhooks`.
 Comms POSTs JSON to your URL for these events:
 
-| Event                  | When                                                                         |
-| ---------------------- | ---------------------------------------------------------------------------- |
-| `message.received`     | A customer sent a message                                                    |
-| `message.sent`         | A teammate, macro or the API sent one                                        |
-| `conversation.created` | A new conversation started                                                   |
-| `conversation.updated` | Status, priority, assignee or tags changed (`data.changes` has before/after) |
-| `conversation.closed`  | A conversation was closed                                                    |
+| Event                   | When                                                                         |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| `message.received`      | A customer sent a message                                                    |
+| `message.sent`          | A teammate, macro or the API sent one                                        |
+| `message.failed`        | An outbound message couldn't be delivered (`data.message.error` says why)    |
+| `note.created`          | A teammate added an internal note                                            |
+| `conversation.created`  | A new conversation started                                                   |
+| `conversation.updated`  | Status, priority, assignee or tags changed (`data.changes` has before/after) |
+| `conversation.closed`   | A conversation was closed                                                    |
+| `conversation.assigned` | The assignee changed (`data.changes.assignee`; `to` is null when unassigned) |
+| `conversation.tagged`   | Tags were added (`data.changes.tags.added` lists them)                       |
+| `contact.created`       | Comms met a new person (a first message, or someone you texted first)        |
+| `contact.updated`       | A teammate edited a contact's name, company, notes or fields                 |
 
 ```jsonc
 {
@@ -112,3 +118,22 @@ if (
 Failed deliveries (non-2xx, timeout after 10 s) retry with exponential backoff
 for about 40 minutes. After 25 consecutive failed events the endpoint is paused
 and shown as such; switching it back on resumes delivery.
+
+## Subscriptions for automation tools (REST hooks)
+
+Zapier, Make and n8n use instant triggers: they subscribe a URL when a Zap,
+scenario or workflow is switched on, and unsubscribe when it's switched off.
+Comms supports that directly, with an **admin's** API token (read-only is
+enough):
+
+| Route                                   | What it does                                                      |
+| --------------------------------------- | ----------------------------------------------------------------- |
+| `POST /api/v1/hooks`                    | `{ "url", "event" (or "events"), "source": "zapier" }` → `{ id }` |
+| `DELETE /api/v1/hooks/:id`              | Unsubscribe (only the token that subscribed can)                  |
+| `GET /api/v1/hooks`                     | The subscriptions this token made                                 |
+| `GET /api/v1/hooks/sample?event=<type>` | Up to three recent real events of that type, for field mapping    |
+
+A subscription is a webhook endpoint underneath: same signing, same retries,
+and it appears in **Settings → API & MCP → Webhooks** labelled with its tool.
+It is removed automatically when the receiver answers `410 Gone` (the Zap was
+deleted) or when the token that made it is revoked.

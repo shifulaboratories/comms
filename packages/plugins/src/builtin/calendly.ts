@@ -1,4 +1,4 @@
-import { definePlugin, type PluginContext } from '@comms/plugin-sdk';
+import { ActionInputError, definePlugin, type PluginContext } from '@comms/plugin-sdk';
 import { ApiError, requestJson, str } from './http.js';
 import {
   REMINDER_SETTINGS,
@@ -102,7 +102,7 @@ export default definePlugin<Settings>({
         label: 'Booking link',
         type: 'url',
         placeholder: 'https://calendly.com/acme/intro',
-        help: 'What “Booking link” inserts. Blank uses your Calendly page.',
+        help: 'What “Insert booking link” uses. Blank uses your Calendly page.',
       },
       {
         key: 'scope',
@@ -119,7 +119,7 @@ export default definePlugin<Settings>({
     actions: [
       {
         id: 'booking-link',
-        label: 'Calendly link',
+        label: 'Insert booking link',
         description: 'Insert a booking link. The booking shows up here.',
         placement: 'composer',
         inputs: [
@@ -140,7 +140,8 @@ export default definePlugin<Settings>({
     return { ok: true, message: `Connected as ${u.name}.` };
   },
 
-  async runAction(ctx, { conversationId, input }) {
+  async runAction(ctx, req) {
+    const { input } = req;
     const wanted = str(input.event).toLowerCase();
     const singleUse = input.singleUse === true || input.singleUse === 'true';
     let link = str(ctx.settings.link);
@@ -161,7 +162,7 @@ export default definePlugin<Settings>({
         : types.find((t) => bare(t.scheduling_url) === bare(link));
       if (!type) {
         const names = types.map((t) => t.name).join(', ') || 'none';
-        throw new Error(
+        throw new ActionInputError(
           wanted
             ? `No Calendly event type called “${str(input.event)}”. You have: ${names}.`
             : `A one-booking link needs an event type. You have: ${names}.`,
@@ -183,7 +184,7 @@ export default definePlugin<Settings>({
     return {
       insertText: withQuery(link || user!.scheduling_url, {
         utm_source: 'comms',
-        utm_content: await threadRef(ctx, conversationId),
+        utm_content: await threadRef(ctx, req),
       }),
     };
   },

@@ -112,7 +112,7 @@ export default definePlugin<Settings>({
         type: 'url',
         required: true,
         placeholder: 'https://cal.com/acme/intro',
-        help: 'What “Cal.com link” inserts.',
+        help: 'What “Insert booking link” uses.',
       },
       ...REMINDER_SETTINGS,
       {
@@ -126,7 +126,7 @@ export default definePlugin<Settings>({
     actions: [
       {
         id: 'booking-link',
-        label: 'Cal.com link',
+        label: 'Insert booking link',
         description: 'Insert a booking link. The booking shows up here.',
         placement: 'composer',
       },
@@ -138,11 +138,11 @@ export default definePlugin<Settings>({
     return { ok: true, message: `Connected as ${u.data.username || u.data.email}.` };
   },
 
-  async runAction(ctx, { conversationId }) {
+  async runAction(ctx, req) {
     const link = str(ctx.settings.link);
     if (!link) throw new Error('Add your booking link in Settings → Admin → Apps → Cal.com.');
     return {
-      insertText: withQuery(link, { 'metadata[comms]': await threadRef(ctx, conversationId) }),
+      insertText: withQuery(link, { 'metadata[comms]': await threadRef(ctx, req) }),
     };
   },
 

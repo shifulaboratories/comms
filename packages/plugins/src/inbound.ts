@@ -26,9 +26,10 @@ import {
   pluginStorage,
   resolveWebhookBaseUrl,
   sql,
+  users,
 } from '@comms/db';
 import type { InboundRequest, InboundUpdate } from '@comms/plugin-sdk';
-import { refKey } from './builtin/booking.js';
+import { refKey, type ThreadPointer } from './builtin/booking.js';
 import { matchContacts } from './crm.js';
 import { getLoaded, loadEnabled, recordError, type LoadedPlugin } from './store.js';
 
@@ -223,17 +224,22 @@ async function claim(installationId: string, key: string): Promise<boolean> {
 
 type Conversation = typeof conversations.$inferSelect;
 
-async function findConversation(l: LoadedPlugin, u: InboundUpdate): Promise<Conversation | null> {
+async function findConversation(
+  l: LoadedPlugin,
+  u: InboundUpdate,
+): Promise<{ conv: Conversation; userId: string | null } | null> {
   const db = getDb();
   for (const key of [
     ...(u.ref ? [refKey(u.ref)] : []),
     `thread:${u.key}`,
     ...(u.previousKey ? [`thread:${u.previousKey}`] : []),
   ]) {
-    const id = (await l.ctx.storage.get<{ conversationId: string }>(key))?.conversationId;
-    if (!id) continue;
-    const conv = await db.query.conversations.findFirst({ where: eq(conversations.id, id) });
-    if (conv) return conv;
+    const p = await l.ctx.storage.get<ThreadPointer>(key);
+    if (!p) continue;
+    const conv = await db.query.conversations.findFirst({
+      where: eq(conversations.id, p.conversationId),
+    });
+    if (conv) return { conv, userId: p.userId ?? null };
   }
   const contactIds = await matchContacts({
     externalId: '',
@@ -241,17 +247,16 @@ async function findConversation(l: LoadedPlugin, u: InboundUpdate): Promise<Conv
     phones: u.phones ?? [],
   });
   if (!contactIds.length) return null;
-  return (
-    (await db.query.conversations.findFirst({
-      where: and(inArray(conversations.contactId, contactIds), eq(conversations.isGroup, false)),
-      orderBy: [desc(sql`coalesce(${conversations.lastMessageAt}, ${conversations.createdAt})`)],
-    })) ?? null
-  );
+  const conv = await db.query.conversations.findFirst({
+    where: and(inArray(conversations.contactId, contactIds), eq(conversations.isGroup, false)),
+    orderBy: [desc(sql`coalesce(${conversations.lastMessageAt}, ${conversations.createdAt})`)],
+  });
+  return conv ? { conv, userId: null } : null;
 }
 
 /**
  * Show one update in its conversation, once: the timeline line, a nudge to
- * whoever owns the thread, and the reminder text if the app asked for one.
+ * whoever owns the thread or made the link, and the reminder text if the app asked for one.
  */
 export async function applyInboundUpdate(
   l: LoadedPlugin,
@@ -267,12 +272,14 @@ export async function applyInboundUpdate(
         if (key) await cancelReminder(installationId, key);
       }
     }
-    const conv = await findConversation(l, u);
-    if (!conv) {
+    const found = await findConversation(l, u);
+    if (!found) {
       log.info({ plugin: l.installation.pluginId }, 'no conversation for this update');
       return 'no-conversation';
     }
-    await l.ctx.storage.set(`thread:${u.key}`, { conversationId: conv.id }, THREAD_TTL);
+    const { conv, userId } = found;
+    const pointer: ThreadPointer = { conversationId: conv.id, userId };
+    await l.ctx.storage.set(`thread:${u.key}`, pointer, THREAD_TTL);
 
     // Before the line: if queueing fails, the retry hasn't already told the story.
     if (u.reminder) await scheduleReminder(l, conv, u.key, u.reminder);
@@ -287,15 +294,25 @@ export async function applyInboundUpdate(
         sentAt: new Date(),
         metadata: { app: l.installation.pluginId },
       });
-      if (conv.assigneeId) {
+      const people = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(
+          and(
+            inArray(users.id, [conv.assigneeId, userId].filter((id): id is string => !!id)),
+            eq(users.status, 'active'),
+          ),
+        );
+      for (const { id } of people) {
         await db.insert(notifications).values({
-          userId: conv.assigneeId,
+          userId: id,
           type: 'system',
           conversationId: conv.id,
           body: u.text.slice(0, 280),
         });
-        await publishEvent({ type: 'notification', userId: conv.assigneeId });
-      } else if (!conv.mutedAt) {
+        await publishEvent({ type: 'notification', userId: id });
+      }
+      if (!people.length && !conv.mutedAt) {
         // Nobody to tell in particular, so the row lights up for everyone.
         await db
           .update(conversations)

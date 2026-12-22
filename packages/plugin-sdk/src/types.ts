@@ -22,7 +22,7 @@ export type PluginCapability =
   | 'crm'
   /** Receive Comms events (new messages, status changes…). */
   | 'events'
-  /** Buttons an agent can press while replying (see `PluginAction`). */
+  /** Buttons in the composer or on a conversation that run the plugin's code ("Send payment link"). */
   | 'actions'
   /** Receive the vendor's own webhooks. Only for apps that run inside Comms. */
   | 'webhooks'
@@ -66,13 +66,74 @@ export interface PluginManifest {
   settings: SettingField[];
   /** Events the plugin wants (only with the `events` capability). */
   events?: CommsEventType[];
-  /** Buttons for agents (only with the `actions` capability). */
-  actions?: PluginAction[];
+  /** Buttons the plugin adds (only with the `actions` capability). */
+  actions?: PluginActionDefinition[];
   /**
    * For remote plugins: the HTTPS endpoint Comms POSTs to. Omit for plugins
    * that run inside Comms.
    */
   remote?: { url: string };
+}
+
+// ---- Actions ------------------------------------------------------------------------
+
+/**
+ * Where an action's button shows:
+ *  - `composer`: in the reply box's apps menu; the usual result is text to insert
+ *    ("Here's your payment link: …") that the teammate reviews before sending.
+ *  - `conversation`: in the conversation header's apps menu; the usual result is
+ *    a note on the thread or a toast ("Deal created in Pipedrive").
+ */
+export type ActionPlacement = 'composer' | 'conversation';
+
+export interface PluginActionDefinition {
+  /** Unique within the plugin: lowercase letters, digits and dashes. */
+  id: string;
+  /** Button label, a short verb phrase ("Send payment link"). */
+  label: string;
+  /** One sentence shown as the tooltip and to the AI. */
+  description?: string;
+  placement: ActionPlacement;
+  /**
+   * Fields the teammate fills in before it runs (amount, product…). Same
+   * shape as settings fields; `secret` is not allowed here.
+   */
+  inputs?: SettingField[];
+}
+
+/** What Comms passes to `runAction`. */
+export interface ActionRequest {
+  actionId: string;
+  /** The person in the conversation. */
+  subject: Subject;
+  conversationId: string | null;
+  /** The values typed into the action's `inputs`. */
+  input: SettingsValues;
+  /** The teammate who pressed the button. */
+  user: { id: string; name: string | null; email: string } | null;
+}
+
+/**
+ * What an action returns. Comms never sends a message to the customer on an
+ * action's behalf: `insertText` lands in the composer for a person to send.
+ */
+export interface ActionResult {
+  /** Text to put in the composer (composer actions). */
+  insertText?: string;
+  /** An internal note to add to the conversation. */
+  note?: string;
+  /** Cards to show in the result panel. */
+  cards?: Card[];
+  /** A short confirmation line ("Payment link created"). */
+  toast?: string;
+}
+
+/**
+ * Throw this from `runAction` when the teammate typed something that can't
+ * work. They see the message; the app isn't marked as broken over it.
+ */
+export class ActionInputError extends Error {
+  override readonly name = 'ActionInputError';
 }
 
 // ---- Who a lookup is about ------------------------------------------------------
@@ -192,9 +253,19 @@ export interface CrmSync {
 export const COMMS_EVENT_TYPES = [
   'message.received',
   'message.sent',
+  /** An outbound message could not be delivered. */
+  'message.failed',
   'conversation.created',
   'conversation.updated',
   'conversation.closed',
+  /** Someone was assigned (or the conversation was unassigned: `assignee` is null). */
+  'conversation.assigned',
+  /** One or more tags were added; `changes.tags.added` lists them. */
+  'conversation.tagged',
+  /** A teammate added an internal note. */
+  'note.created',
+  'contact.created',
+  'contact.updated',
 ] as const;
 
 export type CommsEventType = (typeof COMMS_EVENT_TYPES)[number];
@@ -233,6 +304,10 @@ export interface MessagePayload {
   sender: { id: string; name: string | null } | null;
   attachments: { id: string; filename: string | null; mimeType: string | null }[];
   createdAt: string;
+  /** Delivery status (sent, delivered, read, failed…). */
+  status?: string;
+  /** Why it failed (message.failed only). */
+  error?: string | null;
 }
 
 /**
@@ -248,37 +323,13 @@ export interface CommsEvent {
     conversation?: ConversationPayload;
     message?: MessagePayload;
     contact?: ContactPayload;
-    /** For conversation.updated: the fields that changed, with their previous values. */
-    changes?: Record<string, { from: unknown; to: unknown }>;
+    /**
+     * For conversation.updated/assigned/tagged and contact.updated: the fields
+     * that changed, with their previous values. conversation.tagged also has
+     * `changes.tags.added`.
+     */
+    changes?: Record<string, { from: unknown; to: unknown; added?: string[] }>;
   };
-}
-
-// ---- Actions ------------------------------------------------------------------------
-
-/** Something an agent can do from a conversation: insert a booking link, take a payment. */
-export interface PluginAction {
-  id: string;
-  label: string;
-  description?: string;
-  placement: 'composer' | 'conversation';
-  /** Asked for before it runs. */
-  inputs?: SettingField[];
-}
-
-export interface ActionRequest {
-  actionId: string;
-  subject: Subject | null;
-  conversationId: string;
-  input: Record<string, unknown>;
-}
-
-export interface ActionResult {
-  /** Put this in the reply box. Never sent on its own: the agent reads it first. */
-  insertText?: string;
-  /** Leave an internal note. */
-  note?: string;
-  cards?: Card[];
-  toast?: string;
 }
 
 // ---- Runtime context ---------------------------------------------------------------
@@ -385,8 +436,8 @@ export interface CommsPlugin<S extends SettingsValues = SettingsValues> {
   crm?: CrmSync;
   /** `events` capability. */
   onEvent?(ctx: PluginContext<S>, event: CommsEvent): Promise<void>;
-  /** `actions` capability. Throw an Error with a message the agent can act on. */
-  runAction?(ctx: PluginContext<S>, req: ActionRequest): Promise<ActionResult>;
+  /** `actions` capability: run one of `manifest.actions`. */
+  runAction?(ctx: PluginContext<S>, request: ActionRequest): Promise<ActionResult>;
   /** `webhooks` capability. */
   webhooks?: PluginWebhooks<S>;
   /** `calendar` capability: when nobody can take a meeting between `from` and `to`. */
@@ -414,4 +465,5 @@ export type RemoteRequest =
       externalId: string;
       log: ConversationLog;
     }
-  | { type: 'crm.pullContacts'; settings: SettingsValues; cursor: string | null };
+  | { type: 'crm.pullContacts'; settings: SettingsValues; cursor: string | null }
+  | { type: 'action'; settings: SettingsValues; request: ActionRequest };

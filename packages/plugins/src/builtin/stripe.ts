@@ -1,4 +1,4 @@
-import { definePlugin, type Card, type PluginContext, type Subject } from '@comms/plugin-sdk';
+import { ActionInputError, definePlugin, type Card, type PluginContext, type Subject } from '@comms/plugin-sdk';
 import { ApiError, humanize, money, requestJson, shortDate, str } from './http.js';
 import { parseBody, threadRef, verifyTimestamped } from './booking.js';
 
@@ -62,9 +62,9 @@ export function stripeAmount(raw: unknown, currency: string): number {
   const text = str(raw)
     .replace(/^[^\d.-]+/, '')
     .replace(/,(?=\d{3}(\D|$))/g, '');
-  if (!/^\d+(\.\d+)?$/.test(text)) throw new Error('Enter an amount, like 120 or 49.50.');
+  if (!/^\d+(\.\d+)?$/.test(text)) throw new ActionInputError('Enter an amount, like 120 or 49.50.');
   const units = Math.round(Number(text) * unitsPer(currency));
-  if (units <= 0) throw new Error('The amount has to be more than zero.');
+  if (units <= 0) throw new ActionInputError('The amount has to be more than zero.');
   // Stripe only takes three-decimal currencies rounded to the nearest ten.
   return THREE_DECIMAL.has(currency) ? Math.round(units / 10) * 10 : units;
 }
@@ -183,7 +183,7 @@ export default definePlugin<Settings>({
     actions: [
       {
         id: 'payment-link',
-        label: 'Payment link',
+        label: 'Create payment link',
         description: 'Create a Stripe link for an amount and put it in your reply.',
         placement: 'composer',
         inputs: [
@@ -294,14 +294,16 @@ export default definePlugin<Settings>({
     return { cards, summary };
   },
 
-  async runAction(ctx, { conversationId, input }) {
+  async runAction(ctx, req) {
+    const { input } = req;
     const currency = (str(ctx.settings.currency) || 'usd').toLowerCase();
     if (!/^[a-z]{3}$/.test(currency)) {
       throw new Error(`“${currency}” is not a currency code. Fix it in the Stripe app’s settings.`);
     }
     const amount = stripeAmount(input.amount, currency);
     const what = str(input.description).slice(0, 200);
-    if (!what) throw new Error('Say what the payment is for.');
+    if (!what) throw new ActionInputError('Say what the payment is for.');
+    const ref = await threadRef(ctx, req);
     const reusable = input.reusable === true || input.reusable === 'true';
     const price = await send<{ id: string }>(ctx, 'POST', '/prices', {
       currency,
@@ -312,7 +314,7 @@ export default definePlugin<Settings>({
       'line_items[0][price]': price.id,
       'line_items[0][quantity]': '1',
       // Copied by Stripe onto the checkout, which is how the payment finds its way back.
-      'metadata[comms_ref]': await threadRef(ctx, conversationId),
+      ...(ref ? { 'metadata[comms_ref]': ref } : {}),
       'metadata[comms_for]': what,
       ...(reusable ? {} : { 'restrictions[completed_sessions][limit]': '1' }),
     });
