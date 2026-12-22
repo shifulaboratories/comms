@@ -53,6 +53,9 @@ export const nav = [
       { slug: 'shopify', file: 'docs/shopify.md', title: 'Shopify' },
       { slug: 'hubspot', file: 'docs/hubspot.md', title: 'HubSpot' },
       { slug: 'attio', file: 'docs/attio.md', title: 'Attio' },
+      { slug: 'gohighlevel', file: 'docs/gohighlevel.md', title: 'GoHighLevel' },
+      { slug: 'zendesk', file: 'docs/zendesk.md', title: 'Zendesk' },
+      { slug: 'connect', file: 'docs/connect.md', title: 'Comms Connect' },
     ],
   },
   {

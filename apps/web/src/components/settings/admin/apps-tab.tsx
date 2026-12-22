@@ -38,6 +38,7 @@ import {
   uninstallApp,
   type AppCatalogItem,
 } from '@/server/actions/apps';
+import { ConnectPanel } from '@/components/settings/admin/connect-panel';
 import { CHAT_APP_IDS, ChatAppSetup, ChatPeopleList } from './chat-app-setup';
 import { cn } from '@/lib/utils';
 
@@ -639,6 +640,8 @@ export function AppsTab() {
           </CardContent>
         </Card>
       ))}
+
+      <ConnectPanel />
 
       <Card>
         <CardHeader>

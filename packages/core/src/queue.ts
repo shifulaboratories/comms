@@ -121,7 +121,13 @@ export type IntegrationJob =
   /** Re-register app webhooks whose address changed. */
   | { type: 'appWebhooksEnsure' }
   /** Trim old delivery logs and expired app storage. */
-  | { type: 'prune' };
+  | { type: 'prune' }
+  /** An event from an outside inbox (GoHighLevel, HubSpot, Zendesk); typed in @comms/connect. */
+  | { type: 'connectEvent'; event: unknown }
+  /** A message changed: mirror it to connected outside inboxes, or report how it went. */
+  | { type: 'connectMessage'; messageId: string }
+  /** Tell an outside inbox that a message it asked for was refused. */
+  | { type: 'connectReport'; linkId: string };
 
 // ---- Queue singletons -------------------------------------------------------
 

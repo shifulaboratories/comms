@@ -133,6 +133,8 @@ What makes Comms enterprise rather than a personal bridge.
 - ✅ **Apps (plugins)** — installable, off by default. Built-in Shopify, Stripe,
   HubSpot, Salesforce, Pipedrive and Attio; third parties build with `@comms/plugin-sdk`
   and install by URL (remote) or `COMMS_PLUGINS` (self-hosted). See docs/plugins.md
+- ✅ Outside inboxes — GoHighLevel, HubSpot and Zendesk read and send through Comms; optional
+  Comms Connect relay (`apps/relay`); first texts to strangers are rationed
 - ✅ CRM sync — HubSpot, Salesforce, Pipedrive, Attio: contacts both ways, closed conversations
   logged to the timeline. ⬜ Twenty
 - ⬜ Channel driver abstraction (WhatsApp, SMS/Twilio, Instagram, Telegram, email)

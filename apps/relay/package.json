@@ -1,0 +1,23 @@
+{
+  "name": "@comms/relay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Comms Connect: the optional relay that gives self-hosted Comms instances a shared OAuth redirect and webhook address.",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/server.js",
+    "register-hubspot-channel": "node dist/register-hubspot-channel.js"
+  },
+  "dependencies": {
+    "@comms/connect": "workspace:*",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "@types/pg": "^8.11.10",
+    "typescript": "^5.7.3"
+  }
+}

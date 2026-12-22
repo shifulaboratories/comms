@@ -97,3 +97,4 @@ export {
   type RunActionOutcome,
 } from './actions.js';
 export { processIntegrationJob, fanOut, type IntegrationJobLike } from './processor.js';
+export * from './connect/index.js';

@@ -15,12 +15,13 @@ import {
 import { getDb, closeDb, ensureAppSecret, eq, readStoredSettingsRow } from '@comms/db';
 import { channelConnections } from '@comms/db';
 import { isAiConfigured, isEmbeddingsConfigured } from '@comms/ai';
-import { processIntegrationJob, refreshActiveFlag } from '@comms/plugins';
+import { processIntegrationJob, refreshActiveFlag, refreshConnectFlag } from '@comms/plugins';
 import { processInbound } from './processors/inbound.js';
 import { processOutbound } from './processors/outbound.js';
 import { processAttachment } from './processors/attachments.js';
 import { processMaintenance } from './processors/maintenance.js';
 import { processAiJob } from './processors/ai.js';
+import { ConnectPoller } from './lib/connect-poller.js';
 import { MatrixSyncSupervisor } from './lib/matrix-sync.js';
 
 const log = logger.child({ service: 'worker' });
@@ -146,6 +147,7 @@ async function main() {
       // Apps: CRM → Comms contact changes every 15 minutes, log pruning daily.
       // `refreshActiveFlag` also re-arms the event-bus gate if Redis was flushed.
       if (await due('integrations', 15 * 60)) {
+        await refreshConnectFlag();
         if (await refreshActiveFlag()) {
           await enqueueIntegration({ type: 'crmPull' });
           await enqueueIntegration({ type: 'appWebhooksEnsure' });
@@ -207,12 +209,20 @@ async function main() {
   await matrixTick();
   const matrixInterval = setInterval(() => void matrixTick(), 15_000);
 
+  // Comms Connect. One database read a tick unless an admin has turned it on.
+  const connect = new ConnectPoller();
+  const connectTick = () =>
+    connect.tick().catch((err) => log.warn({ err: (err as Error).message }, 'connect tick failed'));
+  await connectTick();
+  const connectInterval = setInterval(() => void connectTick(), 15_000);
+
   const shutdown = async (signal: string) => {
     log.info({ signal }, 'shutting down worker');
     clearInterval(interval);
     clearInterval(settingsInterval);
     clearInterval(matrixInterval);
-    await matrix.stopAll();
+    clearInterval(connectInterval);
+    await Promise.all([matrix.stopAll(), connect.stop()]);
     await Promise.allSettled(workers.map((w) => w.close()));
     await closeDb();
     process.exit(0);

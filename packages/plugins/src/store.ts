@@ -31,6 +31,9 @@ import { fetchWithTimeout } from '@comms/plugin-sdk';
 import { codePlugin, fetchRemoteManifest, type PluginSource } from './registry.js';
 import { remotePlugin } from './remote-client.js';
 
+import { hubspotToken } from './connect/api.js';
+import { HUBSPOT_SIGN_IN } from './connect/store.js';
+
 const log = logger.child({ module: 'plugins' });
 
 /** Redis flag the event bus checks before queueing anything for integrations. */
@@ -171,6 +174,9 @@ export async function loadInstallation(row: PluginInstallation): Promise<LoadedP
     return null;
   }
   const settings = { ...(row.settings as SettingsValues), ...readSecrets(row) } as SettingsValues;
+  // Signed in to HubSpot through Comms Connect: use that sign-in's live token.
+  if (row.pluginId === 'hubspot' && settings.accessToken === HUBSPOT_SIGN_IN)
+    settings.accessToken = await hubspotToken();
   const pluginLog = logger.child({ plugin: row.pluginId });
   return {
     installation: row,

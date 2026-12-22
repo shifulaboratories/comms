@@ -28,6 +28,9 @@ export async function publishEvent(event: RealtimeEvent): Promise<void> {
   if (INTEGRATION_EVENTS.has(event.type)) {
     await forwardToIntegrations(event).catch(() => {});
   }
+  if (event.type === 'message.created' || event.type === 'message.updated') {
+    await forwardToConnect(event.messageId).catch(() => {});
+  }
 }
 
 // ---- Apps & webhooks ------------------------------------------------------------
@@ -62,6 +65,38 @@ async function forwardToIntegrations(event: RealtimeEvent | ContactSignal): Prom
   if (!(await integrationsActive())) return;
   await enqueueIntegration({ type: 'realtime', event, at: Date.now() });
 }
+
+/** Set by @comms/plugins while an outside inbox (GoHighLevel, HubSpot, Zendesk) is switched on. */
+const CONNECT_ACTIVE_KEY = 'comms:connect:active';
+
+let connectCache: { value: boolean; at: number } | null = null;
+
+export async function setConnectActive(active: boolean): Promise<void> {
+  connectCache = { value: active, at: Date.now() }; // this process needn't wait to notice
+  if (active) await getRedis().set(CONNECT_ACTIVE_KEY, '1');
+  else await getRedis().del(CONNECT_ACTIVE_KEY);
+}
+
+/** Same bargain as `forwardToIntegrations`: nothing is queued until an admin connects one. */
+async function forwardToConnect(messageId: string): Promise<void> {
+  if (!connectCache || Date.now() - connectCache.at >= 10_000) {
+    const value = (await getRedis().get(CONNECT_ACTIVE_KEY)) === '1';
+    connectCache = { value, at: Date.now() };
+  }
+  if (!connectCache.value) return;
+  await enqueueIntegration({ type: 'connectMessage', messageId }, CONNECT_JOB_OPTS);
+}
+
+/**
+ * The pause lets a new message settle (who is this, is it a one-time code?)
+ * before it is copied anywhere; the retries cover about ten minutes of an
+ * outside service being down.
+ */
+export const CONNECT_JOB_OPTS = {
+  delay: 3000,
+  attempts: 7,
+  backoff: { type: 'exponential' as const, delay: 5000 },
+};
 
 /** A contact change, forwarded to apps and webhooks only (browsers don't need it). */
 export type ContactSignal = { type: 'contact.created' | 'contact.updated'; contactId: string };

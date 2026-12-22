@@ -49,13 +49,27 @@ export async function startFakeBlueBubbles(opts = {}) {
 
   const server = http.createServer((req, res) => {
     let raw = '';
+    req.setEncoding('latin1'); // uploads are binary
     req.on('data', (c) => (raw += c));
     req.on('end', () => {
       const url = new URL(req.url ?? '/', 'http://bb');
       if (url.searchParams.get('password') !== password) return reply(res, null, 401);
       const path = url.pathname.replace(/^\/api\/v1\//, '');
-      const body = raw ? JSON.parse(raw) : {};
       const m = req.method;
+      if (path === 'message/attachment') {
+        const field = (/** @type {string} */ name) =>
+          new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)`).exec(raw)?.[1];
+        const addr = String(field('chatGuid')).split(';').pop() ?? '';
+        const msg = message({ addr, text: '', fromMe: true, tempGuid: field('tempGuid') });
+        sent.push({
+          chatGuid: field('chatGuid'),
+          tempGuid: field('tempGuid'),
+          fileName: /filename="([^"]*)"/.exec(raw)?.[1],
+        });
+        history.push(msg);
+        return reply(res, msg);
+      }
+      const body = raw ? JSON.parse(Buffer.from(raw, 'latin1').toString('utf8')) : {};
 
       if (path === 'ping') return reply(res, 'pong');
       if (path === 'server/info') {
@@ -82,6 +96,24 @@ export async function startFakeBlueBubbles(opts = {}) {
         sent.push(body);
         history.push(msg);
         return reply(res, msg);
+      }
+      if (path === 'chat/new') {
+        const addr = String(body.addresses[0]);
+        // Numbers ending in 404 have no iMessage.
+        if (addr.endsWith('404')) {
+          res.writeHead(500, { 'content-type': 'application/json' });
+          return res.end(
+            JSON.stringify({
+              status: 500,
+              message: 'Message Send Error',
+              error: { type: 'iMessage Error', error: 'Failed to create chat' },
+            }),
+          );
+        }
+        const msg = message({ addr, text: body.message, fromMe: true, tempGuid: body.tempGuid });
+        sent.push({ ...body, chatGuid: chat(addr).guid, newChat: true });
+        history.push(msg);
+        return reply(res, { ...chat(addr), lastMessage: msg });
       }
       if (path === 'chat/query') {
         const addrs = [...new Set(history.map((h) => h.handle.address))];
