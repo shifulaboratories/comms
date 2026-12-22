@@ -106,7 +106,7 @@ export const useCases: UseCase[] = [
       },
       {
         h: 'Your CRM stays in sync',
-        p: 'Built-in HubSpot, Salesforce and Pipedrive apps show the contact and their deals beside the conversation and log the thread back to the CRM.',
+        p: 'Built-in HubSpot, Salesforce, Pipedrive and Attio apps show the contact and their deals beside the conversation and log the thread back to the CRM.',
       },
     ],
     example: [
@@ -121,7 +121,7 @@ export const useCases: UseCase[] = [
       },
       {
         q: 'Does it work with our CRM?',
-        a: 'HubSpot, Salesforce and Pipedrive are built in: contacts are matched or created and conversations are logged to their timeline. Anything else with an API can be connected through webhooks or the REST API.',
+        a: 'HubSpot, Salesforce, Pipedrive and Attio are built in: contacts are matched or created and conversations are logged to their timeline. Anything else with an API can be connected through webhooks or the REST API.',
       },
       setupFaq,
       outboundFaq,
@@ -262,7 +262,7 @@ export const useCases: UseCase[] = [
     audience: 'Sales teams',
     title: 'iMessage for sales teams: blue-bubble texting with CRM sync',
     description:
-      'Reach warm leads where they already talk: iMessage. Comms gives your sales team a shared inbox on your own number with HubSpot, Salesforce and Pipedrive built in.',
+      'Reach warm leads where they already talk: iMessage. Comms gives your sales team a shared inbox on your own number with HubSpot, Salesforce, Pipedrive and Attio built in.',
     keywords: [
       'imessage for sales',
       'sales texting platform',
@@ -289,7 +289,7 @@ export const useCases: UseCase[] = [
     workflow: [
       {
         h: 'CRM beside every conversation',
-        p: 'HubSpot, Salesforce and Pipedrive apps show the contact, company and open deals next to the thread, and log the conversation back.',
+        p: 'HubSpot, Salesforce, Pipedrive and Attio apps show the contact, company and open deals next to the thread, and log the conversation back.',
       },
       {
         h: 'Shared coverage',
@@ -316,7 +316,7 @@ export const useCases: UseCase[] = [
       },
       {
         q: 'Which CRMs are supported?',
-        a: 'HubSpot, Salesforce and Pipedrive have built-in apps. Shopify and Stripe apps show orders and payments. Anything else connects through webhooks, the REST API or MCP.',
+        a: 'HubSpot, Salesforce, Pipedrive and Attio have built-in apps. Shopify and Stripe apps show orders and payments. Anything else connects through webhooks, the REST API or MCP.',
       },
       setupFaq,
     ],

@@ -12,7 +12,7 @@ const log = logger.child({ module: 'plugins' });
 /**
  * Where plugin code comes from:
  *
- *  - builtin: ships in this package (Shopify, Stripe, HubSpot, Salesforce, Pipedrive);
+ *  - builtin: ships in this package (Shopify, Stripe, HubSpot, Salesforce, Pipedrive, Attio);
  *  - package: self-hosters list npm packages or file paths in COMMS_PLUGINS
  *    (comma-separated) and Comms imports them at boot;
  *  - remote: installed by manifest URL from the admin panel, runs on the

@@ -26,7 +26,7 @@ export const APP_TOOLS: ToolDefinition[] = [
     name: 'lookup_customer',
     title: 'Look up the customer in connected apps',
     description:
-      'What the team’s connected apps (Shopify, Stripe, HubSpot, Salesforce, Pipedrive or custom apps) know about the person in a conversation: orders, subscriptions, payments, deals, CRM record links. Use it before answering questions about an order, a charge or an account. Returns an empty list when no app is installed or nothing matched.',
+      'What the team’s connected apps (Shopify, Stripe, HubSpot, Salesforce, Pipedrive, Attio or custom apps) know about the person in a conversation: orders, subscriptions, payments, deals, CRM record links. Use it before answering questions about an order, a charge or an account. Returns an empty list when no app is installed or nothing matched.',
     inputSchema: {
       type: 'object',
       properties: {

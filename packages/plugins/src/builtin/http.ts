@@ -98,12 +98,20 @@ export function splitName(name: string | null | undefined): { first: string; las
   return { first: parts.slice(0, -1).join(' '), last: parts[parts.length - 1]! };
 }
 
+const CHANNEL_NAMES: Record<string, string> = {
+  imessage: 'iMessage',
+  sms: 'SMS',
+  whatsapp: 'WhatsApp',
+  linkedin: 'LinkedIn',
+};
+
 /** Render a conversation log as plain text for a CRM note body. */
 export function transcript(
   log: {
     subject: string;
     url: string | null;
     number: number | null;
+    channel?: string;
     messages: { at: string; direction: string; author: string; text: string }[];
   },
   max = 60,
@@ -112,10 +120,19 @@ export function transcript(
     const who = m.direction === 'note' ? `${m.author} (internal note)` : m.author;
     return `[${m.at.slice(0, 16).replace('T', ' ')}] ${who}: ${m.text}`;
   });
-  const head = `iMessage conversation${log.number ? ` #${log.number}` : ''}: ${log.subject}`;
+  const head = `${CHANNEL_NAMES[log.channel ?? 'imessage'] ?? humanize(log.channel)} conversation${log.number ? ` #${log.number}` : ''}: ${log.subject}`;
   return [head, log.url ? `Open in Comms: ${log.url}` : null, '', ...lines]
     .filter((l) => l !== null)
     .join('\n');
+}
+
+/** Plain text as the HTML a CRM's rich-text field expects, with anything a customer typed inert. */
+export function textToHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\n/g, '<br>');
 }
 
 export function str(v: unknown): string {

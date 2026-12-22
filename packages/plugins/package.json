@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Comms apps runtime: the plugin registry, built-in apps (Shopify, Stripe, HubSpot, Salesforce, Pipedrive), CRM sync and outbound webhooks.",
+  "description": "Comms apps runtime: the plugin registry, built-in apps (Shopify, Stripe, HubSpot, Salesforce, Pipedrive, Attio), CRM sync and outbound webhooks.",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

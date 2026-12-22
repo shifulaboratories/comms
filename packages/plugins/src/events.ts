@@ -196,11 +196,18 @@ export async function conversationLog(conversationId: string) {
   const db = getDb();
   const conversation = await conversationPayload(conversationId);
   if (!conversation) return null;
+  const [thread] = await db
+    .select({ channel: conversations.channelType })
+    .from(conversations)
+    .where(eq(conversations.id, conversationId))
+    .limit(1);
   const rows = await db
     .select({
       body: messages.body,
       direction: messages.direction,
       isPrivateNote: messages.isPrivateNote,
+      authorType: messages.authorType,
+      metadata: messages.metadata,
       reactionType: messages.reactionType,
       createdAt: messages.createdAt,
       authorName: users.name,
@@ -212,6 +219,9 @@ export async function conversationLog(conversationId: string) {
   const contactName = conversation.contact?.name ?? conversation.contact?.phones[0] ?? 'Customer';
   const msgs = rows
     .filter((r) => !r.reactionType && r.body?.trim())
+    // Timeline lines ("Jane marked the ticket as closed") are stored as system
+    // messages; nobody said them. Automatic replies are too, but those were texted.
+    .filter((r) => r.authorType !== 'system' || Boolean(r.metadata?.autoReply))
     .map((r) => ({
       at: r.createdAt.toISOString(),
       direction: (r.isPrivateNote ? 'note' : r.direction) as 'inbound' | 'outbound' | 'note',
@@ -226,6 +236,7 @@ export async function conversationLog(conversationId: string) {
       subject: conversation.title || contactName,
       status: conversation.status,
       url: conversation.url,
+      channel: thread?.channel,
       startedAt: msgs[0]?.at ?? conversation.createdAt,
       endedAt: msgs[msgs.length - 1]?.at ?? new Date().toISOString(),
       messages: msgs,
