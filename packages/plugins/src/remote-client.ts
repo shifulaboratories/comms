@@ -60,6 +60,9 @@ export function remotePlugin(
           await send({ type: 'event', settings: ctx.settings, event });
         }
       : undefined,
+    runAction: caps.includes('actions')
+      ? (ctx, request) => send({ type: 'action', settings: ctx.settings, request })
+      : undefined,
     crm: caps.includes('crm')
       ? {
           upsertContact: (ctx, subject) =>

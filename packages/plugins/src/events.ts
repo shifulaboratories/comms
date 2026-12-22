@@ -3,10 +3,13 @@ import {
   and,
   asc,
   attachments,
+  contacts,
   conversationTags,
   conversations,
+  desc,
   eq,
   getDb,
+  isNotNull,
   messages,
   tags,
   users,
@@ -25,7 +28,9 @@ export type ForwardedRealtime =
   | { type: 'message.created'; conversationId: string; messageId: string }
   | { type: 'conversation.created'; conversationId: string }
   | { type: 'conversation.updated'; conversationId: string }
-  | { type: string; conversationId?: string; messageId?: string };
+  | { type: 'message.updated'; conversationId: string; messageId: string }
+  | { type: 'contact.created' | 'contact.updated'; contactId: string }
+  | { type: string; conversationId?: string; messageId?: string; contactId?: string };
 
 function appUrl(): string | null {
   try {
@@ -104,6 +109,8 @@ export async function messagePayload(
     sender: sender ?? null,
     attachments: atts,
     createdAt: m.createdAt.toISOString(),
+    status: m.status,
+    ...(m.status === 'failed' ? { error: m.error ?? null } : {}),
     isNote: m.isPrivateNote,
     isReaction: Boolean(m.reactionType),
   };
@@ -131,6 +138,42 @@ export function diffFingerprints(
 
 const FP_TTL = 60 * 24 * 3600;
 const fpKey = (id: string) => `comms:integrations:conv:${id}`;
+const failedKey = (id: string) => `comms:integrations:failed:${id}`;
+
+/** conversation.updated plus the narrower events its changes imply. */
+export function eventsForChanges(
+  conversation: ConversationPayload,
+  changes: Record<string, { from: unknown; to: unknown }>,
+  at: Date,
+): CommsEvent[] {
+  const out = [newEvent('conversation.updated', { conversation, changes }, at)];
+  if (changes.status && conversation.status === 'closed') {
+    out.push(newEvent('conversation.closed', { conversation, changes }, at));
+  }
+  if (changes.assignee) {
+    out.push(
+      newEvent(
+        'conversation.assigned',
+        { conversation, changes: { assignee: changes.assignee } },
+        at,
+      ),
+    );
+  }
+  if (changes.tags) {
+    const before = new Set((changes.tags.from as string[]) ?? []);
+    const added = ((changes.tags.to as string[]) ?? []).filter((t) => !before.has(t));
+    if (added.length) {
+      out.push(
+        newEvent(
+          'conversation.tagged',
+          { conversation, changes: { tags: { ...changes.tags, added } } },
+          at,
+        ),
+      );
+    }
+  }
+  return out;
+}
 
 /**
  * Turn one internal realtime event into zero or more public events.
@@ -145,7 +188,7 @@ export async function toPublicEvents(
 ): Promise<CommsEvent[]> {
   if (rt.type === 'message.created' && rt.messageId) {
     const msg = await messagePayload(rt.messageId);
-    if (!msg || msg.isNote || msg.isReaction) return [];
+    if (!msg || msg.isReaction) return [];
     const conversation = await conversationPayload(msg.conversationId);
     if (!conversation) return [];
     // Start tracking the conversation here too, or the first status change after
@@ -153,7 +196,8 @@ export async function toPublicEvents(
     await getRedis()
       .set(fpKey(conversation.id), JSON.stringify(fingerprint(conversation)), 'EX', FP_TTL, 'NX')
       .catch(() => {});
-    const { isNote: _n, isReaction: _r, ...message } = msg;
+    const { isNote, isReaction: _r, ...message } = msg;
+    if (isNote) return [newEvent('note.created', { conversation, message }, at)];
     return [
       newEvent(
         message.direction === 'inbound' ? 'message.received' : 'message.sent',
@@ -161,6 +205,32 @@ export async function toPublicEvents(
         at,
       ),
     ];
+  }
+
+  if (rt.type === 'message.updated' && rt.messageId) {
+    // Fires for every delivered/read tick; only failures become public, once each.
+    const [row] = await getDb()
+      .select({ status: messages.status, isNote: messages.isPrivateNote })
+      .from(messages)
+      .where(eq(messages.id, rt.messageId))
+      .limit(1);
+    if (!row || row.status !== 'failed' || row.isNote) return [];
+    const first = await getRedis()
+      .set(failedKey(rt.messageId), '1', 'EX', FP_TTL, 'NX')
+      .catch(() => 'OK');
+    if (first !== 'OK') return [];
+    const msg = await messagePayload(rt.messageId);
+    if (!msg || msg.direction !== 'outbound') return [];
+    const conversation = await conversationPayload(msg.conversationId);
+    if (!conversation) return [];
+    const { isNote: _n, isReaction: _r, ...message } = msg;
+    return [newEvent('message.failed', { conversation, message }, at)];
+  }
+
+  if ((rt.type === 'contact.created' || rt.type === 'contact.updated') && rt.contactId) {
+    const contact = await contactPayload(rt.contactId);
+    if (!contact) return [];
+    return [newEvent(rt.type, { contact }, at)];
   }
 
   if (
@@ -181,11 +251,7 @@ export async function toPublicEvents(
     if (!prevRaw) return [];
     const changes = diffFingerprints(JSON.parse(prevRaw) as Fingerprint, next);
     if (!Object.keys(changes).length) return [];
-    const out = [newEvent('conversation.updated', { conversation, changes }, at)];
-    if (changes.status && conversation.status === 'closed') {
-      out.push(newEvent('conversation.closed', { conversation, changes }, at));
-    }
-    return out;
+    return eventsForChanges(conversation, changes, at);
   }
   return [];
 }
@@ -247,4 +313,137 @@ export async function conversationLog(conversationId: string) {
       messages: msgs,
     },
   };
+}
+
+/**
+ * Up to `limit` realistic events of one type, built from recent data — the
+ * "sample" automation tools show while someone maps fields (Zapier's
+ * performList, Make's and n8n's test step). Falls back to a made-up example
+ * on an empty workspace so field mapping still works.
+ */
+export async function sampleEvents(type: CommsEventType, limit = 3): Promise<CommsEvent[]> {
+  const db = getDb();
+  const at = new Date();
+  const out: CommsEvent[] = [];
+  if (type.startsWith('message.') || type === 'note.created') {
+    const where =
+      type === 'message.received'
+        ? and(eq(messages.direction, 'inbound'), eq(messages.isPrivateNote, false))
+        : type === 'message.sent'
+          ? and(eq(messages.direction, 'outbound'), eq(messages.isPrivateNote, false))
+          : type === 'message.failed'
+            ? and(eq(messages.status, 'failed'), eq(messages.isPrivateNote, false))
+            : eq(messages.isPrivateNote, true);
+    const rows = await db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(where)
+      .orderBy(desc(messages.createdAt))
+      .limit(limit);
+    for (const r of rows) {
+      const msg = await messagePayload(r.id);
+      if (!msg || msg.isReaction) continue;
+      const conversation = await conversationPayload(msg.conversationId);
+      if (!conversation) continue;
+      const { isNote: _n, isReaction: _r, ...message } = msg;
+      out.push(newEvent(type, { conversation, message }, new Date(message.createdAt)));
+    }
+  } else if (type.startsWith('contact.')) {
+    const rows = await db
+      .select({ id: contacts.id })
+      .from(contacts)
+      .orderBy(desc(contacts.createdAt))
+      .limit(limit);
+    for (const r of rows) {
+      const contact = await contactPayload(r.id);
+      if (contact) out.push(newEvent(type, { contact }, at));
+    }
+  } else {
+    const rows = await db
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(
+        type === 'conversation.closed'
+          ? eq(conversations.status, 'closed')
+          : type === 'conversation.assigned'
+            ? isNotNull(conversations.assigneeId)
+            : undefined,
+      )
+      .orderBy(desc(conversations.lastMessageAt))
+      .limit(limit);
+    for (const r of rows) {
+      const conversation = await conversationPayload(r.id);
+      if (!conversation) continue;
+      const changes: CommsEvent['data']['changes'] =
+        type === 'conversation.assigned'
+          ? { assignee: { from: null, to: conversation.assignee?.id ?? null } }
+          : type === 'conversation.tagged'
+            ? { tags: { from: [], to: conversation.tags, added: conversation.tags } }
+            : type === 'conversation.closed' || type === 'conversation.updated'
+              ? { status: { from: 'open', to: conversation.status } }
+              : undefined;
+      out.push(newEvent(type, { conversation, ...(changes ? { changes } : {}) }, at));
+    }
+  }
+  return out.length ? out : [exampleEvent(type, at)];
+}
+
+/** A made-up event of the given type, for empty workspaces and docs. */
+export function exampleEvent(type: CommsEventType, at = new Date()): CommsEvent {
+  const iso = at.toISOString();
+  const contact = {
+    id: 'ctc_example',
+    name: 'Jamie Rivera',
+    company: 'Fern & Co.',
+    emails: ['jamie@example.com'],
+    phones: ['+15555550123'],
+    attributes: {},
+  };
+  const conversation = {
+    id: 'cnv_example',
+    number: 1042,
+    url: null,
+    status: type === 'conversation.closed' ? 'closed' : 'open',
+    priority: 'normal',
+    inboxId: 'inb_example',
+    isGroup: false,
+    title: null,
+    assignee:
+      type === 'conversation.assigned'
+        ? { id: 'usr_example', name: 'Alex Kim', email: 'alex@example.com' }
+        : null,
+    tags: type === 'conversation.tagged' ? ['vip'] : [],
+    contact,
+    createdAt: iso,
+    lastMessageAt: iso,
+  };
+  const outbound = type === 'message.sent' || type === 'message.failed' || type === 'note.created';
+  const message = {
+    id: 'msg_example',
+    conversationId: conversation.id,
+    direction: (outbound ? 'outbound' : 'inbound') as 'inbound' | 'outbound',
+    text:
+      type === 'note.created'
+        ? 'Called them back, they want the blue one.'
+        : outbound
+          ? 'Your order shipped today!'
+          : 'Hi, is my order on the way?',
+    sender: outbound ? { id: 'usr_example', name: 'Alex Kim' } : null,
+    attachments: [],
+    createdAt: iso,
+    status: type === 'message.failed' ? 'failed' : outbound ? 'delivered' : 'received',
+    ...(type === 'message.failed' ? { error: 'Not registered with iMessage.' } : {}),
+  };
+  const data: CommsEvent['data'] = type.startsWith('contact.')
+    ? { contact }
+    : type.startsWith('message.') || type === 'note.created'
+      ? { conversation, message }
+      : type === 'conversation.assigned'
+        ? { conversation, changes: { assignee: { from: null, to: 'usr_example' } } }
+        : type === 'conversation.tagged'
+          ? { conversation, changes: { tags: { from: [], to: ['vip'], added: ['vip'] } } }
+          : type === 'conversation.created'
+            ? { conversation }
+            : { conversation, changes: { status: { from: 'open', to: conversation.status } } };
+  return { id: 'evt_example', type, createdAt: iso, data };
 }

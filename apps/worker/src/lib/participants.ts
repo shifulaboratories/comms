@@ -1,16 +1,12 @@
 import { getDb, eq, and, isNull, sql } from '@comms/db';
-import {
-  contacts,
-  contactIdentities,
-  conversations,
-  conversationParticipants,
-} from '@comms/db';
+import { contacts, contactIdentities, conversations, conversationParticipants } from '@comms/db';
 import {
   type BBChat,
   type BBHandle,
   addressFromChatGuid,
   normalizeAddress,
   logger,
+  signalContactChange,
 } from '@comms/core';
 
 const log = logger.child({ module: 'participants' });
@@ -50,7 +46,10 @@ export async function resolveContact(
     .onConflictDoNothing()
     .returning({ id: contactIdentities.id });
 
-  if (identity) return { contactId: contact.id, identityId: identity.id };
+  if (identity) {
+    await signalContactChange(contact.id, 'created');
+    return { contactId: contact.id, identityId: identity.id };
+  }
 
   // Lost a race — another worker inserted the same identity. Read it back.
   const raced = await db.query.contactIdentities.findFirst({

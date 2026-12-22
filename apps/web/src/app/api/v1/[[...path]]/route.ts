@@ -15,6 +15,10 @@ import {
 import {
   createWebhook,
   deleteWebhook,
+  hookSamples,
+  listHooks,
+  subscribeHook,
+  unsubscribeHook,
   listWebhooks,
   rotateWebhook,
   testWebhook,
@@ -108,6 +112,39 @@ async function handle(req: Request, ctx: { params: Promise<{ path?: string[] }> 
   const { route, params } = match;
   return runAsUser(auth.actor, async () => {
     try {
+      if (route.hook) {
+        const tokenId = auth.actor.tokenId;
+        if (!tokenId) return error(403, 'Subscriptions need an API token or connected app.');
+        switch (route.hook) {
+          case 'list':
+            return json({ hooks: await listHooks(tokenId) });
+          case 'subscribe': {
+            const events =
+              typeof body.event === 'string'
+                ? [body.event]
+                : Array.isArray(body.events)
+                  ? body.events.map(String)
+                  : [];
+            const r = await subscribeHook({
+              url: String(body.url ?? body.target_url ?? body.hookUrl ?? ''),
+              events,
+              source: typeof body.source === 'string' ? body.source : null,
+              ownerTokenId: tokenId,
+            });
+            return r.ok
+              ? json({ id: r.endpoint.id, hook: r.endpoint, secret: r.secret }, 201)
+              : error(400, r.error);
+          }
+          case 'unsubscribe': {
+            const r = await unsubscribeHook(params.hookId ?? '', tokenId);
+            return r.ok ? json(null, 204) : error(404, r.error);
+          }
+          case 'sample': {
+            const r = await hookSamples(url.searchParams.get('event') ?? '');
+            return r.ok ? json(r.events) : error(400, r.error);
+          }
+        }
+      }
       if (route.webhook) {
         const id = params.webhookId ?? '';
         switch (route.webhook) {

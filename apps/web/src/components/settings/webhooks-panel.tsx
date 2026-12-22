@@ -112,6 +112,11 @@ export function WebhooksPanel({ initial }: { initial: WebhookEndpointView[] }) {
               />
             </div>
             <p className="text-muted-foreground text-[11.5px]">
+              {e.source && (
+                <span className="bg-secondary text-foreground mr-1.5 rounded px-1.5 py-px text-[10.5px] font-medium">
+                  {{ zapier: 'Zapier', make: 'Make', n8n: 'n8n' }[e.source] ?? 'API'}
+                </span>
+              )}
               {e.events.includes('*') ? 'All events' : e.events.join(', ')}
               {e.lastDeliveryAt &&
                 ` · last delivery ${formatDistanceToNow(new Date(e.lastDeliveryAt), { addSuffix: true })} (${e.lastStatus ?? 'no response'})`}

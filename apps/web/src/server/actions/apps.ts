@@ -2,10 +2,19 @@
 
 import { revalidatePath } from 'next/cache';
 import { auditLogs } from '@comms/db';
-import type { PluginManifest } from '@comms/plugin-sdk';
+import {
+  COMMS_EVENT_TYPES,
+  type CommsEvent,
+  type CommsEventType,
+  type PluginManifest,
+} from '@comms/plugin-sdk';
 import {
   codeCatalog,
+  createHookSubscription,
   createWebhookEndpoint,
+  deleteHookSubscription,
+  listHookSubscriptions,
+  sampleEvents,
   crmLinksForContact,
   deleteWebhookEndpoint,
   getLoaded,
@@ -307,4 +316,54 @@ export async function testWebhook(id: string): Promise<ActionResult<{ status: nu
 export async function webhookDeliveries(id: string) {
   await requirePermissionForRead('system.admin');
   return recentDeliveries(id);
+}
+
+// ---- REST hooks (Zapier, Make, n8n) ------------------------------------------------
+//
+// Subscriptions an automation tool makes with an admin's API token. They are
+// webhook endpoints underneath (same signing, retries and Settings list), tied
+// to the token: revoking the token removes them.
+
+export async function listHooks(ownerTokenId: string): Promise<WebhookEndpointView[]> {
+  await requirePermissionForRead('system.admin');
+  return listHookSubscriptions(ownerTokenId);
+}
+
+export async function subscribeHook(input: {
+  url: string;
+  events: string[];
+  source?: string | null;
+  ownerTokenId: string;
+}): Promise<ActionResult<{ endpoint: WebhookEndpointView; secret: string }>> {
+  // Read is enough: a subscription only receives data the admin could read.
+  const me = await requirePermissionForRead('system.admin');
+  const res = await createHookSubscription({ ...input, userId: me.id });
+  if (res.ok) {
+    await audit(me.id, 'hook.subscribe', res.endpoint.id, {
+      url: res.endpoint.url,
+      source: res.endpoint.source,
+      events: res.endpoint.events,
+    });
+    revalidate();
+  }
+  return res;
+}
+
+export async function unsubscribeHook(id: string, ownerTokenId: string): Promise<ActionResult> {
+  const me = await requirePermissionForRead('system.admin');
+  const ok = await deleteHookSubscription(id, ownerTokenId);
+  if (!ok) return { ok: false, error: 'No such subscription for this token.' };
+  await audit(me.id, 'hook.unsubscribe', id);
+  revalidate();
+  return { ok: true };
+}
+
+export async function hookSamples(event: string): Promise<ActionResult<{ events: CommsEvent[] }>> {
+  await requirePermissionForRead('system.admin');
+  if (!(COMMS_EVENT_TYPES as readonly string[]).includes(event))
+    return {
+      ok: false,
+      error: `Unknown event "${event}". Use one of: ${COMMS_EVENT_TYPES.join(', ')}.`,
+    };
+  return { ok: true, events: await sampleEvents(event as CommsEventType) };
 }

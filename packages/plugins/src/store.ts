@@ -21,6 +21,7 @@ import {
 } from '@comms/db';
 import type {
   CommsPlugin,
+  PluginCapability,
   PluginContext,
   PluginManifest,
   PluginStorage,
@@ -193,9 +194,7 @@ export async function listInstallations(): Promise<PluginInstallation[]> {
 }
 
 /** Enabled installations with their code, optionally filtered by capability. */
-export async function loadEnabled(
-  capability?: 'lookup' | 'crm' | 'events',
-): Promise<LoadedPlugin[]> {
+export async function loadEnabled(capability?: PluginCapability): Promise<LoadedPlugin[]> {
   const rows = await getDb()
     .select()
     .from(pluginInstallations)

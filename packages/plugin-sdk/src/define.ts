@@ -10,7 +10,9 @@ import {
 export const PLUGIN_ID_PATTERN = /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/;
 
 const CATEGORIES = ['commerce', 'payments', 'crm', 'support', 'productivity', 'other'];
-const CAPABILITIES = ['lookup', 'crm', 'events'];
+const CAPABILITIES = ['lookup', 'crm', 'events', 'actions'];
+const PLACEMENTS = ['composer', 'conversation'];
+const ACTION_ID = /^[a-z0-9][a-z0-9-]{0,48}[a-z0-9]$/;
 const FIELD_TYPES = ['text', 'secret', 'url', 'number', 'boolean', 'select'];
 
 /**
@@ -33,7 +35,7 @@ export function validateManifest(input: unknown): string[] {
     errors.push(`category must be one of: ${CATEGORIES.join(', ')}.`);
   }
   if (!Array.isArray(m.capabilities) || m.capabilities.length === 0) {
-    errors.push('capabilities must list at least one of: lookup, crm, events.');
+    errors.push('capabilities must list at least one of: lookup, crm, events, actions.');
   } else {
     for (const c of m.capabilities) {
       if (!CAPABILITIES.includes(c)) errors.push(`Unknown capability "${String(c)}".`);
@@ -67,6 +69,35 @@ export function validateManifest(input: unknown): string[] {
           errors.push(`Unknown event "${String(e)}".`);
         }
       }
+  }
+  if (m.actions !== undefined) {
+    if (!Array.isArray(m.actions)) errors.push('actions must be an array.');
+    else {
+      const seen = new Set<string>();
+      m.actions.forEach((a, i) => {
+        if (!a || typeof a !== 'object') return errors.push(`actions[${i}] must be an object.`);
+        if (!str(a.id) || !ACTION_ID.test(a.id)) {
+          errors.push(`actions[${i}].id must be lowercase letters, digits or dashes.`);
+        } else if (seen.has(a.id)) {
+          errors.push(`action id "${a.id}" is used twice.`);
+        } else seen.add(a.id);
+        if (!str(a.label)) errors.push(`actions[${i}].label is required.`);
+        if (!PLACEMENTS.includes(a.placement as string)) {
+          errors.push(`actions[${i}].placement must be one of: ${PLACEMENTS.join(', ')}.`);
+        }
+        if (a.inputs !== undefined) {
+          if (!Array.isArray(a.inputs)) errors.push(`actions[${i}].inputs must be an array.`);
+          else
+            a.inputs.forEach((f, j) => {
+              if (!f || !str(f.key) || !str(f.label) || !FIELD_TYPES.includes(f.type)) {
+                errors.push(`actions[${i}].inputs[${j}] needs a key, label and type.`);
+              } else if (f.type === 'secret') {
+                errors.push(`actions[${i}].inputs[${j}] cannot be a secret.`);
+              }
+            });
+        }
+      });
+    }
   }
   if (m.remote !== undefined) {
     if (!m.remote || !str(m.remote.url)) errors.push('remote.url is required for remote plugins.');
@@ -104,6 +135,10 @@ export function definePlugin<S extends SettingsValues = SettingsValues>(
   if (caps.includes('crm') && !plugin.crm) errors.push('Declares "crm" but has no crm hooks.');
   if (caps.includes('events') && !plugin.onEvent)
     errors.push('Declares "events" but has no onEvent().');
+  if (caps.includes('actions') && !plugin.runAction)
+    errors.push('Declares "actions" but has no runAction().');
+  if (caps.includes('actions') && !plugin.manifest.actions?.length)
+    errors.push('Declares "actions" but lists no manifest.actions.');
   if (errors.length) {
     throw new Error(
       `Invalid Comms plugin "${plugin.manifest?.id ?? '?'}":\n - ${errors.join('\n - ')}`,
