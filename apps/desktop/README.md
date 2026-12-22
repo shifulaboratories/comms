@@ -12,6 +12,9 @@ office Mac with [Comms for Mac](../mac/README.md).
   (Windows)      (Mac)        (anything)
 ```
 
+A lighter build of the same app, on the system web view instead of Electron,
+is in [`apps/desktop-tauri`](../desktop-tauri/README.md).
+
 ## Install
 
 From the [latest release](https://github.com/shifulaboratories/comms/releases/latest):

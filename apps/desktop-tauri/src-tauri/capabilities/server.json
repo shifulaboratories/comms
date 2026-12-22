@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "comms-server",
+  "description": "The Comms server's pages: the unread badge, bringing the window forward and notifications. Nothing else. Each command also checks that the page is the server this app connected to.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["http://*:*", "https://*:*"]
+  },
+  "permissions": ["allow-set-badge", "allow-focus-window", "allow-notify"]
+}
