@@ -20,16 +20,16 @@ export {
 } from './events.js';
 export { mirrorMessage, reportRefusal } from './mirror.js';
 export { RelayError, relayRequest } from './relay-client.js';
-export { disableRelay, enableRelay, getRelay, type Relay } from './settings.js';
+export { enableRelay, getRelay, type Relay } from './settings.js';
 export {
   createZendesk,
   enabledConnections,
   getConnection,
   HUBSPOT_SIGN_IN,
   listConnections,
-  markDisconnected,
   refreshConnectFlag,
   removeConnection,
+  turnOffRelay,
   updateConnection,
   type ConnectionView,
 } from './store.js';

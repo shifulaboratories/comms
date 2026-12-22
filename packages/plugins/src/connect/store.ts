@@ -21,7 +21,7 @@ import {
 } from '@comms/db';
 import { installPlugin, setPluginEnabled } from '../store.js';
 import { relayRequest } from './relay-client.js';
-import { getRelay } from './settings.js';
+import { disableRelay, getRelay } from './settings.js';
 import {
   DEFAULT_LIMITS,
   PROVIDER_NAME,
@@ -253,6 +253,34 @@ export async function removeConnection(id: string): Promise<void> {
   await getDb().delete(connectConnections).where(eq(connectConnections.id, id));
   await refreshConnectFlag();
   if (row.provider === 'hubspot') await syncHubSpotApp();
+}
+
+/**
+ * Turn Comms Connect off. Accounts signed in through it can't be renewed, so
+ * they are signed out; Zendesk keeps its own keys and only needs a new
+ * webhook address.
+ */
+export async function turnOffRelay(): Promise<void> {
+  const rows = await getDb().select().from(connectConnections);
+  for (const r of rows) {
+    if (r.provider !== 'zendesk') {
+      await markDisconnected(r.id, 'Comms Connect was turned off.');
+      continue;
+    }
+    const { hookId, hookUrl: _url, ...settings } = r.settings as ConnectSettings;
+    if (!hookId) continue;
+    await getDb()
+      .update(connectConnections)
+      .set({
+        settings,
+        lastError:
+          'Comms Connect was turned off. Replace the webhook address in Zendesk with the one shown here.',
+        lastErrorAt: new Date(),
+      })
+      .where(eq(connectConnections.id, r.id));
+  }
+  await disableRelay();
+  await syncHubSpotApp();
 }
 
 // ---- HubSpot app sign-in ------------------------------------------------------

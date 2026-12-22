@@ -5,17 +5,16 @@ import { asc, auditLogs, inboxes } from '@comms/db';
 import {
   createHubSpotChannel,
   createZendesk,
-  disableRelay,
   enableRelay,
   getConnection,
   getRelay,
   listConnections,
   listHubSpotInboxes,
-  markDisconnected,
   relayRequest,
   removeConnection,
   saveZendesk,
   startSignIn,
+  turnOffRelay,
   updateConnection,
   type ConnectionView,
 } from '@comms/plugins';
@@ -99,11 +98,7 @@ export async function turnOnConnect(url: string, accessCode: string): Promise<Ac
 
 export async function turnOffConnect(): Promise<ActionResult> {
   return run('connect.disable', null, async () => {
-    // These sign-ins can't be renewed, or hear anything, without the relay.
-    for (const c of await listConnections())
-      if (c.provider !== 'zendesk' || c.hookUrl)
-        await markDisconnected(c.id, 'Comms Connect was turned off.');
-    await disableRelay();
+    await turnOffRelay();
     return { ok: true };
   });
 }

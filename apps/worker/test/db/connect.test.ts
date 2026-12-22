@@ -44,6 +44,7 @@ import {
   removeConnection,
   saveZendesk,
   startSignIn,
+  turnOffRelay,
   updateConnection,
 } from '@comms/plugins';
 import { loadRelayConfig } from '../../../relay/src/config.js';
@@ -718,6 +719,32 @@ describe('Zendesk', () => {
     await drain();
     expect(bb.sent.map((s) => s.message)).toEqual(['Agent here']);
     expect(await getDb().select().from(connectThreads)).toHaveLength(1);
+  });
+
+  it('goes through the relay when there is one, and keeps its keys when that is turned off', async () => {
+    await enableRelay({ url: relayUrl });
+    const { conn, mac } = await zendesk();
+    await ingestNewMessage(mac.id, bbMessage(ALICE, 'help'));
+    await drain();
+    const hook = new URL((conn.settings as { hookUrl: string }).hookUrl).pathname;
+    const post = (key: string, id: string) =>
+      realFetch(`${relayUrl}${hook}`, {
+        method: 'POST',
+        body: agentWrites({ id }),
+        headers: { 'x-api-key': key },
+      });
+    await post('wrong', 'a');
+    await post('shh', 'b');
+    await collectOnce((await getRelay())!, 0);
+    await drain();
+    expect(bb.sent).toHaveLength(1);
+
+    await turnOffRelay();
+    expect(await getRelay()).toBeNull();
+    const after = (await getConnection(conn.id))!;
+    expect(after).toMatchObject({ status: 'connected', settings: { subdomain: 'fern' } });
+    expect(after.settings).not.toHaveProperty('hookUrl');
+    expect(after.credentialsEncrypted).toBe(conn.credentialsEncrypted);
   });
 
   it('tells the agent when a text could not be sent', async () => {
