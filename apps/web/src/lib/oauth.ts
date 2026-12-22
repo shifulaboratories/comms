@@ -109,7 +109,11 @@ export function parseBasicAuth(header: string | null): { id: string; secret: str
   const i = decoded.indexOf(':');
   if (i < 0) return null;
   const dec = (s: string) => decodeURIComponent(s.replace(/\+/g, ' '));
-  return { id: dec(decoded.slice(0, i)), secret: dec(decoded.slice(i + 1)) };
+  try {
+    return { id: dec(decoded.slice(0, i)), secret: dec(decoded.slice(i + 1)) };
+  } catch {
+    return null; // malformed percent-encoding: treat as no credentials, not a 500
+  }
 }
 
 /** Normalise a requested scope string to what we grant. Unknown scopes are dropped, not fatal. */

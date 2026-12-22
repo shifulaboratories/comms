@@ -21,6 +21,27 @@ const nextConfig = {
     '@anthropic-ai/sdk',
     '@node-rs/bcrypt',
   ],
+  // Baseline hardening for every response. Framing is refused outright so
+  // the OAuth consent screen ("Allow") and settings can't be clickjacked.
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Permissions-Policy', value: 'camera=(), geolocation=(), payment=()' },
+        ],
+      },
+      {
+        // Attachments send their own, stricter CSP (sandboxed, no scripts);
+        // don't stack a second policy on top of it.
+        source: '/((?!api/attachments/).*)',
+        headers: [{ key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }],
+      },
+    ];
+  },
   experimental: {
     serverActions: { bodySizeLimit: '25mb' },
     // Keep a visited conversation in the client router cache for 30s, so

@@ -67,3 +67,12 @@ export function authorizationServerMetadata(base: string) {
       'https://github.com/shifulaboratories/comms#connect-claude-or-any-agent-mcp',
   };
 }
+
+/** RFC 6585 429 in OAuth's error shape, with Retry-After. */
+export function tooManyRequests(retryAfterSeconds: number) {
+  return json(
+    { error: 'slow_down', error_description: 'Too many requests. Try again shortly.' },
+    429,
+    { 'retry-after': String(retryAfterSeconds) },
+  );
+}
