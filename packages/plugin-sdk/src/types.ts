@@ -222,6 +222,8 @@ export interface ConversationLog {
   url: string | null;
   startedAt: string;
   endedAt: string;
+  /** How the person was reached: "imessage", "whatsapp", "linkedin"… */
+  channel?: string;
   messages: {
     at: string;
     direction: 'inbound' | 'outbound' | 'note';
@@ -246,6 +248,13 @@ export interface CrmSync {
     ctx: PluginContext,
     cursor: string | null,
   ): Promise<{ contacts: CrmContact[]; cursor: string | null; hasMore?: boolean }>;
+  /**
+   * For CRMs whose API can't answer "what changed since": the current state of
+   * these records (at most 100 ids per call). Comms asks about the people it
+   * has already linked and works out what changed. In-process apps only, and
+   * only used when `pullContacts` is absent.
+   */
+  getContacts?(ctx: PluginContext, externalIds: string[]): Promise<CrmContact[]>;
 }
 
 // ---- Events -------------------------------------------------------------------------

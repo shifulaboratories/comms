@@ -187,7 +187,9 @@ export function AppsPanel({
         >
           <RefreshCw className={cn('h-3 w-3', loading && 'animate-spin')} /> Refresh
         </button>
-        {missing.some((l) => ['hubspot', 'salesforce', 'pipedrive'].includes(l.pluginId)) && (
+        {missing.some((l) =>
+          ['hubspot', 'salesforce', 'pipedrive', 'attio'].includes(l.pluginId),
+        ) && (
           <button
             type="button"
             disabled={pending}

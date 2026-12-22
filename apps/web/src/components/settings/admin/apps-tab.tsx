@@ -158,9 +158,14 @@ function SettingInput({
   if (field.type === 'boolean') {
     return (
       <div className="flex items-center justify-between gap-3">
-        <Label htmlFor={id} className="text-[13px] font-normal">
-          {field.label}
-        </Label>
+        <div className="space-y-0.5">
+          <Label htmlFor={id} className="text-[13px] font-normal">
+            {field.label}
+          </Label>
+          {field.help && (
+            <p className="text-muted-foreground text-[11.5px] leading-snug">{field.help}</p>
+          )}
+        </div>
         <Switch id={id} checked={Boolean(value)} onCheckedChange={(v) => onChange(v)} />
       </div>
     );

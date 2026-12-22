@@ -4,7 +4,7 @@ import type { CommsEvent } from '@comms/plugin-sdk';
 import { pullAllCrms, syncConversationToCrm } from './crm.js';
 import { toPublicEvents, wants, type ForwardedRealtime } from './events.js';
 import { ensureAppWebhooks, processAppWebhook } from './inbound.js';
-import { getLoaded, loadEnabled } from './store.js';
+import { getLoaded, loadEnabled, recordError } from './store.js';
 import { deliverWebhook, endpointsFor, pruneDeliveries } from './webhooks.js';
 
 const log = logger.child({ module: 'plugins.worker' });
@@ -71,7 +71,12 @@ export async function processIntegrationJob(job: IntegrationJobLike): Promise<un
     case 'pluginEvent': {
       const l = await getLoaded(data.installationId);
       if (!l?.installation.enabled || !l.plugin.onEvent) return 'skipped';
-      await l.plugin.onEvent(l.ctx, data.event as CommsEvent);
+      try {
+        await l.plugin.onEvent(l.ctx, data.event as CommsEvent);
+      } catch (err) {
+        await recordError(l.installation.id, err); // shown on the app in settings
+        throw err;
+      }
       return 'ok';
     }
     case 'crmLog':

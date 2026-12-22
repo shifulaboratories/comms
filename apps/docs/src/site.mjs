@@ -50,6 +50,8 @@ export const nav = [
       { slug: 'google-calendar', file: 'docs/google-calendar.md', title: 'Google Calendar' },
       { slug: 'stripe', file: 'docs/stripe.md', title: 'Stripe' },
       { slug: 'shopify', file: 'docs/shopify.md', title: 'Shopify' },
+      { slug: 'hubspot', file: 'docs/hubspot.md', title: 'HubSpot' },
+      { slug: 'attio', file: 'docs/attio.md', title: 'Attio' },
     ],
   },
   {

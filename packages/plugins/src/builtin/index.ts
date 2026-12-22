@@ -4,6 +4,7 @@ import stripe from './stripe.js';
 import hubspot from './hubspot.js';
 import salesforce from './salesforce.js';
 import pipedrive from './pipedrive.js';
+import attio from './attio.js';
 import calendly from './calendly.js';
 import calcom from './calcom.js';
 import googleCalendar from './google-calendar.js';
@@ -18,9 +19,10 @@ export const BUILTIN_PLUGINS: CommsPlugin[] = [
   hubspot,
   salesforce,
   pipedrive,
+  attio,
   calendly,
   calcom,
   googleCalendar,
 ] as unknown as CommsPlugin[];
 
-export { shopify, stripe, hubspot, salesforce, pipedrive, calendly, calcom, googleCalendar };
+export { shopify, stripe, hubspot, salesforce, pipedrive, attio, calendly, calcom, googleCalendar };

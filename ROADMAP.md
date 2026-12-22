@@ -131,10 +131,10 @@ What makes Comms enterprise rather than a personal bridge.
   list, search, read, reply, note, tag, assign, close, macros, new conversations
 - ⬜ MCP client side: the in-app AI assistant calls the team's own MCP servers
 - ✅ **Apps (plugins)** — installable, off by default. Built-in Shopify, Stripe,
-  HubSpot, Salesforce and Pipedrive; third parties build with `@comms/plugin-sdk`
+  HubSpot, Salesforce, Pipedrive and Attio; third parties build with `@comms/plugin-sdk`
   and install by URL (remote) or `COMMS_PLUGINS` (self-hosted). See docs/plugins.md
-- ✅ CRM sync — HubSpot, Salesforce, Pipedrive: contacts both ways, closed conversations
-  logged to the timeline. ⬜ Attio, Twenty
+- ✅ CRM sync — HubSpot, Salesforce, Pipedrive, Attio: contacts both ways, closed conversations
+  logged to the timeline. ⬜ Twenty
 - ⬜ Channel driver abstraction (WhatsApp, SMS/Twilio, Instagram, Telegram, email)
 - ✅ Booking links (Calendly, Cal.com), Stripe payment links, Shopify carts, discount codes and
   order updates, from the reply box and in the conversation
