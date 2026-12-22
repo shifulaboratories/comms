@@ -302,12 +302,16 @@ export async function updatePluginSettings(
     .where(eq(pluginInstallations.id, installationId))
     .limit(1);
   if (!row) return { ok: false, error: 'Not installed.' };
-  const manifest = row.manifest as unknown as PluginManifest;
+  // Built-in and package apps change with the code, so an upgrade can add
+  // settings the manifest saved at install time doesn't know about.
+  const current = row.source === 'remote' ? null : (await codePlugin(row.pluginId))?.plugin;
+  const manifest = current?.manifest ?? (row.manifest as unknown as PluginManifest);
   const { settings, secrets, errors } = splitSettings(manifest, input, readSecrets(row));
   if (errors.length) return { ok: false, error: errors.join(' ') };
   await getDb()
     .update(pluginInstallations)
     .set({
+      manifest: manifest as unknown as Record<string, unknown>,
       settings,
       secretsEncrypted: Object.keys(secrets).length
         ? encryptSecret(JSON.stringify(secrets), secret())
