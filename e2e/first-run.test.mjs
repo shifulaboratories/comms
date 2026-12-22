@@ -5,7 +5,8 @@
  *   create the admin account → one-click connect to BlueBubbles on "this Mac"
  *   → history imports → invite a teammate → they join with their own password
  *   → they sign in again → reply (reaches BlueBubbles) → a customer texts in
- *   (shows in the thread) → an agent connects over MCP with OAuth and reads it.
+ *   (shows in the thread) → an agent connects over MCP with OAuth and reads it
+ *   → Slack is connected and a customer is answered from there.
  *
  * Runs Comms the way Comms for Mac does (same environment variables), with a
  * stand-in BlueBubbles. Needs `pnpm build`, an EMPTY Postgres database and
@@ -24,6 +25,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { startFakeBlueBubbles } from './fake-bluebubbles.mjs';
+import { startFakeSlack } from './fake-slack.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.E2E_PORT ?? 3210);
@@ -39,6 +41,8 @@ const mate = { name: 'Tom Teammate', email: 'tom@example.test', password: 'e2e-t
 
 /** @type {Awaited<ReturnType<typeof startFakeBlueBubbles>>} */
 let bb;
+/** @type {Awaited<ReturnType<typeof startFakeSlack>>} */
+let slack;
 /** @type {import('node:child_process').ChildProcess | undefined} */
 let comms;
 let commsLog = '';
@@ -77,6 +81,7 @@ async function waitFor(fn, what, timeoutMs = 30_000) {
 
 before(async () => {
   bb = await startFakeBlueBubbles();
+  slack = await startFakeSlack({ email: admin.email });
   bb.seed(CUSTOMER, 'Hi, is my order ready?');
 
   // Comms for Mac writes this file once it finds BlueBubbles on the Mac.
@@ -95,6 +100,7 @@ before(async () => {
     WEBHOOK_BASE_URL: BASE,
     STORAGE_DIR: join(dir, 'files'),
     COMMS_LAN_URL: LAN_URL,
+    SLACK_API_URL: slack.url,
     NEXT_TELEMETRY_DISABLED: '1',
   };
   delete env.APP_URL;
@@ -127,6 +133,7 @@ after(async (t) => {
     } catch {}
   }
   await bb?.close();
+  await slack?.close();
   if (process.exitCode) console.log('--- Comms output ---\n' + commsLog.slice(-8000));
 });
 
@@ -545,4 +552,77 @@ test('an app adds buttons: composer text and a conversation note', async () => {
   } finally {
     await app.close();
   }
+});
+
+test('Slack: install the app, answer a customer and close from the channel', async () => {
+  const page = await adminCtx.newPage();
+  await page.goto('/settings/admin?tab=apps', HYDRATED);
+  const dialog = page.getByRole('dialog');
+  const open = () => page.getByRole('button', { name: /^Slack/ }).click();
+  await open();
+  const create = await dialog.getByRole('link', { name: 'Create Slack app' }).getAttribute('href');
+  const manifest = JSON.parse(new URL(create ?? '').searchParams.get('manifest_json') ?? '');
+  assert.equal(manifest.settings.socket_mode_enabled, true);
+  await dialog.getByLabel('Bot token').fill('xoxb-e2e');
+  await dialog.getByLabel('App-level token').fill('xapp-e2e');
+  await dialog.getByLabel('Channel').fill('#customers');
+  await dialog.getByRole('button', { name: 'Install' }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await open();
+  await dialog.getByRole('button', { name: 'Test connection' }).click();
+  await page.getByText('Connected to Acme, posting in #customers.').waitFor();
+  await waitFor(async () => slack.connected, 'the Socket Mode connection');
+  // The event bus notices a newly installed app within ten seconds.
+  await page.waitForTimeout(10_000);
+
+  const posts = () => slack.calls.filter((c) => c.method === 'chat.postMessage');
+  await bb.inbound(CUSTOMER, 'Do you gift wrap?');
+  const root = await waitFor(
+    async () => posts().find((c) => c.body.blocks?.includes('Do you gift wrap?')),
+    'the conversation in Slack',
+  );
+  assert.equal(root.body.channel, 'C0E2ECHAN');
+  const thread_ts = root.ts;
+
+  await slack.push('events_api', {
+    type: 'event_callback',
+    event: {
+      type: 'message',
+      channel: 'C0E2ECHAN',
+      user: 'U1',
+      text: 'We do, for free',
+      ts: '1800000000.000001',
+      thread_ts,
+    },
+  });
+  await waitFor(
+    async () => bb.sent.find((s) => s.message === 'We do, for free'),
+    'the Slack reply to reach BlueBubbles',
+  );
+  await waitFor(
+    async () =>
+      slack.calls.find(
+        (c) => c.method === 'reactions.add' && c.body.timestamp === '1800000000.000001',
+      ),
+    'the tick on the Slack reply',
+  );
+
+  await slack.push('interactive', {
+    type: 'block_actions',
+    user: { id: 'U1' },
+    container: { channel_id: 'C0E2ECHAN', message_ts: thread_ts },
+    actions: [{ action_id: 'comms_close', action_ts: '1' }],
+  });
+  await waitFor(
+    async () =>
+      slack.calls.find((c) => c.method === 'chat.update' && c.body.blocks.includes('Closed')),
+    'the closed card in Slack',
+  );
+  await page.reload(HYDRATED);
+  await open();
+  await dialog.getByLabel('Comms teammate for jane').waitFor();
+  if (process.env.E2E_SHOTS) {
+    await page.screenshot({ path: `${process.env.E2E_SHOTS}/slack.png` });
+  }
+  await page.close();
 });

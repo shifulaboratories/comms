@@ -85,6 +85,8 @@ describe('built-in manifests', () => {
       'salesforce',
       'pipedrive',
       'attio',
+      'slack',
+      'teams',
       'calendly',
       'calcom',
       'google-calendar',
