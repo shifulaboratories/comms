@@ -82,9 +82,28 @@ describe('HubSpot', () => {
         .map((c) => c.body.properties.hs_communication_body as string);
 
     await say('first question', '2026-12-01T10:00:00Z');
+    await db.insert(messages).values([
+      {
+        conversationId: conv!.id,
+        direction: 'outbound',
+        authorType: 'system',
+        body: 'marked the ticket as closed',
+        createdAt: new Date('2026-12-01T10:02:00Z'),
+      },
+      {
+        conversationId: conv!.id,
+        direction: 'outbound',
+        authorType: 'system',
+        body: 'We are back at 9am',
+        metadata: { autoReply: 'true' },
+        createdAt: new Date('2026-12-01T10:01:00Z'),
+      },
+    ]);
     expect(await crmLog(app.id, conv!.id)).toBe('logged');
     await crmLog(app.id, conv!.id);
     expect(logged()).toHaveLength(1);
+    expect(logged()[0]).toContain('We are back at 9am');
+    expect(logged()[0]).not.toContain('marked the ticket');
 
     await say('second question', '2026-12-02T10:00:00Z');
     await crmLog(app.id, conv!.id);
