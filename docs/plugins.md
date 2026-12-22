@@ -27,6 +27,9 @@ nothing for them until an admin turns one on.
 Teams that answer from another inbox can connect [GoHighLevel](gohighlevel.md),
 [HubSpot's inbox](connect.md#hubspot) or [Zendesk](zendesk.md) instead.
 
+**Slack** and **Microsoft Teams** are apps too, of a different kind: conversations appear in a
+channel and the team answers from there. See [Slack and Microsoft Teams](slack-teams.md).
+
 Some apps also work from the reply box and in the conversation itself:
 
 | App                                   | In a reply                       | In the conversation                                               |

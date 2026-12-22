@@ -17,5 +17,6 @@ export * from './api-tokens.js';
 export * from './oauth.js';
 export * from './campaigns.js';
 export * from './plugins.js';
+export * from './chat.js';
 export * from './relations.js';
 export * from './connect.js';

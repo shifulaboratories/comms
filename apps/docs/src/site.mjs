@@ -39,6 +39,7 @@ export const nav = [
     pages: [
       { slug: 'bluebubbles', file: 'docs/bluebubbles.md', title: 'iMessage and BlueBubbles' },
       { slug: 'channels', file: 'docs/channels.md', title: 'WhatsApp, Signal and more' },
+      { slug: 'slack-teams', file: 'docs/slack-teams.md', title: 'Slack and Microsoft Teams' },
     ],
   },
   {

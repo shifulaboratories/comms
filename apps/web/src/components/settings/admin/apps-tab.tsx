@@ -39,6 +39,7 @@ import {
   type AppCatalogItem,
 } from '@/server/actions/apps';
 import { ConnectPanel } from '@/components/settings/admin/connect-panel';
+import { CHAT_APP_IDS, ChatAppSetup, ChatPeopleList } from './chat-app-setup';
 import { cn } from '@/lib/utils';
 
 /**
@@ -287,6 +288,10 @@ function AppDialog({
           </div>
         )}
 
+        {CHAT_APP_IDS.includes(manifest.id) && (
+          <ChatAppSetup appId={manifest.id} teamsAppId={String(values.appId ?? '').trim()} />
+        )}
+
         <div className="space-y-3.5">
           {manifest.settings.map((f) => (
             <SettingInput
@@ -301,6 +306,10 @@ function AppDialog({
             <p className="text-muted-foreground text-[12.5px]">This app has no settings.</p>
           )}
         </div>
+
+        {installation && CHAT_APP_IDS.includes(manifest.id) && (
+          <ChatPeopleList installationId={installation.id} />
+        )}
 
         {installation?.webhook && (
           <p

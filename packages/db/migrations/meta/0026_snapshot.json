@@ -1,5 +1,5 @@
 {
-  "id": "4137c771-3c41-4458-b9ea-c6db45f58bae",
+  "id": "1afed281-bbc0-4f19-8b29-c78917c4b10e",
   "prevId": "95047fd4-62e4-4c53-9ba1-b75ff70f7f77",
   "version": "7",
   "dialect": "postgresql",
@@ -4637,8 +4637,75 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.connect_connections": {
-      "name": "connect_connections",
+    "public.chat_messages": {
+      "name": "chat_messages",
+      "schema": "",
+      "columns": {
+        "installation_id": {
+          "name": "installation_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "message_id": {
+          "name": "message_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "chat_messages_installation_id_plugin_installations_id_fk": {
+          "name": "chat_messages_installation_id_plugin_installations_id_fk",
+          "tableFrom": "chat_messages",
+          "tableTo": "plugin_installations",
+          "columnsFrom": [
+            "installation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "chat_messages_message_id_messages_id_fk": {
+          "name": "chat_messages_message_id_messages_id_fk",
+          "tableFrom": "chat_messages",
+          "tableTo": "messages",
+          "columnsFrom": [
+            "message_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "chat_messages_installation_id_message_id_pk": {
+          "name": "chat_messages_installation_id_message_id_pk",
+          "columns": [
+            "installation_id",
+            "message_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.chat_people": {
+      "name": "chat_people",
       "schema": "",
       "columns": {
         "id": {
@@ -4647,83 +4714,38 @@
           "primaryKey": true,
           "notNull": true
         },
-        "provider": {
-          "name": "provider",
+        "installation_id": {
+          "name": "installation_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "external_account_id": {
-          "name": "external_account_id",
+        "external_id": {
+          "name": "external_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "label": {
-          "name": "label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "inbox_id": {
-          "name": "inbox_id",
+        "name": {
+          "name": "name",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "activated_at": {
-          "name": "activated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "credentials_encrypted": {
-          "name": "credentials_encrypted",
+        "email": {
+          "name": "email",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "token_expires_at": {
-          "name": "token_expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "settings": {
-          "name": "settings",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'connected'"
-        },
-        "last_error": {
-          "name": "last_error",
+        "user_id": {
+          "name": "user_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "last_error_at": {
-          "name": "last_error_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
+        "linked_by": {
+          "name": "linked_by",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -4745,25 +4767,25 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "connect_connections_inbox_id_inboxes_id_fk": {
-          "name": "connect_connections_inbox_id_inboxes_id_fk",
-          "tableFrom": "connect_connections",
-          "tableTo": "inboxes",
+        "chat_people_installation_id_plugin_installations_id_fk": {
+          "name": "chat_people_installation_id_plugin_installations_id_fk",
+          "tableFrom": "chat_people",
+          "tableTo": "plugin_installations",
           "columnsFrom": [
-            "inbox_id"
+            "installation_id"
           ],
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "connect_connections_created_by_users_id_fk": {
-          "name": "connect_connections_created_by_users_id_fk",
-          "tableFrom": "connect_connections",
+        "chat_people_user_id_users_id_fk": {
+          "name": "chat_people_user_id_users_id_fk",
+          "tableFrom": "chat_people",
           "tableTo": "users",
           "columnsFrom": [
-            "created_by"
+            "user_id"
           ],
           "columnsTo": [
             "id"
@@ -4774,12 +4796,12 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "connect_connections_account_unq": {
-          "name": "connect_connections_account_unq",
+        "chat_people_external_unq": {
+          "name": "chat_people_external_unq",
           "nullsNotDistinct": false,
           "columns": [
-            "provider",
-            "external_account_id"
+            "installation_id",
+            "external_id"
           ]
         }
       },
@@ -4787,8 +4809,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.connect_messages": {
-      "name": "connect_messages",
+    "public.chat_threads": {
+      "name": "chat_threads",
       "schema": "",
       "columns": {
         "id": {
@@ -4797,8 +4819,8 @@
           "primaryKey": true,
           "notNull": true
         },
-        "connection_id": {
-          "name": "connection_id",
+        "installation_id": {
+          "name": "installation_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -4807,42 +4829,29 @@
           "name": "conversation_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
-        "message_id": {
-          "name": "message_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "direction": {
-          "name": "direction",
+        "channel_id": {
+          "name": "channel_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "external_id": {
-          "name": "external_id",
+        "thread_id": {
+          "name": "thread_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "opening": {
+          "name": "opening",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "opener": {
-          "name": "opener",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "reported_status": {
-          "name": "reported_status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -4862,32 +4871,17 @@
         }
       },
       "indexes": {
-        "connect_messages_message_unq": {
-          "name": "connect_messages_message_unq",
+        "chat_threads_conversation_idx": {
+          "name": "chat_threads_conversation_idx",
           "columns": [
             {
-              "expression": "connection_id",
+              "expression": "installation_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             },
             {
-              "expression": "message_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "connect_messages_created_idx": {
-          "name": "connect_messages_created_idx",
-          "columns": [
-            {
-              "expression": "connection_id",
+              "expression": "conversation_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -4906,12 +4900,12 @@
         }
       },
       "foreignKeys": {
-        "connect_messages_connection_id_connect_connections_id_fk": {
-          "name": "connect_messages_connection_id_connect_connections_id_fk",
-          "tableFrom": "connect_messages",
-          "tableTo": "connect_connections",
+        "chat_threads_installation_id_plugin_installations_id_fk": {
+          "name": "chat_threads_installation_id_plugin_installations_id_fk",
+          "tableFrom": "chat_threads",
+          "tableTo": "plugin_installations",
           "columnsFrom": [
-            "connection_id"
+            "installation_id"
           ],
           "columnsTo": [
             "id"
@@ -4919,25 +4913,12 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "connect_messages_conversation_id_conversations_id_fk": {
-          "name": "connect_messages_conversation_id_conversations_id_fk",
-          "tableFrom": "connect_messages",
+        "chat_threads_conversation_id_conversations_id_fk": {
+          "name": "chat_threads_conversation_id_conversations_id_fk",
+          "tableFrom": "chat_threads",
           "tableTo": "conversations",
           "columnsFrom": [
             "conversation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "connect_messages_message_id_messages_id_fk": {
-          "name": "connect_messages_message_id_messages_id_fk",
-          "tableFrom": "connect_messages",
-          "tableTo": "messages",
-          "columnsFrom": [
-            "message_id"
           ],
           "columnsTo": [
             "id"
@@ -4948,123 +4929,16 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "connect_messages_external_unq": {
-          "name": "connect_messages_external_unq",
+        "chat_threads_external_unq": {
+          "name": "chat_threads_external_unq",
           "nullsNotDistinct": false,
           "columns": [
-            "connection_id",
-            "external_id"
+            "installation_id",
+            "channel_id",
+            "thread_id"
           ]
         }
       },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.connect_threads": {
-      "name": "connect_threads",
-      "schema": "",
-      "columns": {
-        "connection_id": {
-          "name": "connection_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "conversation_id": {
-          "name": "conversation_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "external_contact_id": {
-          "name": "external_contact_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "external_thread_id": {
-          "name": "external_thread_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "connect_threads_external_idx": {
-          "name": "connect_threads_external_idx",
-          "columns": [
-            {
-              "expression": "connection_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "external_thread_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "connect_threads_connection_id_connect_connections_id_fk": {
-          "name": "connect_threads_connection_id_connect_connections_id_fk",
-          "tableFrom": "connect_threads",
-          "tableTo": "connect_connections",
-          "columnsFrom": [
-            "connection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "connect_threads_conversation_id_conversations_id_fk": {
-          "name": "connect_threads_conversation_id_conversations_id_fk",
-          "tableFrom": "connect_threads",
-          "tableTo": "conversations",
-          "columnsFrom": [
-            "conversation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "connect_threads_connection_id_conversation_id_pk": {
-          "name": "connect_threads_connection_id_conversation_id_pk",
-          "columns": [
-            "connection_id",
-            "conversation_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

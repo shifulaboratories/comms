@@ -191,6 +191,11 @@ export async function toPublicEvents(
     if (!msg || msg.isReaction) return [];
     const conversation = await conversationPayload(msg.conversationId);
     if (!conversation) return [];
+    // Start tracking the conversation here too, or the first status change after
+    // integrations were switched on would have nothing to compare against.
+    await getRedis()
+      .set(fpKey(conversation.id), JSON.stringify(fingerprint(conversation)), 'EX', FP_TTL, 'NX')
+      .catch(() => {});
     const { isNote, isReaction: _r, ...message } = msg;
     if (isNote) return [newEvent('note.created', { conversation, message }, at)];
     return [
