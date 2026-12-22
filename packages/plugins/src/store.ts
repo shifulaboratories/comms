@@ -174,7 +174,7 @@ export async function loadInstallation(row: PluginInstallation): Promise<LoadedP
     return null;
   }
   const settings = { ...(row.settings as SettingsValues), ...readSecrets(row) } as SettingsValues;
-  // Signed in to HubSpot through Comms Connect: use that sign-in's live token.
+  // Signed in to HubSpot instead of using a key: use that sign-in's live token.
   if (row.pluginId === 'hubspot' && settings.accessToken === HUBSPOT_SIGN_IN)
     settings.accessToken = await hubspotToken();
   const pluginLog = logger.child({ plugin: row.pluginId });

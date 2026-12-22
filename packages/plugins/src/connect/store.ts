@@ -128,6 +128,8 @@ export interface ConnectionView {
   createContacts: boolean;
   sendBotReplies: boolean;
   subdomain: string | null;
+  /** Signed in through this Comms's own developer app, not a relay's. */
+  ownApp: boolean;
   /** Where Zendesk should post, when the relay forwards for us. */
   hookUrl: string | null;
   /** Messages it asked for that were refused lately, newest first. */
@@ -174,6 +176,7 @@ export async function listConnections(): Promise<ConnectionView[]> {
         createContacts: s.createContacts !== false,
         sendBotReplies: s.sendBotReplies === true,
         subdomain: s.subdomain ?? null,
+        ownApp: s.via === 'app',
         hookUrl: s.hookUrl ?? null,
         refused: refused.map((x) => ({ at: x.at.toISOString(), error: x.error! })),
       };
@@ -241,9 +244,9 @@ export async function updateConnection(
 export async function removeConnection(id: string): Promise<void> {
   const row = await getConnection(id);
   if (!row) return;
-  const relay = await getRelay();
+  const { hookId, via } = row.settings as ConnectSettings;
+  const relay = via === 'app' ? null : await getRelay();
   if (relay) {
-    const { hookId } = row.settings as ConnectSettings;
     const path =
       row.provider === 'zendesk'
         ? hookId && `/v1/hooks/${hookId}`
@@ -256,15 +259,16 @@ export async function removeConnection(id: string): Promise<void> {
 }
 
 /**
- * Turn Comms Connect off. Accounts signed in through it can't be renewed, so
+ * Stop using the relay. Accounts signed in through it can't be renewed, so
  * they are signed out; Zendesk keeps its own keys and only needs a new
  * webhook address.
  */
 export async function turnOffRelay(): Promise<void> {
   const rows = await getDb().select().from(connectConnections);
   for (const r of rows) {
+    if ((r.settings as ConnectSettings).via === 'app') continue;
     if (r.provider !== 'zendesk') {
-      await markDisconnected(r.id, 'Comms Connect was turned off.');
+      await markDisconnected(r.id, 'The relay it signed in through was turned off.');
       continue;
     }
     const { hookId, hookUrl: _url, ...settings } = r.settings as ConnectSettings;
@@ -274,7 +278,7 @@ export async function turnOffRelay(): Promise<void> {
       .set({
         settings,
         lastError:
-          'Comms Connect was turned off. Replace the webhook address in Zendesk with the one shown here.',
+          'The relay was turned off. Replace the webhook address in Zendesk with the one shown here.',
         lastErrorAt: new Date(),
       })
       .where(eq(connectConnections.id, r.id));
@@ -287,7 +291,7 @@ export async function turnOffRelay(): Promise<void> {
 
 /**
  * Stands in for a service key in the HubSpot app's settings when an admin
- * signed in through the relay instead. `loadInstallation` swaps it for a live
+ * signed in instead. `loadInstallation` swaps it for a live
  * token, so the app itself needs no second way of authenticating, and pasting
  * a key over it switches back to key mode.
  */

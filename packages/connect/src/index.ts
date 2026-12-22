@@ -1,11 +1,12 @@
 /**
- * @comms/connect — what a Comms instance and a Comms Connect relay agree on.
+ * @comms/connect — signing in to GoHighLevel and HubSpot, and the optional relay.
  *
- * Some vendors (GoHighLevel, HubSpot OAuth) allow one redirect URL and one
- * webhook URL per app, which a self-hosted Comms can't be. The relay is that
- * one address. It is optional: nothing in Comms needs it unless an admin turns
- * it on, and anyone can run their own (`apps/relay`).
+ * A self-hosted Comms connects straight to both with a developer app its owner
+ * made (`oauth.ts`). That needs an https address the vendor can reach; a Comms
+ * without one can collect its messages from a relay (`apps/relay`) that its
+ * owner, or someone they trust, hosts.
  */
+export * from './oauth.js';
 export * from './protocol.js';
 export * from './seal.js';
 export * from './signatures.js';

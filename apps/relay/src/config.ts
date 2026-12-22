@@ -1,13 +1,9 @@
-import { GOHIGHLEVEL_WEBHOOK_KEYS, type RelayProvider } from '@comms/connect';
-
-export interface VendorApp {
-  clientId: string;
-  clientSecret: string;
-  authorizeUrl: string;
-  tokenUrl: string;
-  scopes: string[];
-  optionalScopes: string[];
-}
+import {
+  GOHIGHLEVEL_WEBHOOK_KEYS,
+  VENDORS,
+  type RelayProvider,
+  type VendorApp,
+} from '@comms/connect';
 
 export interface RelayConfig {
   /** Public https address of this relay, no trailing slash. */
@@ -18,7 +14,7 @@ export interface RelayConfig {
   hubspotChannelId?: string;
   /**
    * Who may register an instance. Empty means anyone; otherwise one of these
-   * codes is needed. This is the switch for a private or paid relay.
+   * codes is needed, which keeps a relay private.
    */
   accessCodes: string[];
   /** Read the client address from X-Forwarded-For (only behind a proxy you run). */
@@ -27,29 +23,6 @@ export interface RelayConfig {
 
 const list = (v: string | undefined) => (v ?? '').split(/[\s,]+/).filter(Boolean);
 
-const GHL_SCOPES = [
-  'contacts.readonly',
-  'contacts.write',
-  'conversations.readonly',
-  'conversations.write',
-  'conversations/message.readonly',
-  'conversations/message.write',
-  'locations.readonly',
-];
-const HUBSPOT_SCOPES = [
-  'oauth',
-  'crm.objects.contacts.read',
-  'crm.objects.contacts.write',
-  'crm.objects.deals.read',
-];
-const HUBSPOT_OPTIONAL_SCOPES = [
-  'conversations.read',
-  'conversations.custom_channels.read',
-  'conversations.custom_channels.write',
-  'files',
-  'crm.schemas.contacts.write',
-];
-
 export function loadRelayConfig(env: Record<string, string | undefined>): RelayConfig {
   const publicUrl = (env.RELAY_PUBLIC_URL ?? '').trim().replace(/\/+$/, '');
   if (!publicUrl) throw new Error('Set RELAY_PUBLIC_URL to the https address of this relay.');
@@ -57,10 +30,8 @@ export function loadRelayConfig(env: Record<string, string | undefined>): RelayC
   if (u.protocol !== 'https:' && u.hostname !== 'localhost' && u.hostname !== '127.0.0.1')
     throw new Error('RELAY_PUBLIC_URL must use https.');
 
-  const app = (
-    prefix: string,
-    d: { authorizeUrl: string; tokenUrl: string; scopes: string[]; optionalScopes: string[] },
-  ): VendorApp | undefined => {
+  const app = (prefix: string, provider: RelayProvider): VendorApp | undefined => {
+    const d = VENDORS[provider];
     const clientId = env[`${prefix}_CLIENT_ID`]?.trim();
     const clientSecret = env[`${prefix}_CLIENT_SECRET`]?.trim();
     if (!clientId || !clientSecret) return undefined;
@@ -75,18 +46,8 @@ export function loadRelayConfig(env: Record<string, string | undefined>): RelayC
     };
   };
 
-  const gohighlevel = app('GOHIGHLEVEL', {
-    authorizeUrl: 'https://marketplace.gohighlevel.com/oauth/chooselocation',
-    tokenUrl: 'https://services.leadconnectorhq.com/oauth/token',
-    scopes: GHL_SCOPES,
-    optionalScopes: [],
-  });
-  const hubspot = app('HUBSPOT', {
-    authorizeUrl: 'https://app.hubspot.com/oauth/authorize',
-    tokenUrl: 'https://api.hubspot.com/oauth/2026-09/token',
-    scopes: HUBSPOT_SCOPES,
-    optionalScopes: HUBSPOT_OPTIONAL_SCOPES,
-  });
+  const gohighlevel = app('GOHIGHLEVEL', 'gohighlevel');
+  const hubspot = app('HUBSPOT', 'hubspot');
   const keys = list(env.GOHIGHLEVEL_WEBHOOK_KEYS);
   return {
     publicUrl,

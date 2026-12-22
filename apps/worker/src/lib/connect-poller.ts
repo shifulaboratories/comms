@@ -13,7 +13,7 @@ const RELEASE_LUA = `${OWNED} return redis.call('del', KEYS[1]) else return 0 en
 
 /**
  * Collects this Comms's events from the relay by asking for them, so it works
- * from behind any router. One replica polls at a time. Turning Comms Connect
+ * from behind any router. One replica polls at a time. Turning the relay
  * on or off takes effect within a tick, without a restart.
  */
 export class ConnectPoller {

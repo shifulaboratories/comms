@@ -1,18 +1,22 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
+  authorizeUrl,
   EVENT_TTL_MS,
   isInstancePublicKey,
   isRelayProvider,
+  requestTokens,
   safeEqual,
   seal,
+  VENDOR_NAME,
+  VendorError,
   verifyGoHighLevel,
   verifyHubSpotV3,
   type RelayEventInput,
   type RelayInfo,
   type RelayProvider,
-  type TokenSet,
+  type VendorApp,
 } from '@comms/connect';
-import type { RelayConfig, VendorApp } from './config.js';
+import type { RelayConfig } from './config.js';
 import { confirmPage, messagePage } from './pages.js';
 import type { Instance, Store } from './store.js';
 
@@ -20,10 +24,6 @@ const SESSION_TTL_MS = 15 * 60_000;
 const MAX_BODY = 1024 * 1024;
 const MAX_QUEUE = 10_000;
 const MAX_HOOKS = 50;
-const VENDOR_NAME: Record<RelayProvider, string> = {
-  gohighlevel: 'GoHighLevel',
-  hubspot: 'HubSpot',
-};
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const token = (n = 32) => randomBytes(n).toString('base64url');
@@ -150,59 +150,14 @@ export function createRelay(deps: RelayDeps) {
     return { provider, app };
   }
 
-  async function requestTokens(
-    provider: RelayProvider,
-    app: VendorApp,
-    grant: Record<string, string>,
-  ): Promise<{ tokens: TokenSet; accountId: string | null }> {
-    let res: Response;
+  async function tokensFor(provider: RelayProvider, app: VendorApp, grant: Record<string, string>) {
     try {
-      res = await f(app.tokenUrl, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/x-www-form-urlencoded',
-          accept: 'application/json',
-          ...(provider === 'gohighlevel' ? { version: 'v3' } : {}),
-        },
-        body: new URLSearchParams({
-          client_id: app.clientId,
-          client_secret: app.clientSecret,
-          ...(provider === 'gohighlevel' ? { user_type: 'Location' } : {}),
-          ...grant,
-        }),
-        signal: AbortSignal.timeout(15_000),
-      });
-    } catch {
-      throw new HttpError(502, `${VENDOR_NAME[provider]} did not answer.`, 'vendor_unreachable');
+      return await requestTokens(provider, app, grant, f);
+    } catch (err) {
+      if (!(err instanceof VendorError)) throw err;
+      log('warn', 'token request failed', { provider, status: err.status });
+      throw new HttpError(err.code === 'invalid_grant' ? 400 : 502, err.message, err.code);
     }
-    const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-    if (!res.ok) {
-      log('warn', 'token request refused', { provider, status: res.status });
-      // 4xx is about this grant and won't get better; 429 and 5xx might.
-      // Nor is a wrong app secret the account's fault: nobody should be disconnected for it.
-      const final =
-        res.status >= 400 &&
-        res.status < 500 &&
-        res.status !== 429 &&
-        body?.error !== 'invalid_client';
-      throw final
-        ? new HttpError(400, `${VENDOR_NAME[provider]} refused the sign-in.`, 'invalid_grant')
-        : new HttpError(502, `${VENDOR_NAME[provider]} had a problem.`, 'vendor_unreachable');
-    }
-    const accessToken = body?.access_token;
-    const refreshToken = body?.refresh_token ?? grant.refresh_token;
-    if (typeof accessToken !== 'string' || typeof refreshToken !== 'string')
-      throw new HttpError(502, `${VENDOR_NAME[provider]} sent no token.`, 'vendor_unreachable');
-    const account = provider === 'gohighlevel' ? body?.locationId : body?.hub_id;
-    return {
-      tokens: {
-        accessToken,
-        refreshToken,
-        expiresIn: Number(body?.expires_in) || 1800,
-        scope: typeof body?.scope === 'string' ? body.scope : undefined,
-      },
-      accountId: account ? String(account) : null,
-    };
   }
 
   // ---- Instance API (/v1) --------------------------------------------------
@@ -294,7 +249,7 @@ export function createRelay(deps: RelayDeps) {
         throw new HttpError(400, 'accountId and refreshToken are required.');
       if ((await store.getAccount(provider, body.accountId)) !== me.id)
         throw new HttpError(400, 'That account is not connected here.', 'invalid_grant');
-      const { tokens } = await requestTokens(provider, app, {
+      const { tokens } = await tokensFor(provider, app, {
         grant_type: 'refresh_token',
         refresh_token: body.refreshToken,
       });
@@ -365,18 +320,10 @@ export function createRelay(deps: RelayDeps) {
 
     const browser = token();
     await store.putSession({ ...s, browserHash: sha(browser) });
-    const to = new URL(app.authorizeUrl);
-    to.searchParams.set('response_type', 'code');
-    to.searchParams.set('client_id', app.clientId);
-    to.searchParams.set('redirect_uri', `${config.publicUrl}/oauth/callback`);
-    to.searchParams.set('scope', app.scopes.join(' '));
-    if (app.optionalScopes.length)
-      to.searchParams.set('optional_scope', app.optionalScopes.join(' '));
-    to.searchParams.set('state', s.id);
     return new Response(null, {
       status: 303,
       headers: {
-        location: to.href,
+        location: authorizeUrl(app, `${config.publicUrl}/oauth/callback`, s.id),
         'cache-control': 'no-store',
         'set-cookie': `${COOKIE}=${browser}; Path=/oauth; HttpOnly; SameSite=Lax; Max-Age=900${secure}`,
       },
@@ -424,7 +371,7 @@ export function createRelay(deps: RelayDeps) {
     if (!code) return back('cancelled');
     try {
       const { app } = appFor(s.provider);
-      const { tokens, accountId } = await requestTokens(s.provider, app, {
+      const { tokens, accountId } = await tokensFor(s.provider, app, {
         grant_type: 'authorization_code',
         code,
         redirect_uri: `${config.publicUrl}/oauth/callback`,
@@ -549,7 +496,7 @@ export function createRelay(deps: RelayDeps) {
           return html(
             messagePage(
               'Comms Connect',
-              'The relay that connects self-hosted Comms to services that need one shared address. Set it up from Settings, Admin, Apps in your Comms.',
+              'A relay for self-hosted Comms that have no public address of their own. Set it up from Settings, Admin, Apps in your Comms.',
             ),
           );
         if (p.startsWith('/v1/')) return await api(req, url, ip);

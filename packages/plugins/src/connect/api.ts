@@ -1,7 +1,8 @@
-import type { TokenSet } from '@comms/connect';
+import { requestTokens, VendorError, type RelayProvider, type TokenSet } from '@comms/connect';
 import { getRedis } from '@comms/core';
 import { and, connectConnections, eq, getDb, type ConnectConnection } from '@comms/db';
 import { ApiError, requestJson } from '../builtin/http.js';
+import { getOwnApp } from './own-app.js';
 import { RelayError, relayRequest } from './relay-client.js';
 import { getRelay } from './settings.js';
 import { encryptCredentials, getConnection, markDisconnected, readCredentials } from './store.js';
@@ -45,17 +46,14 @@ export async function accessToken(connection: ConnectConnection, force = false):
     if (current.fresh && (!force || current.accessToken !== before.accessToken))
       return current.accessToken;
 
-    const relay = await getRelay();
-    if (!relay) throw new Error('Comms Connect is off, so this sign-in can’t be renewed.');
     let tokens: TokenSet;
     try {
-      tokens = await relayRequest<TokenSet>(relay, 'POST', '/v1/oauth/refresh', {
-        provider: row.provider,
-        accountId: row.externalAccountId,
-        refreshToken: current.refreshToken,
-      });
+      tokens = await renew(row, current.refreshToken);
     } catch (err) {
-      if (err instanceof RelayError && err.code === 'invalid_grant') {
+      if (
+        (err instanceof RelayError || err instanceof VendorError) &&
+        err.code === 'invalid_grant'
+      ) {
         const gone = expired();
         await markDisconnected(row.id, gone.message);
         throw gone;
@@ -67,6 +65,23 @@ export async function accessToken(connection: ConnectConnection, force = false):
   } finally {
     await redis.del(lock).catch(() => {});
   }
+}
+
+async function renew(row: ConnectConnection, refreshToken: string): Promise<TokenSet> {
+  const provider = row.provider as RelayProvider;
+  if ((row.settings as ConnectSettings).via === 'app') {
+    const app = await getOwnApp(provider);
+    if (!app) throw new Error(`Enter your ${PROVIDER_NAME[provider]} app’s keys again.`);
+    const grant = { grant_type: 'refresh_token', refresh_token: refreshToken };
+    return (await requestTokens(provider, app, grant)).tokens;
+  }
+  const relay = await getRelay();
+  if (!relay) throw new Error('The relay is off, so this sign-in can’t be renewed.');
+  return relayRequest<TokenSet>(relay, 'POST', '/v1/oauth/refresh', {
+    provider,
+    accountId: row.externalAccountId,
+    refreshToken,
+  });
 }
 
 /** For the HubSpot app. Blank when there is no working sign-in, which it reports as "add a key". */

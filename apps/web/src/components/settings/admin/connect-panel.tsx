@@ -26,7 +26,10 @@ import {
   disconnectAccount,
   getConnectState,
   hubSpotInboxes,
+  registerHubSpotChannel,
+  removeVendorApp,
   saveConnection,
+  saveVendorApp,
   saveZendeskKeys,
   turnOffConnect,
   turnOnConnect,
@@ -52,7 +55,7 @@ const OFFERS = [
   {
     id: 'hubspot',
     name: 'HubSpot',
-    text: 'Sign in instead of pasting a key, and answer texts from HubSpot’s inbox.',
+    text: 'Answer texts from HubSpot’s own inbox, and sign in without a key.',
   },
   {
     id: 'zendesk',
@@ -60,6 +63,8 @@ const OFFERS = [
     text: 'Answer texts from Agent Workspace. Uses your own API key.',
   },
 ] as const;
+
+type Vendor = 'gohighlevel' | 'hubspot';
 
 const RETURN_MESSAGE: Record<string, string> = {
   cancelled: 'Nothing was connected.',
@@ -165,6 +170,220 @@ function Toggle({
   );
 }
 
+function Docs({ page, children }: { page: string; children: React.ReactNode }) {
+  return (
+    <a
+      className="text-brand underline-offset-4 hover:underline"
+      href={`${DOCS}/${page}`}
+      target="_blank"
+      rel="noreferrer"
+    >
+      {children}
+    </a>
+  );
+}
+
+function CopyValue({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[12px] font-medium">{label}</p>
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          aria-label={`Copy ${label}`}
+          onClick={() =>
+            void navigator.clipboard.writeText(value).then(
+              () => toast.success('Copied.'),
+              () => toast.error('Couldn’t copy. Select the text instead.'),
+            )
+          }
+        >
+          Copy
+        </Button>
+      </div>
+      <code className="bg-secondary/60 block max-h-32 select-all overflow-auto whitespace-pre-wrap break-all rounded-md border px-2 py-1.5 font-mono text-[11.5px]">
+        {value}
+      </code>
+    </div>
+  );
+}
+
+/** Enter the developer app this Comms signs in with, once per vendor. */
+function OwnAppDialog({
+  vendor,
+  state,
+  onClose,
+  reload,
+}: {
+  vendor: Vendor;
+  state: ConnectState;
+  onClose: () => void;
+  reload: () => Promise<void>;
+}) {
+  const { busy, run } = useAction(reload);
+  const app = state.apps[vendor];
+  const name = vendor === 'hubspot' ? 'HubSpot' : 'GoHighLevel';
+  const [clientId, setClientId] = useState(app?.clientId ?? '');
+  const [clientSecret, setClientSecret] = useState('');
+  const { setup } = state;
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <div className="flex items-center gap-2.5">
+            <AppIcon name={name} domain={DOMAIN[vendor]} />
+            <DialogTitle>Your {name} app</DialogTitle>
+          </div>
+          <DialogDescription>
+            Make a private app in your own {name} developer account, once. It’s free, needs no
+            review, and connects {name} straight to this Comms.{' '}
+            <Docs page={`${vendor === 'hubspot' ? 'hubspot-inbox' : 'gohighlevel'}.md`}>
+              Step-by-step guide
+            </Docs>
+          </DialogDescription>
+        </DialogHeader>
+
+        {!state.publicUrl.startsWith('https://') && (
+          <div className="border-warning/30 flex gap-2 rounded-lg border p-2.5 text-[12px]">
+            <AlertTriangle className="text-warning mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <p className="text-muted-foreground min-w-0">
+              {name} needs to reach this Comms at an https address, and it is at {state.publicUrl}.{' '}
+              <Docs page="connect.md#a-public-address">How to get one</Docs>
+            </p>
+          </div>
+        )}
+
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(
+              'save',
+              async () => {
+                const saved = await saveVendorApp(vendor, { clientId, clientSecret });
+                return saved.ok ? connectAccount(vendor) : saved;
+              },
+              (r) => window.location.assign(r.url),
+            );
+          }}
+        >
+          {vendor === 'gohighlevel' ? (
+            <>
+              <CopyValue label="Redirect URL" value={setup.redirectUrl} />
+              <CopyValue
+                label="Webhook URL and SMS delivery URL"
+                value={setup.goHighLevelWebhookUrl}
+              />
+              <CopyValue label="Scopes" value={setup.goHighLevelScopes} />
+            </>
+          ) : (
+            <CopyValue label="app-hsmeta.json" value={setup.hubSpotConfig} />
+          )}
+          <Field
+            id="app-client-id"
+            label="Client ID"
+            value={clientId}
+            onChange={(e) => setClientId(e.target.value)}
+          />
+          <Field
+            id="app-client-secret"
+            label="Client secret"
+            type="password"
+            placeholder={app ? '•••••••• (saved, leave blank to keep)' : undefined}
+            value={clientSecret}
+            onChange={(e) => setClientSecret(e.target.value)}
+          />
+          <DialogFooter className="flex-wrap gap-2 sm:justify-between">
+            {app ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-destructive"
+                disabled={!!busy}
+                onClick={() => {
+                  if (
+                    !confirm(`Remove your ${name} app? Accounts signed in through it stop working.`)
+                  )
+                    return;
+                  void run('remove', () => removeVendorApp(vendor), onClose);
+                }}
+              >
+                Remove
+              </Button>
+            ) : (
+              <span />
+            )}
+            <Button
+              type="submit"
+              size="sm"
+              disabled={!!busy || !clientId.trim() || !(app || clientSecret.trim())}
+            >
+              {busy === 'save' && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+              Save and sign in
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** HubSpot only makes channels for a developer API key, which is used once here. */
+function HubSpotRegister({
+  moved,
+  busy,
+  onSave,
+}: {
+  moved: boolean;
+  busy: boolean;
+  onSave: (v: { appId: string; developerKey: string }) => void;
+}) {
+  const [appId, setAppId] = useState('');
+  const [developerKey, setDeveloperKey] = useState('');
+  return (
+    <form
+      className="space-y-3 rounded-lg border p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave({ appId, developerKey });
+      }}
+    >
+      <p className="text-muted-foreground text-[12px] leading-relaxed">
+        {moved
+          ? 'Comms has a new address since HubSpot’s channel was set up, so replies written there don’t arrive. Enter these again to update it.'
+          : 'Contact sync and the sidebar already work through the HubSpot app. To also answer texts from HubSpot’s own inbox, give your app a channel.'}{' '}
+        <Docs page="hubspot-inbox.md#answer-from-hubspots-inbox">Where to find these</Docs>
+      </p>
+      <Field
+        id="hs-app-id"
+        label="App ID"
+        inputMode="numeric"
+        value={appId}
+        onChange={(e) => setAppId(e.target.value)}
+      />
+      <Field
+        id="hs-dev-key"
+        label="Developer API key"
+        type="password"
+        help="Used once to set the channel up. Comms doesn’t keep it."
+        value={developerKey}
+        onChange={(e) => setDeveloperKey(e.target.value)}
+      />
+      <Button
+        type="submit"
+        size="sm"
+        variant="outline"
+        disabled={busy || !appId.trim() || !developerKey.trim()}
+      >
+        {moved ? 'Update channel' : 'Set up channel'}
+      </Button>
+    </form>
+  );
+}
+
 function ZendeskKeys({
   c,
   publicUrl,
@@ -258,8 +477,7 @@ function HubSpotChannel({
   return (
     <div className="space-y-3 rounded-lg border p-3">
       <p className="text-muted-foreground text-[12px] leading-relaxed">
-        Contact sync and the sidebar already work through the HubSpot app. To also answer texts from
-        HubSpot’s own inbox, add Comms to it as a channel.
+        Choose the HubSpot inbox your texts should show up in.
       </p>
       {error ? (
         <p className="text-destructive text-[12px]">{error}</p>
@@ -305,6 +523,8 @@ function ConnectionDialog({
   reload: () => Promise<void>;
 }) {
   const { busy, run } = useAction(reload);
+  // Through a relay, the channel is the relay's business.
+  const channel = c.ownApp ? (state.apps.hubspot?.channel ?? 'none') : 'ready';
   const [inboxId, setInboxId] = useState(c.inboxId ?? '');
   const [limits, setLimits] = useState(c.limits);
   const [createContacts, setCreateContacts] = useState(c.createContacts);
@@ -329,14 +549,9 @@ function ConnectionDialog({
             {c.ready
               ? 'Copies new texts there, and sends what your team writes there as iMessage.'
               : 'One more step before texts can flow.'}{' '}
-            <a
-              className="text-brand underline-offset-4 hover:underline"
-              href={`${DOCS}/${c.provider === 'hubspot' ? 'connect' : c.provider}.md`}
-              target="_blank"
-              rel="noreferrer"
-            >
+            <Docs page={`${c.provider === 'hubspot' ? 'hubspot-inbox' : c.provider}.md`}>
               Guide
-            </a>
+            </Docs>
           </DialogDescription>
         </DialogHeader>
 
@@ -362,19 +577,35 @@ function ConnectionDialog({
               }
             />
           )}
-          {c.provider === 'hubspot' && c.status === 'connected' && !c.ready && (
-            <HubSpotChannel
-              c={c}
+          {c.provider === 'hubspot' && c.status === 'connected' && channel !== 'ready' && (
+            <HubSpotRegister
+              moved={channel === 'moved'}
               busy={!!busy}
-              onAdd={(id, address) =>
+              onSave={(v) =>
                 run(
-                  'channel',
-                  () => addHubSpotChannel(c.id, id, address),
-                  () => toast.success('Channel added. Switch it on when you’re ready.'),
+                  'register',
+                  () => registerHubSpotChannel(v),
+                  () => toast.success('HubSpot has the channel.'),
                 )
               }
             />
           )}
+          {c.provider === 'hubspot' &&
+            c.status === 'connected' &&
+            channel === 'ready' &&
+            !c.ready && (
+              <HubSpotChannel
+                c={c}
+                busy={!!busy}
+                onAdd={(id, address) =>
+                  run(
+                    'channel',
+                    () => addHubSpotChannel(c.id, id, address),
+                    () => toast.success('Channel added. Switch it on when you’re ready.'),
+                  )
+                }
+              />
+            )}
 
           {c.ready && (
             <>
@@ -493,7 +724,7 @@ function RelaySetup({ state, reload }: { state: ConnectState; reload: () => Prom
     return (
       <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5">
         <div className="min-w-0">
-          <p className="text-sm font-medium">Comms Connect is on</p>
+          <p className="text-sm font-medium">Using a relay</p>
           <p className="text-muted-foreground truncate text-[11.5px]">
             {state.offers ? state.relayUrl : `${state.relayUrl} is not answering right now.`}
           </p>
@@ -503,8 +734,7 @@ function RelaySetup({ state, reload }: { state: ConnectState; reload: () => Prom
           variant="ghost"
           disabled={!!busy}
           onClick={() => {
-            if (!confirm('Turn off Comms Connect? Accounts signed in through it stop working.'))
-              return;
+            if (!confirm('Turn off the relay? Accounts signed in through it stop working.')) return;
             void run('off', turnOffConnect);
           }}
         >
@@ -514,57 +744,54 @@ function RelaySetup({ state, reload }: { state: ConnectState; reload: () => Prom
     );
 
   return (
-    <form
-      className="space-y-3 rounded-lg border p-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void run(
-          'on',
-          () => turnOnConnect(url, code),
-          () => toast.success('Comms Connect is on.'),
-        );
-      }}
-    >
-      <p className="text-muted-foreground text-[12.5px] leading-relaxed">
-        GoHighLevel and HubSpot only talk to one fixed web address, which a self-hosted Comms isn’t.
-        Comms Connect is a small relay that passes their messages on, encrypted so only this Comms
-        can read what waits there. You can{' '}
-        <a
-          className="text-brand underline-offset-4 hover:underline"
-          href={`${DOCS}/connect.md`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          run your own
-        </a>
-        .
-      </p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field
-          id="relay-url"
-          label="Relay address"
-          placeholder="https://connect.example.com"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-        />
-        <Field
-          id="relay-code"
-          label="Access code, if it needs one"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-        />
-      </div>
-      <Button type="submit" size="sm" variant="outline" disabled={!!busy || !url.trim()}>
-        {busy && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-        Turn on Comms Connect
-      </Button>
-    </form>
+    <details className="rounded-lg border px-3 py-2.5" open={Boolean(state.suggestedRelayUrl)}>
+      <summary className="cursor-pointer text-[13px] font-medium">
+        No public address? Use a relay
+      </summary>
+      <form
+        className="mt-3 space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run(
+            'on',
+            () => turnOnConnect(url, code),
+            () => toast.success('The relay is on.'),
+          );
+        }}
+      >
+        <p className="text-muted-foreground text-[12.5px] leading-relaxed">
+          These services have to reach your Comms at an https address. If it can’t have one, a small
+          relay on any server you trust can collect their messages for it, encrypted so only this
+          Comms can read what waits there. <Docs page="connect.md#run-a-relay">How to run one</Docs>
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field
+            id="relay-url"
+            label="Relay address"
+            placeholder="https://connect.example.com"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+          <Field
+            id="relay-code"
+            label="Access code, if it needs one"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
+        </div>
+        <Button type="submit" size="sm" variant="outline" disabled={!!busy || !url.trim()}>
+          {busy && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+          Use this relay
+        </Button>
+      </form>
+    </details>
   );
 }
 
 export function ConnectPanel() {
   const [state, setState] = useState<ConnectState | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [appFor, setAppFor] = useState<Vendor | null>(null);
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -579,8 +806,8 @@ export function ConnectPanel() {
   const { busy, run } = useAction(reload);
   useEffect(() => void reload(), [reload]);
 
-  // Back from signing in. The account itself arrives through the worker a
-  // moment later, so look for it a few times.
+  // Back from signing in. Through a relay the account itself arrives by way of
+  // the worker a moment later, so look for it a few times.
   const outcome = params.get('connect');
   useEffect(() => {
     if (!outcome) return;
@@ -589,7 +816,7 @@ export function ConnectPanel() {
     rest.delete('provider');
     router.replace(`${pathname}?${rest}`, { scroll: false });
     if (outcome !== 'ok') return void toast.error(RETURN_MESSAGE[outcome] ?? RETURN_MESSAGE.failed);
-    toast.success('Signed in. Your account will show up here in a moment.');
+    toast.success('Signed in. Open the account under Other inboxes to finish.');
     // Not cleaned up on purpose: the replace above re-runs this effect at once.
     for (const s of [1, 3, 6, 12, 20]) setTimeout(() => void reload(), s * 1000);
   }, [outcome, params, pathname, router, reload]);
@@ -618,7 +845,12 @@ export function ConnectPanel() {
             >
               <p className="flex items-center gap-2 truncate text-sm font-medium">
                 {c.label}
-                {c.lastError && <AlertTriangle className="text-warning h-3.5 w-3.5" />}
+                {(c.lastError ||
+                  (c.provider === 'hubspot' &&
+                    c.ownApp &&
+                    state.apps.hubspot?.channel === 'moved')) && (
+                  <AlertTriangle className="text-warning h-3.5 w-3.5" />
+                )}
               </p>
               <p className="text-muted-foreground text-[11.5px]">
                 {c.status === 'disconnected'
@@ -647,15 +879,22 @@ export function ConnectPanel() {
           </div>
         ))}
 
-        <RelaySetup key={state.relayUrl ?? ''} state={state} reload={reload} />
-
         <div className="grid gap-2 sm:grid-cols-2">
-          {OFFERS.filter((o) => o.id === 'zendesk' || state.offers?.includes(o.id)).map((o) => (
+          {OFFERS.map((o) => (
             <div key={o.id} className="flex items-start gap-2.5 rounded-lg border px-3 py-2.5">
               <AppIcon name={o.name} domain={DOMAIN[o.id]} />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">{o.name}</p>
                 <p className="text-muted-foreground mt-0.5 text-[11.5px] leading-snug">{o.text}</p>
+                {o.id !== 'zendesk' && state.apps[o.id] && (
+                  <button
+                    type="button"
+                    className="text-brand mt-1 text-[11.5px] underline-offset-4 hover:underline"
+                    onClick={() => setAppFor(o.id)}
+                  >
+                    Your {o.name} app
+                  </button>
+                )}
               </div>
               <Button
                 size="xs"
@@ -664,11 +903,13 @@ export function ConnectPanel() {
                 onClick={() =>
                   o.id === 'zendesk'
                     ? run(o.id, addZendesk, (r) => setOpenId(r.id))
-                    : run(
-                        o.id,
-                        () => connectAccount(o.id),
-                        (r) => window.location.assign(r.url),
-                      )
+                    : !state.apps[o.id] && !state.offers?.includes(o.id)
+                      ? setAppFor(o.id)
+                      : run(
+                          o.id,
+                          () => connectAccount(o.id),
+                          (r) => window.location.assign(r.url),
+                        )
                 }
               >
                 Connect
@@ -676,7 +917,17 @@ export function ConnectPanel() {
             </div>
           ))}
         </div>
+
+        <RelaySetup key={state.relayUrl ?? ''} state={state} reload={reload} />
       </CardContent>
+      {appFor && (
+        <OwnAppDialog
+          vendor={appFor}
+          state={state}
+          onClose={() => setAppFor(null)}
+          reload={reload}
+        />
+      )}
       {open && (
         <ConnectionDialog
           key={`${open.id}-${open.ready}`}

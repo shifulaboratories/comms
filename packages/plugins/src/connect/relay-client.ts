@@ -38,8 +38,7 @@ export async function relayRequest<T>(
     | null;
   if (!res.ok || !data)
     throw new RelayError(
-      data?.error?.message ??
-        `The relay answered with ${res.status}. Is this a Comms Connect address?`,
+      data?.error?.message ?? `The relay answered with ${res.status}. Is this a relay’s address?`,
       data?.error?.code ?? 'error',
       res.status,
     );
