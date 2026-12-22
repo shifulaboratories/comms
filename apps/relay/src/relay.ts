@@ -179,7 +179,12 @@ export function createRelay(deps: RelayDeps) {
     if (!res.ok) {
       log('warn', 'token request refused', { provider, status: res.status });
       // 4xx is about this grant and won't get better; 429 and 5xx might.
-      const final = res.status >= 400 && res.status < 500 && res.status !== 429;
+      // Nor is a wrong app secret the account's fault: nobody should be disconnected for it.
+      const final =
+        res.status >= 400 &&
+        res.status < 500 &&
+        res.status !== 429 &&
+        body?.error !== 'invalid_client';
       throw final
         ? new HttpError(400, `${VENDOR_NAME[provider]} refused the sign-in.`, 'invalid_grant')
         : new HttpError(502, `${VENDOR_NAME[provider]} had a problem.`, 'vendor_unreachable');

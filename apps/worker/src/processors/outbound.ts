@@ -1,7 +1,9 @@
 import { DelayedError, type Job } from 'bullmq';
 import {
   type OutboundJob,
+  type BBMessage,
   type BBSendMethod,
+  BlueBubblesError,
   getObjectBytes,
   publishEvent,
   awaitSendSlot,
@@ -20,6 +22,7 @@ import {
 import { getDb, eq, and, getRuntimeOverrides } from '@comms/db';
 import { messages, conversations, contacts, channelConnections } from '@comms/db';
 import { clientFor, routeConversation } from '../lib/connection.js';
+import { adoptChat, newChatAddress, openerPending } from '../lib/new-chat.js';
 import { withChatLock } from '../lib/lock.js';
 import { campaignSendAllowed } from '../lib/campaigns.js';
 import { connectionProvider, loadMatrixConnection } from '../lib/matrix.js';
@@ -154,6 +157,18 @@ export async function processOutbound(job: Job<OutboundJob>, token?: string): Pr
     return;
   }
 
+  // The chat doesn't exist until its first text is out; a photo that goes with
+  // that text waits for it.
+  const unopened = newChatAddress(conv);
+  if (unopened && !msg.body?.trim()) {
+    if (!(await openerPending(conv.id))) {
+      await failMessage(msg.id, conv, 'Not sent: the first message to this person failed.');
+      return;
+    }
+    await job.moveToDelayed(Date.now() + 5000, token);
+    throw new DelayedError();
+  }
+
   // The last attempt timed out, so the Mac may have sent it after all. Ask
   // before sending again: a customer texted twice is worse than a short wait.
   const uncertain = uncertainSend(msg);
@@ -188,6 +203,11 @@ export async function processOutbound(job: Job<OutboundJob>, token?: string): Pr
   const attemptStartedAt = Date.now();
 
   await withChatLock(conv.id, async () => {
+    if (newChatAddress(conv)) {
+      // An earlier message may have opened the chat while this one waited.
+      const now = await db.query.conversations.findFirst({ where: eq(conversations.id, conv.id) });
+      if (now) Object.assign(conv, now);
+    }
     for (const connection of route.candidates) {
       // Apple-ID protection: hard hourly/daily ceilings per connection. A Mac
       // over its cap is skipped; if every Mac is, the job parks until the
@@ -331,8 +351,17 @@ async function attemptSend(
 
     const attachment = msg.attachments?.find((a) => a.storageKey);
     let providerGuid: string | undefined;
+    const newTo = newChatAddress(conv);
 
-    if (attachment?.storageKey) {
+    if (newTo) {
+      const chat = await client.createChat({
+        addresses: [newTo],
+        message: msg.body ?? '',
+        tempGuid: msg.tempGuid!,
+        method,
+      });
+      await adoptChat(conv, msg, chat?.guid);
+    } else if (attachment?.storageKey) {
       const bytes = await getObjectBytes(attachment.storageKey);
       const result = await client.sendAttachment({
         chatGuid: conv.providerChatGuid,
@@ -365,6 +394,18 @@ async function attemptSend(
     return { ok: true, providerGuid };
   } catch (err) {
     const diagnosis = diagnoseConnectionError(err, connection.serverUrl);
+    // The Mac answered, and could not open the chat: waiting won't change that.
+    if (newChatAddress(conv) && err instanceof BlueBubblesError && err.type && err.status === 500)
+      return {
+        ok: false,
+        transient: false,
+        diagnosis: {
+          ...diagnosis,
+          message: 'iMessage could not start a chat with this person.',
+          hint: 'Their number may not use iMessage.',
+        },
+        error: err,
+      };
     return {
       ok: false,
       transient: TRANSIENT_PROBLEMS.has(diagnosis.problem),
@@ -473,13 +514,26 @@ async function checkUncertainSend(
   attemptedAt: number,
 ): Promise<'sent' | 'not-sent' | 'unknown'> {
   const db = getDb();
-  let recent;
+  let recent: BBMessage[] = [];
+  let chatGuid = conv.providerChatGuid;
   try {
-    recent = await clientFor(connection).getChatMessages(conv.providerChatGuid, {
-      after: attemptedAt - 2 * 60_000,
-      limit: 50,
-      sort: 'DESC',
-    });
+    // A chat we were just opening has no confirmed id yet, only likely ones.
+    const opening = newChatAddress(conv);
+    const guids = opening
+      ? [...new Set([chatGuid, ...['iMessage', 'any', 'SMS'].map((s) => `${s};-;${opening}`)])]
+      : [chatGuid];
+    for (const guid of guids) {
+      const found = await clientFor(connection)
+        .getChatMessages(guid, { after: attemptedAt - 2 * 60_000, limit: 50, sort: 'DESC' })
+        .catch((err: unknown) => {
+          if (opening && err instanceof BlueBubblesError && err.status === 404) return [];
+          throw err;
+        });
+      if (!recent.length && found?.length) {
+        recent = found;
+        chatGuid = guid;
+      }
+    }
   } catch (err) {
     log.warn(
       { messageId: msg.id, err: (err as Error).message },
@@ -495,6 +549,8 @@ async function checkUncertainSend(
     msg.metadata = metadata;
     return 'not-sent';
   }
+
+  if (newChatAddress(conv)) await adoptChat(conv, msg, chatGuid);
 
   // Only claim the guid if nothing else has (the echo may own it already).
   const taken = match.guid

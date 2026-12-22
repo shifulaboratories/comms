@@ -83,6 +83,24 @@ export async function startFakeBlueBubbles(opts = {}) {
         history.push(msg);
         return reply(res, msg);
       }
+      if (path === 'chat/new') {
+        const addr = String(body.addresses[0]);
+        // Numbers ending in 404 have no iMessage.
+        if (addr.endsWith('404')) {
+          res.writeHead(500, { 'content-type': 'application/json' });
+          return res.end(
+            JSON.stringify({
+              status: 500,
+              message: 'Message Send Error',
+              error: { type: 'iMessage Error', error: 'Failed to create chat' },
+            }),
+          );
+        }
+        const msg = message({ addr, text: body.message, fromMe: true, tempGuid: body.tempGuid });
+        sent.push({ ...body, chatGuid: chat(addr).guid, newChat: true });
+        history.push(msg);
+        return reply(res, { ...chat(addr), lastMessage: msg });
+      }
       if (path === 'chat/query') {
         const addrs = [...new Set(history.map((h) => h.handle.address))];
         return reply(

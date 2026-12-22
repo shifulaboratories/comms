@@ -1,6 +1,7 @@
 import { enqueueIntegration, logger, type IntegrationJob } from '@comms/core';
 import { getDb, lt, pluginStorage } from '@comms/db';
 import type { CommsEvent } from '@comms/plugin-sdk';
+import { handleEvent, mirrorMessage, reportRefusal } from './connect/index.js';
 import { pullAllCrms, syncConversationToCrm } from './crm.js';
 import { toPublicEvents, wants, type ForwardedRealtime } from './events.js';
 import { getLoaded, loadEnabled } from './store.js';
@@ -54,6 +55,10 @@ export async function fanOut(event: CommsEvent): Promise<void> {
   }
 }
 
+const lastTry = (job: IntegrationJobLike) => ({
+  final: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
+});
+
 export async function processIntegrationJob(job: IntegrationJobLike): Promise<unknown> {
   const data = job.data;
   switch (data.type) {
@@ -82,6 +87,12 @@ export async function processIntegrationJob(job: IntegrationJobLike): Promise<un
       await pruneDeliveries();
       await getDb().delete(pluginStorage).where(lt(pluginStorage.expiresAt, new Date()));
       return 'ok';
+    case 'connectEvent':
+      return handleEvent(data.event);
+    case 'connectMessage':
+      return mirrorMessage(data.messageId, lastTry(job));
+    case 'connectReport':
+      return reportRefusal(data.linkId, lastTry(job));
     default:
       log.warn({ job: data }, 'unknown integration job');
       return 'unknown';

@@ -68,3 +68,4 @@ export {
   type WebhookEndpointView,
 } from './webhooks.js';
 export { processIntegrationJob, fanOut, type IntegrationJobLike } from './processor.js';
+export * from './connect/index.js';
