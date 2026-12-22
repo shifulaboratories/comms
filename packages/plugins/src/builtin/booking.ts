@@ -24,8 +24,11 @@ export async function threadRef(
 ): Promise<string | null> {
   if (!req.conversationId) return null;
   const ref = randomBytes(9).toString('base64url');
-  await ctx.storage.set(refKey(ref), { conversationId: req.conversationId, userId: req.user?.id ?? null } satisfies ThreadPointer,
-    REF_TTL);
+  await ctx.storage.set(
+    refKey(ref),
+    { conversationId: req.conversationId, userId: req.user?.id ?? null } satisfies ThreadPointer,
+    REF_TTL,
+  );
   return ref;
 }
 

@@ -299,7 +299,10 @@ export async function applyInboundUpdate(
         .from(users)
         .where(
           and(
-            inArray(users.id, [conv.assigneeId, userId].filter((id): id is string => !!id)),
+            inArray(
+              users.id,
+              [conv.assigneeId, userId].filter((id): id is string => !!id),
+            ),
             eq(users.status, 'active'),
           ),
         );

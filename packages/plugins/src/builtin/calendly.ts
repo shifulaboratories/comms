@@ -155,7 +155,11 @@ export default definePlugin<Settings>({
         )
       ).collection;
       const bare = (u: string) =>
-        u.replace(/^https?:\/\//i, '').replace(/[?#].*$/, '').replace(/\/$/, '').toLowerCase();
+        u
+          .replace(/^https?:\/\//i, '')
+          .replace(/[?#].*$/, '')
+          .replace(/\/$/, '')
+          .toLowerCase();
       const type = wanted
         ? (types.find((t) => t.name.toLowerCase() === wanted) ??
           types.find((t) => t.name.toLowerCase().includes(wanted)))
@@ -204,9 +208,7 @@ export default definePlugin<Settings>({
         `/webhook_subscriptions?${new URLSearchParams({ ...owner, scope, count: '100' })}`,
       );
       const previous = await ctx.storage.get<string>(HOOK);
-      const stale = new Set(
-        old.collection.filter((w) => w.callback_url === url).map((w) => w.uri),
-      );
+      const stale = new Set(old.collection.filter((w) => w.callback_url === url).map((w) => w.uri));
       if (previous) stale.add(previous);
       for (const uri of stale) await remove(ctx, uri);
       const made = await call<{ resource: { uri: string } }>(ctx, '/webhook_subscriptions', {

@@ -404,7 +404,12 @@ interface OrderPayload {
   currency?: string;
   cancel_reason?: string | null;
   note?: string | null;
-  customer?: { first_name?: string | null; last_name?: string | null; email?: string | null; phone?: string | null } | null;
+  customer?: {
+    first_name?: string | null;
+    last_name?: string | null;
+    email?: string | null;
+    phone?: string | null;
+  } | null;
   shipping_address?: { phone?: string | null } | null;
   billing_address?: { phone?: string | null } | null;
   note_attributes?: { name: string; value: string }[];
@@ -481,10 +486,7 @@ function amountText(raw: unknown): string | null {
   return text;
 }
 
-async function draftOrder(
-  ctx: PluginContext<Settings>,
-  req: ActionRequest,
-): Promise<ActionResult> {
+async function draftOrder(ctx: PluginContext<Settings>, req: ActionRequest): Promise<ActionResult> {
   const { input, subject } = req;
   const item = str(input.item);
   if (!item) throw new ActionInputError('Say which product.');
@@ -593,10 +595,15 @@ async function findVariant(ctx: PluginContext<Settings>, item: string): Promise<
   const pick = exact.length === 1 ? exact[0] : found.length === 1 ? found[0] : null;
   if (pick) return pick.id;
   if (!found.length) {
-    throw new ActionInputError(`Nothing in your store matches “${item}”. Add a custom price to sell it anyway.`);
+    throw new ActionInputError(
+      `Nothing in your store matches “${item}”. Add a custom price to sell it anyway.`,
+    );
   }
   throw new ActionInputError(
-    `Several products match “${item}”: ${found.slice(0, 8).map((v) => label(v) + (v.sku ? ` (${v.sku})` : '')).join(', ')}. Use the SKU or the full name.`,
+    `Several products match “${item}”: ${found
+      .slice(0, 8)
+      .map((v) => label(v) + (v.sku ? ` (${v.sku})` : ''))
+      .join(', ')}. Use the SKU or the full name.`,
   );
 }
 
@@ -626,7 +633,8 @@ async function discountCode(
     } catch {
       /* same message as an empty one */
     }
-    if (!amount || Number(amount) <= 0) throw new ActionInputError('Enter a discount, like 10% or 5.00.');
+    if (!amount || Number(amount) <= 0)
+      throw new ActionInputError('Enter a discount, like 10% or 5.00.');
     const { shop } = await gql<{ shop: { currencyCode: string } }>(
       ctx,
       '{ shop { currencyCode } }',

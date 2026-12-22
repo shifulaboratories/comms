@@ -1,4 +1,10 @@
-import { ActionInputError, definePlugin, type Card, type PluginContext, type Subject } from '@comms/plugin-sdk';
+import {
+  ActionInputError,
+  definePlugin,
+  type Card,
+  type PluginContext,
+  type Subject,
+} from '@comms/plugin-sdk';
 import { ApiError, humanize, money, requestJson, shortDate, str } from './http.js';
 import { parseBody, threadRef, verifyTimestamped } from './booking.js';
 
@@ -62,7 +68,8 @@ export function stripeAmount(raw: unknown, currency: string): number {
   const text = str(raw)
     .replace(/^[^\d.-]+/, '')
     .replace(/,(?=\d{3}(\D|$))/g, '');
-  if (!/^\d+(\.\d+)?$/.test(text)) throw new ActionInputError('Enter an amount, like 120 or 49.50.');
+  if (!/^\d+(\.\d+)?$/.test(text))
+    throw new ActionInputError('Enter an amount, like 120 or 49.50.');
   const units = Math.round(Number(text) * unitsPer(currency));
   if (units <= 0) throw new ActionInputError('The amount has to be more than zero.');
   // Stripe only takes three-decimal currencies rounded to the nearest ten.
