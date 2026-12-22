@@ -21,6 +21,7 @@ import {
 } from '@comms/db';
 import type {
   CommsPlugin,
+  PluginCapability,
   PluginContext,
   PluginManifest,
   PluginStorage,
@@ -194,7 +195,7 @@ export async function listInstallations(): Promise<PluginInstallation[]> {
 
 /** Enabled installations with their code, optionally filtered by capability. */
 export async function loadEnabled(
-  capability?: 'lookup' | 'crm' | 'events',
+  capability?: PluginCapability,
 ): Promise<LoadedPlugin[]> {
   const rows = await getDb()
     .select()
@@ -296,7 +297,11 @@ export async function updatePluginSettings(
     .where(eq(pluginInstallations.id, installationId))
     .limit(1);
   if (!row) return { ok: false, error: 'Not installed.' };
-  const manifest = row.manifest as unknown as PluginManifest;
+  // Apps that ship with Comms gain settings in updates; the copy saved at
+  // install time wouldn't know them.
+  const manifest =
+    (row.source === 'remote' ? null : (await codePlugin(row.pluginId))?.plugin.manifest) ??
+    (row.manifest as unknown as PluginManifest);
   const { settings, secrets, errors } = splitSettings(manifest, input, readSecrets(row));
   if (errors.length) return { ok: false, error: errors.join(' ') };
   await getDb()

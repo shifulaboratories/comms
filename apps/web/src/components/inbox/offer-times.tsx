@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CalendarClock, CornerDownLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -11,13 +11,15 @@ import {
   type AvailabilitySlot,
   type BusinessHours,
 } from '@/lib/availability';
+import { getBusyTimes } from '@/server/actions/apps';
 import { cn } from '@/lib/utils';
 
 /**
  * Offer meeting times without leaving the thread.
  *
  * Slots come from the workspace business hours — the times someone will
- * actually be around to honor — and land in the composer as plain text,
+ * actually be around to honor, minus whatever a connected calendar says is
+ * taken — and land in the composer as plain text,
  * because the person on the other end has a Messages app, not a booking page.
  */
 export function OfferTimes({
@@ -31,9 +33,30 @@ export function OfferTimes({
   const [duration, setDuration] = useState(30);
   const [picked, setPicked] = useState<AvailabilitySlot[]>([]);
 
+  // Null while the calendar is being checked: offering a time and then taking
+  // it back is worse than half a second of waiting.
+  const [calendar, setCalendar] = useState<Awaited<ReturnType<typeof getBusyTimes>> | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let stale = false;
+    setCalendar(null);
+    const now = Date.now();
+    getBusyTimes(new Date(now).toISOString(), new Date(now + 9 * 24 * 3600_000).toISOString())
+      .catch(() => ({ connected: false, busy: [], error: 'Your calendar could not be checked.' }))
+      .then((c) => {
+        if (!stale) setCalendar(c);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [open]);
+
   const slots = useMemo(
-    () => (open ? computeSlots(hours, { durationMinutes: duration }) : []),
-    [open, hours, duration],
+    () =>
+      open && calendar
+        ? computeSlots(hours, { durationMinutes: duration, busy: calendar.busy })
+        : [],
+    [open, hours, duration, calendar],
   );
 
   const byDay = useMemo(() => {
@@ -101,7 +124,16 @@ export function OfferTimes({
         </div>
 
         <div className="max-h-64 overflow-y-auto p-2">
-          {byDay.length === 0 ? (
+          {calendar?.error && (
+            <p className="text-warning px-1.5 pb-2 text-[11px] leading-snug">
+              Showing business hours only. {calendar.error}
+            </p>
+          )}
+          {!calendar ? (
+            <p className="text-muted-foreground px-2 py-6 text-center text-[12px]">
+              Checking the calendar…
+            </p>
+          ) : byDay.length === 0 ? (
             <p className="text-muted-foreground px-2 py-6 text-center text-[12px]">
               No open slots inside your business hours. Adjust them in Settings → Workspace.
             </p>

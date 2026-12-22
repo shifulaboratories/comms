@@ -251,9 +251,12 @@ export async function undoSend(messageId: string): Promise<ActionResult> {
 
   const msg = await db.query.messages.findFirst({ where: eq(messages.id, messageId) });
   if (!msg) return { ok: false, error: 'Message not found.' };
-  // Autopilot replies have no sender; any teammate who can reply may stop one.
-  const isAutopilot = Boolean(msg.metadata && 'autopilot' in msg.metadata);
-  if (msg.authorUserId !== user.id && !isAutopilot) {
+  // Autopilot replies and booking reminders have no sender; any teammate who
+  // can reply may stop one.
+  const isAutomatic = Boolean(
+    msg.metadata && ('autopilot' in msg.metadata || 'appReminder' in msg.metadata),
+  );
+  if (msg.authorUserId !== user.id && !isAutomatic) {
     return { ok: false, error: 'Only the sender can undo.' };
   }
   if (msg.status !== 'queued') return { ok: false, error: 'Too late — already sent.' };

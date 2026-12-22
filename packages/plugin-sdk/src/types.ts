@@ -21,7 +21,13 @@ export type PluginCapability =
   /** Two-way contact sync with a CRM, plus logging conversations to it. */
   | 'crm'
   /** Receive Comms events (new messages, status changes…). */
-  | 'events';
+  | 'events'
+  /** Buttons an agent can press while replying (see `PluginAction`). */
+  | 'actions'
+  /** Receive the vendor's own webhooks. Only for apps that run inside Comms. */
+  | 'webhooks'
+  /** Say when the team is busy, for "Offer times". Only for apps that run inside Comms. */
+  | 'calendar';
 
 export type PluginCategory = 'commerce' | 'payments' | 'crm' | 'support' | 'productivity' | 'other';
 
@@ -60,6 +66,8 @@ export interface PluginManifest {
   settings: SettingField[];
   /** Events the plugin wants (only with the `events` capability). */
   events?: CommsEventType[];
+  /** Buttons for agents (only with the `actions` capability). */
+  actions?: PluginAction[];
   /**
    * For remote plugins: the HTTPS endpoint Comms POSTs to. Omit for plugins
    * that run inside Comms.
@@ -245,6 +253,34 @@ export interface CommsEvent {
   };
 }
 
+// ---- Actions ------------------------------------------------------------------------
+
+/** Something an agent can do from a conversation: insert a booking link, take a payment. */
+export interface PluginAction {
+  id: string;
+  label: string;
+  description?: string;
+  placement: 'composer' | 'conversation';
+  /** Asked for before it runs. */
+  inputs?: SettingField[];
+}
+
+export interface ActionRequest {
+  actionId: string;
+  subject: Subject | null;
+  conversationId: string;
+  input: Record<string, unknown>;
+}
+
+export interface ActionResult {
+  /** Put this in the reply box. Never sent on its own: the agent reads it first. */
+  insertText?: string;
+  /** Leave an internal note. */
+  note?: string;
+  cards?: Card[];
+  toast?: string;
+}
+
 // ---- Runtime context ---------------------------------------------------------------
 
 /** Small per-installation key/value store (tokens, cursors, caches). */
@@ -274,6 +310,69 @@ export interface PluginContext<S extends SettingsValues = SettingsValues> {
   appUrl: string | null;
 }
 
+// ---- Inbound webhooks ----------------------------------------------------------------
+
+/** A request the vendor sent to this installation's webhook address. */
+export interface InboundRequest {
+  /** Lowercased header names. */
+  headers: Record<string, string>;
+  /** The raw body, exactly as received (signatures are computed over it). */
+  body: string;
+}
+
+/**
+ * Something that happened at the vendor, to show in the right conversation:
+ * a booking, a payment, an order. Comms finds the conversation, writes the
+ * line, tells the assignee and looks after the reminder.
+ */
+export interface InboundUpdate {
+  /** Unique per happening. The same key is only ever shown once, however often the vendor retries. */
+  dedupeKey: string;
+  /**
+   * The booking, order or payment this is about. Later updates with the same
+   * key land in the same conversation as the first.
+   */
+  key: string;
+  /** The key this one replaces (a rescheduled booking). Its pending reminder is withdrawn. */
+  previousKey?: string;
+  /** A token from `threadRef()`, carried through the vendor in a link. The surest match. */
+  ref?: string | null;
+  /** Otherwise the most recent conversation with someone at one of these addresses. */
+  emails?: string[];
+  phones?: string[];
+  /** The line in the timeline. Omit for housekeeping, e.g. only withdrawing a reminder. */
+  text?: string;
+  /** Text the customer at this time. `null` withdraws the pending one. */
+  reminder?: { at: string; text: string; expiresAt: string } | null;
+}
+
+export interface PluginWebhooks<S extends SettingsValues = SettingsValues> {
+  /** False while the admin's settings leave webhooks off; nothing is registered then. */
+  enabled?(ctx: PluginContext<S>): boolean;
+  /**
+   * Register `url` with the vendor. `secret` is a random value Comms made for
+   * signing; return `signingSecret` when the vendor insists on its own.
+   * Called again whenever the address or the settings change, so it should
+   * replace an earlier registration rather than add a second one.
+   */
+  connect(
+    ctx: PluginContext<S>,
+    opts: { url: string; secret: string },
+  ): Promise<{ signingSecret?: string } | void>;
+  /** Remove the registration (app disabled or uninstalled). Best effort. */
+  disconnect?(ctx: PluginContext<S>): Promise<void>;
+  /** Is this request really from the vendor? Anything else is refused. */
+  verify(ctx: PluginContext<S>, req: InboundRequest, secret: string): Promise<boolean> | boolean;
+  handle(ctx: PluginContext<S>, req: InboundRequest): Promise<InboundUpdate[]> | InboundUpdate[];
+}
+
+// ---- Calendar ------------------------------------------------------------------------
+
+export interface BusyInterval {
+  start: string;
+  end: string;
+}
+
 // ---- The plugin itself --------------------------------------------------------------
 
 export interface CommsPlugin<S extends SettingsValues = SettingsValues> {
@@ -286,6 +385,15 @@ export interface CommsPlugin<S extends SettingsValues = SettingsValues> {
   crm?: CrmSync;
   /** `events` capability. */
   onEvent?(ctx: PluginContext<S>, event: CommsEvent): Promise<void>;
+  /** `actions` capability. Throw an Error with a message the agent can act on. */
+  runAction?(ctx: PluginContext<S>, req: ActionRequest): Promise<ActionResult>;
+  /** `webhooks` capability. */
+  webhooks?: PluginWebhooks<S>;
+  /** `calendar` capability: when nobody can take a meeting between `from` and `to`. */
+  busy?(
+    ctx: PluginContext<S>,
+    range: { from: string; to: string; userEmail: string | null },
+  ): Promise<BusyInterval[]>;
 }
 
 // ---- Remote protocol ---------------------------------------------------------------

@@ -67,4 +67,16 @@ export {
   MAX_CONSECUTIVE_FAILURES,
   type WebhookEndpointView,
 } from './webhooks.js';
+export {
+  connectAppWebhooks,
+  disconnectAppWebhooks,
+  ensureAppWebhooks,
+  receiveAppWebhook,
+  applyInboundUpdate,
+  appReminderHoldReason,
+  cancelReminder,
+  webhookStatus,
+  type WebhookStatus,
+} from './inbound.js';
+export { busyTimes, type BusyTimes } from './calendar.js';
 export { processIntegrationJob, fanOut, type IntegrationJobLike } from './processor.js';
