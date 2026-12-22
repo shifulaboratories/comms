@@ -35,3 +35,6 @@ coverage/
 .turbo/
 .railway/
 tmp/
+
+# Redis started from the repo root
+dump.rdb

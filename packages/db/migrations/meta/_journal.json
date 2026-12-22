@@ -176,13 +176,6 @@
       "when": 1797310405744,
       "tag": "0024_list_indexes",
       "breakpoints": true
-    },
-    {
-      "idx": 25,
-      "version": "7",
-      "when": 1797969004677,
-      "tag": "0025_connect",
-      "breakpoints": true
     }
   ]
 }

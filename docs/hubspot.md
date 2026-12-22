@@ -31,6 +31,11 @@ paste it over the old token and save.
 HubSpot suggests rotating keys every six months. Choose **Rotate and expire later** in HubSpot,
 paste the new key into Comms, and the old one stops working after seven days.
 
+### Signing in instead of using a key
+
+With [Comms Connect](connect.md#hubspot) turned on you can approve Comms in HubSpot instead of
+making a key, and answer texts from HubSpot's own inbox.
+
 ## What it does
 
 - **Sidebar.** The contact, their company, lifecycle stage and latest deals.

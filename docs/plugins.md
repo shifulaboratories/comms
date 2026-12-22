@@ -24,6 +24,9 @@ nothing for them until an admin turns one on.
 | Pipedrive  | Person, organisation, deals                       | People both ways; closed conversations logged as notes           |
 | Attio      | Person, company, deals                            | People both ways; closed conversations logged as notes           |
 
+Teams that answer from another inbox can connect [GoHighLevel](gohighlevel.md),
+[HubSpot's inbox](connect.md#hubspot) or [Zendesk](zendesk.md) instead.
+
 Lookups match people by email and phone. Results show in the conversation
 sidebar under **Apps**, are cached for two minutes, and are available to the
 AI (see [For Comms contributors](#for-comms-contributors)).
