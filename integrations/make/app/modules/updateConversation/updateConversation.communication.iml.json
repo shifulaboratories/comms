@@ -1,0 +1,10 @@
+{
+  "url": "/conversations/{{encodeURL(parameters.conversationId)}}",
+  "method": "PATCH",
+  "body": {
+    "{{...}}": "{{omit(parameters, 'conversationId')}}"
+  },
+  "response": {
+    "output": "{{body}}"
+  }
+}

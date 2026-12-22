@@ -1,0 +1,12 @@
+[
+  {
+    "name": "conversationId",
+    "type": "text",
+    "label": "Conversation ID"
+  },
+  {
+    "name": "existing",
+    "type": "boolean",
+    "label": "Existing conversation"
+  }
+]

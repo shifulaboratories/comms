@@ -1,0 +1,8 @@
+[
+  {
+    "name": "query",
+    "type": "text",
+    "label": "Name, company, phone or email",
+    "required": true
+  }
+]

@@ -1,0 +1,11 @@
+{
+  "url": "/conversations/{{encodeURL(parameters.conversationId)}}/draft",
+  "method": "POST",
+  "body": {
+    "body": "{{parameters.body}}",
+    "share": "{{parameters.share}}"
+  },
+  "response": {
+    "output": "{{body}}"
+  }
+}

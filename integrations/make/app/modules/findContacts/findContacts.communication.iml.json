@@ -1,0 +1,12 @@
+{
+  "url": "/contacts",
+  "method": "GET",
+  "qs": {
+    "query": "{{parameters.query}}",
+    "limit": 50
+  },
+  "response": {
+    "iterate": "{{body.contacts}}",
+    "output": "{{item}}"
+  }
+}

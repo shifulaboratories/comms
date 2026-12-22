@@ -1,0 +1,8 @@
+[
+  {
+    "name": "query",
+    "type": "text",
+    "label": "Search words",
+    "required": true
+  }
+]

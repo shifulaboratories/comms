@@ -1,0 +1,7 @@
+{
+  "url": "{{connection.baseUrl}}/api/v1/hooks/{{webhook.externalHookId}}",
+  "method": "DELETE",
+  "headers": {
+    "Authorization": "Bearer {{connection.apiToken}}"
+  }
+}

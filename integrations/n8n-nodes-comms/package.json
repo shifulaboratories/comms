@@ -1,0 +1,45 @@
+{
+  "name": "n8n-nodes-comms",
+  "version": "1.0.0",
+  "description": "n8n nodes for Comms, the team inbox for iMessage: instant triggers and actions.",
+  "keywords": [
+    "n8n-community-node-package",
+    "comms",
+    "imessage",
+    "sms",
+    "shared inbox"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/shifulaboratories/comms/tree/main/integrations/n8n-nodes-comms",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shifulaboratories/comms.git",
+    "directory": "integrations/n8n-nodes-comms"
+  },
+  "main": "index.js",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc && node scripts/copy-icons.mjs",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/credentials/CommsApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/Comms/Comms.node.js",
+      "dist/nodes/Comms/CommsTrigger.node.js"
+    ]
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "n8n-workflow": "*",
+    "typescript": "^5.6.0"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  }
+}

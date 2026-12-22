@@ -1,0 +1,12 @@
+{
+  "url": "/conversations",
+  "method": "POST",
+  "body": {
+    "address": "{{parameters.address}}",
+    "body": "{{parameters.body}}",
+    "inboxId": "{{parameters.inboxId}}"
+  },
+  "response": {
+    "output": "{{body}}"
+  }
+}

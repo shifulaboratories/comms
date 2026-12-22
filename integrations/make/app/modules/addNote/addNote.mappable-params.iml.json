@@ -1,0 +1,16 @@
+[
+  {
+    "name": "conversationId",
+    "type": "text",
+    "label": "Conversation",
+    "help": "A conversation ID (`cnv_…`) or number (`#1042`), e.g. from the Watch Events trigger.",
+    "required": true
+  },
+  {
+    "name": "body",
+    "type": "text",
+    "label": "Note",
+    "multiline": true,
+    "required": true
+  }
+]

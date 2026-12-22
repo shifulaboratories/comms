@@ -1,0 +1,12 @@
+[
+  {
+    "name": "messageId",
+    "type": "text",
+    "label": "Message ID"
+  },
+  {
+    "name": "queued",
+    "type": "boolean",
+    "label": "Queued"
+  }
+]

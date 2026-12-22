@@ -1,0 +1,20 @@
+{
+  "url": "{{parameters.baseUrl}}/api/v1/me",
+  "headers": {
+    "Authorization": "Bearer {{parameters.apiToken}}"
+  },
+  "response": {
+    "metadata": {
+      "type": "text",
+      "value": "{{body.name}} ({{body.email}})"
+    },
+    "error": {
+      "message": "[{{statusCode}}] {{body.error.message}}"
+    }
+  },
+  "log": {
+    "sanitize": [
+      "request.headers.authorization"
+    ]
+  }
+}

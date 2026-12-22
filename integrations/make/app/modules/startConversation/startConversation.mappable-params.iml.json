@@ -1,0 +1,21 @@
+[
+  {
+    "name": "address",
+    "type": "text",
+    "label": "Phone or email",
+    "required": true
+  },
+  {
+    "name": "body",
+    "type": "text",
+    "label": "Text",
+    "multiline": true,
+    "required": true
+  },
+  {
+    "name": "inboxId",
+    "type": "select",
+    "label": "Inbox",
+    "options": "rpc://listInboxes"
+  }
+]

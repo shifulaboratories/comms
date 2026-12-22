@@ -1,0 +1,7 @@
+[
+  {
+    "name": "messageId",
+    "type": "text",
+    "label": "Note ID"
+  }
+]

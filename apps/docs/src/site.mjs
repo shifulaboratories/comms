@@ -63,6 +63,7 @@ export const nav = [
     pages: [
       { slug: 'mcp', file: 'docs/mcp.md', title: 'Claude, ChatGPT and MCP' },
       { slug: 'api', file: 'docs/api.md', title: 'REST API and webhooks' },
+      { slug: 'automation', file: 'docs/automation.md', title: 'Zapier, Make and n8n' },
     ],
   },
   {

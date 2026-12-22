@@ -1,0 +1,17 @@
+{
+  "url": "{{connection.baseUrl}}/api/v1/hooks",
+  "method": "POST",
+  "headers": {
+    "Authorization": "Bearer {{connection.apiToken}}"
+  },
+  "body": {
+    "url": "{{webhook.url}}",
+    "events": "{{parameters.events}}",
+    "source": "make"
+  },
+  "response": {
+    "data": {
+      "externalHookId": "{{body.id}}"
+    }
+  }
+}

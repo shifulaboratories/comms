@@ -1,0 +1,12 @@
+{
+  "url": "/conversations/{{encodeURL(parameters.conversationId)}}/tags",
+  "method": "POST",
+  "body": {
+    "add": "{{parameters.add}}",
+    "remove": "{{parameters.remove}}",
+    "createMissing": true
+  },
+  "response": {
+    "output": "{{body}}"
+  }
+}

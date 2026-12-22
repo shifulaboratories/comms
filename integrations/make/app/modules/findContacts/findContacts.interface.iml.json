@@ -1,0 +1,33 @@
+[
+  {
+    "name": "id",
+    "type": "text",
+    "label": "ID"
+  },
+  {
+    "name": "name",
+    "type": "text",
+    "label": "Name"
+  },
+  {
+    "name": "company",
+    "type": "text",
+    "label": "Company"
+  },
+  {
+    "name": "emails",
+    "type": "array",
+    "label": "Emails",
+    "spec": {
+      "type": "email"
+    }
+  },
+  {
+    "name": "phones",
+    "type": "array",
+    "label": "Phones",
+    "spec": {
+      "type": "text"
+    }
+  }
+]
