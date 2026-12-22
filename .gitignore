@@ -38,3 +38,6 @@ tmp/
 
 # Redis started from the repo root
 dump.rdb
+
+# Redis snapshots from a local redis-server
+dump.rdb
