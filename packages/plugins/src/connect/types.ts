@@ -14,6 +14,8 @@ export type Credentials =
   | { keyId: string; keySecret: string; webhookSecret: string };
 
 export interface ConnectSettings {
+  /** Signed in through this Comms's own developer app. Missing: through a relay's. */
+  via?: 'app';
   /** People who never texted us: how many may be messaged for the first time per 24 h. */
   newContactsPerDay?: number;
   /** Pause first messages while fewer than this % of recent ones got an answer. 0 = off. */
@@ -22,7 +24,7 @@ export interface ConnectSettings {
   maxUnanswered?: number;
   /** GoHighLevel: add people who text in as contacts there. */
   createContacts?: boolean;
-  /** HubSpot: the relay app's custom channel, and this portal's account on it. */
+  /** HubSpot: the developer app's custom channel, and this portal's account on it. */
   channelId?: string;
   channelAccountId?: string;
   /** HubSpot: our end of the channel, as HubSpot addresses it. */

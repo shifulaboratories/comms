@@ -17,9 +17,9 @@ Conversations API (Suite Professional or higher).
    subdomain (the part before `.zendesk.com`), and click **Save keys**. Comms checks them right away.
 5. Choose the Comms inbox, save, and switch the connection on.
 
-Zendesk has to reach the webhook address. If your Comms isn't on the internet,
-[turn on Comms Connect](connect.md#turn-it-on) **before** step 1 and the address will be the
-relay's instead.
+Zendesk has to reach the webhook address, so your Comms needs a
+[public address](connect.md#a-public-address). If it can't have one, add
+[a relay](connect.md#run-a-relay) **before** step 1 and the address will be the relay's instead.
 
 ## What it does
 

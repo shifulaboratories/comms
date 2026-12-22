@@ -33,8 +33,8 @@ paste the new key into Comms, and the old one stops working after seven days.
 
 ### Signing in instead of using a key
 
-With [Comms Connect](connect.md#hubspot) turned on you can approve Comms in HubSpot instead of
-making a key, and answer texts from HubSpot's own inbox.
+To answer texts from HubSpot's own inbox, Comms signs in with a private app you make instead of a
+key. See [HubSpot's inbox](hubspot-inbox.md).
 
 ## What it does
 

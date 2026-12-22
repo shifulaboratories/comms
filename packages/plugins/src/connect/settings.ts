@@ -20,7 +20,7 @@ export interface Relay {
   keys: InstanceKeys;
 }
 
-/** The relay this Comms signed up with, or null: Comms Connect is off unless an admin turns it on. */
+/** The relay this Comms signed up with, or null: there is none unless an admin adds one. */
 export async function getRelay(): Promise<Relay | null> {
   const [row] = await getDb().select().from(appSettings).where(eq(appSettings.key, KEY)).limit(1);
   const v = row?.value as StoredRelay | undefined;

@@ -35,14 +35,20 @@ import {
   createHubSpotChannel,
   createZendesk,
   enableRelay,
+  finishSignIn,
   getConnection,
   getLoaded,
   getRelay,
   processIntegrationJob,
+  receiveGoHighLevel,
+  receiveHubSpot,
   receiveZendesk,
   refreshConnectFlag,
   removeConnection,
+  removeOwnApp,
+  saveOwnApp,
   saveZendesk,
+  setUpHubSpotChannel,
   startSignIn,
   turnOffRelay,
   updateConnection,
@@ -201,7 +207,7 @@ async function signIn(provider: 'gohighlevel' | 'hubspot') {
     .insert(users)
     .values({ email: `admin-${Math.random()}@example.com`, name: 'Admin' })
     .returning();
-  const url = await startSignIn(provider, 'https://comms.test/settings/admin?tab=apps', user!.id);
+  const url = await startSignIn(provider, 'https://comms.test', user!.id);
   const path = new URL(url).pathname;
   const confirm = await realFetch(`${relayUrl}${path}`, { method: 'POST', redirect: 'manual' });
   const back = await realFetch(`${relayUrl}/oauth/callback?code=c&state=${path.split('/').pop()}`, {
@@ -657,6 +663,173 @@ describe('HubSpot', () => {
     await drain();
     expect(bb.sent).toMatchObject([{ message: 'hi from HubSpot' }]);
     expect(called(`PATCH ${channels}/messages/hs-out`)[0]!.body).toEqual({ statusType: 'SENT' });
+  });
+});
+
+describe('with your own developer app, and no relay', () => {
+  const BASE = 'https://comms.test';
+  const publicKey = vendorKeys.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+  const admin = async () =>
+    (
+      await getDb()
+        .insert(users)
+        .values({ email: `admin-${Math.random()}@example.com` })
+        .returning()
+    )[0]!.id;
+
+  /** Approve in the browser and come back. */
+  async function direct(provider: 'gohighlevel' | 'hubspot', userId: string) {
+    const url = new URL(await startSignIn(provider, BASE, userId));
+    expect(url.searchParams.get('redirect_uri')).toBe(`${BASE}/api/connect/callback`);
+    const state = url.searchParams.get('state');
+    return { state, finish: (u = userId) => finishSignIn({ state, code: 'c', userId: u }) };
+  }
+  const hl = (body: Record<string, unknown>, by = vendorKeys.privateKey) => {
+    const raw = JSON.stringify({ locationId: 'loc1', contactId: 'ghl-alice', ...body });
+    return receiveGoHighLevel(raw, sign(null, Buffer.from(raw), by).toString('base64'), [
+      publicKey,
+    ]);
+  };
+  const row = async (provider: 'gohighlevel' | 'hubspot') =>
+    (await getDb().query.connectConnections.findFirst({
+      where: eq(connectConnections.provider, provider),
+    }))!;
+
+  it('carries GoHighLevel texts both ways, and renews its own sign-in', async () => {
+    const { connection: mac } = await makeInbox({ serverUrl: bb.url, password: bb.password });
+    const me = await admin();
+    await expect(startSignIn('gohighlevel', BASE, me)).rejects.toThrow('Add your GoHighLevel app');
+    expect(await saveOwnApp('gohighlevel', { clientId: 'app1-x', clientSecret: '' })).toMatchObject(
+      { ok: false },
+    );
+    await saveOwnApp('gohighlevel', { clientId: 'app1-x', clientSecret: 'shh' });
+    await expect(startSignIn('gohighlevel', 'http://192.168.1.5:3000', me)).rejects.toThrow(
+      'https',
+    );
+
+    const { finish } = await direct('gohighlevel', me);
+    expect(await finish(await admin())).toBe('failed'); // a link someone else started
+    expect(await finish()).toBe('ok');
+    expect(await finish()).toBe('failed'); // once
+    expect(called('POST /oauth/token')).toHaveLength(1);
+    expect(called('POST /oauth/token')[0]!.body).toMatchObject({
+      client_id: 'app1-x',
+      client_secret: 'shh',
+      code: 'c',
+      redirect_uri: `${BASE}/api/connect/callback`,
+    });
+    const conn = await row('gohighlevel');
+    expect(conn).toMatchObject({ label: 'Fern & Co.', enabled: false, settings: { via: 'app' } });
+    await updateConnection(conn.id, { enabled: true });
+
+    await ingestNewMessage(mac.id, bbMessage(ALICE, 'Do you have ferns?'));
+    await drain();
+    expect(called('POST /conversations/messages/inbound')).toHaveLength(1);
+    const sms = { type: 'SMS', messageId: 'm1', phone: ALICE, message: 'We do!' };
+    expect(await hl(sms, generateKeyPairSync('ed25519').privateKey)).toBe(false);
+    expect(await hl({ ...sms, locationId: 'someone-else' })).toBe(true);
+    expect(await hl({ ...sms, appId: 'another-app' })).toBe(true);
+    await drain();
+    expect(bb.sent).toHaveLength(0);
+    expect(await hl(sms)).toBe(true);
+    expect(await hl(sms)).toBe(true); // redelivered
+    await drain();
+    expect(bb.sent).toMatchObject([{ message: 'We do!' }]);
+
+    answers['POST /oauth/token'] = () => ({
+      body: { access_token: 'ghl-2', refresh_token: 'r2', expires_in: 86400 },
+    });
+    expect(await accessToken((await getConnection(conn.id))!, true)).toBe('ghl-2');
+    expect(called('POST /oauth/token').at(-1)!.body).toMatchObject({
+      grant_type: 'refresh_token',
+      refresh_token: 'r1',
+      client_secret: 'shh',
+    });
+    expect(calls.some((c) => c.url.hostname === 'relay.test')).toBe(false);
+
+    await hl({ type: 'UNINSTALL', appId: 'app1' });
+    expect(await getConnection(conn.id)).toMatchObject({ status: 'disconnected' });
+  });
+
+  it('says why nothing was connected', async () => {
+    await makeInbox();
+    const me = await admin();
+    await saveOwnApp('gohighlevel', { clientId: 'app1-x', clientSecret: 'shh' });
+    const cancelled = await direct('gohighlevel', me);
+    expect(await finishSignIn({ state: cancelled.state, code: null, userId: me })).toBe(
+      'cancelled',
+    );
+    answers['POST /oauth/token'] = () => ({
+      body: { access_token: 'a', refresh_token: 'r', expires_in: 1, companyId: 'agency' },
+    });
+    expect(await (await direct('gohighlevel', me)).finish()).toBe('subaccount');
+    answers['POST /oauth/token'] = () => ({ status: 400, body: { error: 'invalid_grant' } });
+    expect(await (await direct('gohighlevel', me)).finish()).toBe('failed');
+    expect(await getDb().select().from(connectConnections)).toHaveLength(0);
+  });
+
+  it('works as a channel in HubSpot’s inbox, and follows this Comms to a new address', async () => {
+    const { inbox, connection: mac } = await makeInbox({
+      serverUrl: bb.url,
+      password: bb.password,
+    });
+    const me = await admin();
+    await saveOwnApp('hubspot', { clientId: 'hs', clientSecret: 'shh' });
+    expect(await (await direct('hubspot', me)).finish()).toBe('ok');
+    const conn = await row('hubspot');
+    expect(await createHubSpotChannel(conn.id, '5', '+15550001111')).toMatchObject({ ok: false });
+
+    const channels = '/conversations/custom-channels/2026-09';
+    answers[`POST ${channels}/77/channel-accounts`] = () => ({ body: { id: 900 } });
+    answers[`POST ${channels}/77/messages`] = () => ({ body: { id: `hs-${++n}` } });
+    answers[`POST ${channels}`] = () => ({ body: { id: 77 } });
+    const keys = { appId: '123', developerKey: 'dev-key' };
+    expect(await setUpHubSpotChannel(keys, BASE)).toEqual({ ok: true });
+    const registered = called(`POST ${channels}`)[0]!;
+    expect(registered.url.searchParams.get('appId')).toBe('123');
+    const hook = new URL(registered.body.webhookUrl);
+    expect(hook.href).toMatch(/^https:\/\/comms\.test\/api\/connect\/hubspot\/[\w-]{20,}$/);
+    const key = hook.pathname.split('/').pop()!;
+    expect(JSON.stringify(await getDb().query.appSettings.findMany())).not.toMatch(
+      new RegExp(`dev-key|shh|${key}`),
+    );
+
+    expect(await createHubSpotChannel(conn.id, '5', '+15550001111')).toEqual({ ok: true });
+    await updateConnection(conn.id, { enabled: true });
+    await ingestNewMessage(mac.id, bbMessage(ALICE, 'hi'));
+    await drain();
+    const conv = (await conversationFor(inbox.id, ALICE))!;
+    const reply = JSON.stringify({
+      type: 'OUTGOING_CHANNEL_MESSAGE_CREATED',
+      portalId: 42,
+      channelIntegrationThreadIds: [conv.id],
+      message: { id: 'hs-out', channelAccountId: '900', text: 'from HubSpot', recipients: [] },
+    });
+    expect(await receiveHubSpot('guess', reply)).toBe(false);
+    await drain();
+    expect(bb.sent).toHaveLength(0);
+    expect(await receiveHubSpot(key, reply)).toBe(true);
+    await drain();
+    expect(bb.sent).toMatchObject([{ message: 'from HubSpot' }]);
+
+    expect(await setUpHubSpotChannel(keys, 'https://new.test')).toEqual({ ok: true });
+    expect(called(`PATCH ${channels}/77`).at(-1)!.body.webhookUrl).toBe(
+      `https://new.test/api/connect/hubspot/${key}`,
+    );
+  });
+
+  it('keeps your app and a relay apart', async () => {
+    await makeInbox();
+    const viaRelay = await signIn('hubspot');
+    const me = await admin();
+    await saveOwnApp('gohighlevel', { clientId: 'app1-x', clientSecret: 'shh' });
+    await (await direct('gohighlevel', me)).finish();
+    const mine = await row('gohighlevel');
+    await turnOffRelay();
+    expect(await getConnection(viaRelay.id)).toMatchObject({ status: 'disconnected' });
+    expect(await getConnection(mine.id)).toMatchObject({ status: 'connected' });
+    await removeOwnApp('gohighlevel');
+    expect(await getConnection(mine.id)).toMatchObject({ status: 'disconnected' });
   });
 });
 

@@ -1,4 +1,4 @@
-/** Vendors that need the relay's shared app. */
+/** Vendors that sign in through a developer app, which can be your own or a relay's. */
 export const RELAY_PROVIDERS = ['gohighlevel', 'hubspot'] as const;
 export type RelayProvider = (typeof RELAY_PROVIDERS)[number];
 

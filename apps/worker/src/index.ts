@@ -209,7 +209,7 @@ async function main() {
   await matrixTick();
   const matrixInterval = setInterval(() => void matrixTick(), 15_000);
 
-  // Comms Connect. One database read a tick unless an admin has turned it on.
+  // The optional relay. One database read a tick unless an admin has added one.
   const connect = new ConnectPoller();
   const connectTick = () =>
     connect.tick().catch((err) => log.warn({ err: (err as Error).message }, 'connect tick failed'));

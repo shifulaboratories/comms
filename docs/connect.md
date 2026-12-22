@@ -1,41 +1,34 @@
-# Comms Connect
+# Connecting other inboxes
 
-Some services only talk to an app at one fixed web address. A Comms you host yourself isn't one, so
-**Comms Connect** is a small relay that is: it holds the shared app's sign-in address and passes
-messages on to your Comms.
+A team that works in [GoHighLevel](gohighlevel.md), [HubSpot](hubspot-inbox.md) or
+[Zendesk](zendesk.md) can read and answer your texts from there. Comms connects **straight to each
+of them** with an app or key you make in your own account. Nothing passes through anyone else, and
+it costs nothing.
 
-It is **off until an admin turns it on**, and most of Comms never needs it.
+All of it is **off until an admin turns it on**.
 
-| Service                                                | Needs Comms Connect?                                  |
-| ------------------------------------------------------ | ----------------------------------------------------- |
-| [GoHighLevel](gohighlevel.md)                          | Yes                                                   |
-| HubSpot, signed in, or [as an inbox channel](#hubspot) | Yes                                                   |
-| HubSpot with a [service key](hubspot.md)               | No                                                    |
-| [Zendesk](zendesk.md)                                  | Only if your Comms can't be reached from the internet |
-| Everything else under [Apps](plugins.md)               | No                                                    |
+| Service                             | What you make there       | Needs a [public address](#a-public-address) |
+| ----------------------------------- | ------------------------- | ------------------------------------------- |
+| [GoHighLevel](gohighlevel.md)       | A private marketplace app | Yes                                         |
+| [HubSpot's inbox](hubspot-inbox.md) | A private developer app   | Yes                                         |
+| [HubSpot contacts](hubspot.md)      | A service key             | No                                          |
+| [Zendesk](zendesk.md)               | A Conversations API key   | Yes                                         |
 
-## Turn it on
+Neither GoHighLevel nor HubSpot has to review a private app. They limit how many customers can
+install one (5 GoHighLevel agencies, 10 HubSpot accounts), which is plenty for your own.
 
-You need the address of a relay: one someone runs for you, or [your own](#run-your-own-relay).
+## A public address
 
-1. Open **Settings → Admin → Apps** and find **Other inboxes**.
-2. Enter the relay's address, and its access code if it has one.
-3. Click **Turn on Comms Connect**. The services it offers appear below.
+These services send new messages to your Comms, so they need an `https://` address that works from
+anywhere and stays the same.
 
-Your Comms asks the relay for new messages, never the other way round. It works behind any router,
-with no public address and no open ports.
+- **Comms for Mac:** turn on [outside access](hosting.md) with **your own domain**. The free quick
+  link changes when the Mac restarts, and each service would have to be told.
+- **Railway, Cloudflare or your own server:** you already have one.
+- **Can't have one?** [Run a relay](#run-a-relay).
 
-## What the relay can see
-
-- **Messages from the service pass through it.** It reads an incoming webhook to see which account
-  it is for, encrypts it with a key only your Comms can open, and deletes it once collected, or
-  after 24 hours.
-- **Sign-ins pass through it.** The app's secret lives on the relay, so it fetches your access
-  tokens and renews them. It hands them to your Comms and keeps no copy.
-- **Texts from your customers don't.** Comms sends those straight to the service.
-- **It stores** a random id and public key for your Comms, and which accounts belong to it.
-
-If you'd rather trust nobody with that, run your own.
+Check that **Settings → Admin → Config → Public address** shows it before you make an app: the
+addresses Comms gives you to paste are built from it.
 
 ## Limits on texting strangers
 
@@ -56,22 +49,25 @@ People who replied STOP are never texted, and Comms' own hourly and daily caps s
 The first message to someone new must have text, a number with its country code (`+1…`), and a
 person who uses iMessage.
 
-## HubSpot
+## Run a relay
 
-With Comms Connect on, click **Connect** next to HubSpot and approve your account. That installs
-the [HubSpot app](hubspot.md) without a service key. If you already use a key, it stays in use.
+You only need this if your Comms can't have a public address. A relay is a small server with one,
+run by you or someone you trust. The services talk to it, and your Comms asks it for new messages,
+never the other way round, so it works behind any router with no open ports.
 
-To also answer texts from HubSpot's own inbox:
+We don't host one.
 
-1. Open the HubSpot connection under **Other inboxes**.
-2. Choose the HubSpot inbox and enter your iMessage number or email, then click **Add channel**.
-3. Switch the connection on.
+### What a relay can see
 
-New texts then arrive in HubSpot, replies written there go out as iMessage, and replies written in
-Comms show up there. This needs a relay whose app has a HubSpot channel, and a HubSpot plan that
-includes custom channels.
+- **Messages from the service pass through it.** It reads an incoming webhook to see which account
+  it is for, encrypts it with a key only your Comms can open, and deletes it once collected, or
+  after 24 hours.
+- **Sign-ins pass through it.** The app's secret lives on the relay, so it fetches your access
+  tokens and renews them. It hands them to your Comms and keeps no copy.
+- **Texts from your customers don't.** Comms sends those straight to the service.
+- **It stores** a random id and public key for your Comms, and which accounts belong to it.
 
-## Run your own relay
+### Start it
 
 The relay is the same image as Comms with a different start command, plus a small Postgres
 database:
@@ -93,7 +89,7 @@ copies against one database if you like.
 | `RELAY_PUBLIC_URL`                         | Required. The https address people and services reach it at        |
 | `RELAY_DATABASE_URL`                       | Postgres. `DATABASE_URL` works too                                 |
 | `PORT`                                     | Default 3100                                                       |
-| `RELAY_ACCESS_CODES`                       | Comma-separated. Only a Comms with one of these can sign up        |
+| `RELAY_ACCESS_CODES`                       | Comma-separated. Set one, so only your Comms can sign up           |
 | `RELAY_TRUST_PROXY`                        | `true` behind a proxy that sets `X-Forwarded-For`                  |
 | `GOHIGHLEVEL_CLIENT_ID`, `…_CLIENT_SECRET` | Your GoHighLevel app. Leave out to not offer it                    |
 | `HUBSPOT_CLIENT_ID`, `…_CLIENT_SECRET`     | Your HubSpot app. Leave out to not offer it                        |
@@ -104,41 +100,42 @@ copies against one database if you like.
 
 A Comms can suggest your relay to its admins with `COMMS_CONNECT_URL`. It only fills in the box.
 
-### The GoHighLevel app
+### Its apps
 
-In the [GoHighLevel developer portal](https://marketplace.gohighlevel.com), create an app that is
-installed by **sub-accounts**.
+Make the [GoHighLevel](gohighlevel.md#1-make-the-app) and [HubSpot](hubspot-inbox.md#1-make-the-app)
+apps as their guides say, with the relay's addresses in place of the ones Comms shows, and give the
+keys to the relay instead of to Comms:
 
-- **Redirect URL:** `https://connect.example.com/oauth/callback`
-- **Scopes:** `contacts.readonly`, `contacts.write`, `conversations.readonly`,
-  `conversations.write`, `conversations/message.readonly`, `conversations/message.write`,
-  `locations.readonly`
-- **Conversation provider:** type **SMS**, with the delivery URL
-  `https://connect.example.com/webhooks/hl`. Leave **Is this a Custom Conversation Provider**
-  unticked, so it can replace the sub-account's SMS provider.
-- **Webhook URL:** `https://connect.example.com/webhooks/hl`, for the uninstall event.
+| Where                                    | Address                                      |
+| ---------------------------------------- | -------------------------------------------- |
+| Redirect URL, both apps                  | `https://connect.example.com/oauth/callback` |
+| GoHighLevel webhook and SMS delivery URL | `https://connect.example.com/webhooks/hl`    |
 
-### The HubSpot app
-
-In a [HubSpot developer account](https://developers.hubspot.com), create an app.
-
-- **Redirect URL:** `https://connect.example.com/oauth/callback`
-- **Required scopes:** `oauth`, `crm.objects.contacts.read`, `crm.objects.contacts.write`,
-  `crm.objects.deals.read`
-- **Optional scopes:** `conversations.read`, `conversations.custom_channels.read`,
-  `conversations.custom_channels.write`, `files`, `crm.schemas.contacts.write`
-
-For the inbox channel, register it once and put the id it prints in `HUBSPOT_CHANNEL_ID`:
+For HubSpot's inbox, register the channel once and put the id it prints in `HUBSPOT_CHANNEL_ID`:
 
 ```bash
 RELAY_PUBLIC_URL=https://connect.example.com HUBSPOT_APP_ID=… HUBSPOT_DEVELOPER_API_KEY=… \
   pnpm --filter @comms/relay register-hubspot-channel
 ```
 
+### Use it
+
+1. In Comms, open **Settings → Admin → Apps → Other inboxes** and then **No public address? Use a
+   relay**.
+2. Enter its address and access code, and click **Use this relay**.
+3. Click **Connect** next to the service.
+
+If you also saved an app of your own in Comms, Comms uses that one and connects directly.
+
 ## If something's wrong
 
-- **"Could not reach the relay"**: the address is wrong or the relay is down. Messages wait there for
-  up to 24 hours.
 - **A connection says it is signed out**: click **Connect** again. Its settings are kept.
-- **"This account was connected to another Comms"**: an account belongs to one Comms at a time, the
-  last one that connected it.
+- **"Open Comms at … and connect from there"**: you opened Comms at another address, such as the
+  Mac's own. The sign-in has to come back to the public one.
+- **"The sign-in didn't go through"**: the client secret is wrong, or the redirect URL in the app
+  isn't exactly the one Comms shows.
+- **Your Comms moved to a new address**: change the addresses in your GoHighLevel app and your
+  Zendesk webhook. For HubSpot, change the redirect URL, then open the connection and click
+  **Update channel**.
+- **"Could not reach the relay"**: its address is wrong or it is down. Messages wait there for up to
+  24 hours.
