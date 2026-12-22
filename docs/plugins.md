@@ -15,13 +15,14 @@ nothing for them until an admin turns one on.
 
 ## What ships
 
-| App        | Sidebar lookup                                    | CRM sync                                                 |
-| ---------- | ------------------------------------------------- | -------------------------------------------------------- |
-| Shopify    | Customer, order count, total spent, recent orders | —                                                        |
-| Stripe     | Customer, subscriptions, recent payments, balance | —                                                        |
-| HubSpot    | Contact, lifecycle stage, deals                   | Contacts both ways; closed conversations logged as notes |
-| Salesforce | Contact or lead, opportunities                    | Contacts both ways; closed conversations logged as Tasks |
-| Pipedrive  | Person, organisation, deals                       | People both ways; closed conversations logged as notes   |
+| App        | Sidebar lookup                                    | CRM sync                                                         |
+| ---------- | ------------------------------------------------- | ---------------------------------------------------------------- |
+| Shopify    | Customer, order count, total spent, recent orders | —                                                                |
+| Stripe     | Customer, subscriptions, recent payments, balance | —                                                                |
+| HubSpot    | Contact, lifecycle stage, deals                   | Contacts both ways; closed conversations logged as text messages |
+| Salesforce | Contact or lead, opportunities                    | Contacts both ways; closed conversations logged as Tasks         |
+| Pipedrive  | Person, organisation, deals                       | People both ways; closed conversations logged as notes           |
+| Attio      | Person, company, deals                            | People both ways; closed conversations logged as notes           |
 
 **Slack** and **Microsoft Teams** are apps too, of a different kind: conversations appear in a
 channel and the team answers from there. See [Slack and Microsoft Teams](slack-teams.md).
@@ -44,14 +45,15 @@ Where to get credentials:
   Admin API access token (`shpat_…`).
 - **Stripe**: Developers → API keys → **Create restricted key** with read access
   to Customers, Subscriptions and Charges (`rk_live_…`).
-- **HubSpot**: Settings → Integrations → Private apps → scopes
+- **HubSpot**: Development → Keys → Service keys → scopes
   `crm.objects.contacts.read`, `crm.objects.contacts.write`,
-  `crm.objects.deals.read` (add `crm.objects.notes.write` if your portal lists it).
+  `crm.objects.deals.read`. See [HubSpot](hubspot.md).
 - **Salesforce**: create a Connected App (or External Client App) with
   **Enable Client Credentials Flow** and a run-as user; use its consumer key and
   secret plus your My Domain URL.
 - **Pipedrive**: Personal preferences → API → copy the token; the company
   domain is the `acme` in `acme.pipedrive.com`.
+- **Attio**: Workspace settings → Developers → New access token. See [Attio](attio.md).
 
 ## Building your own app
 
@@ -201,7 +203,12 @@ crm: {
   CRM and updates the matching Comms contacts' **name and company** (matched by
   email or the last 10 digits of a phone number). It never creates Comms
   contacts and never changes phone numbers, emails or notes. The first run
-  looks back one day; it is for edits, not an import.
+  looks back one day; it is for edits, not an import. Comms remembers what the
+  CRM last said, so a name corrected in Comms stays until it is edited in the CRM.
+- **CRMs that can't list changes.** An in-process app can implement
+  `getContacts(ctx, externalIds)` instead of `pullContacts`: return the current
+  state of those records and Comms works out what changed. It covers people
+  already linked to a CRM record.
 - Each built-in CRM has switches for creating contacts, logging conversations
   and pulling changes.
 

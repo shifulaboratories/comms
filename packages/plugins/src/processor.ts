@@ -101,7 +101,12 @@ export async function processIntegrationJob(job: IntegrationJobLike): Promise<un
         return runChat(data.installationId, (chat) => mirrorEvent(chat, data.event as CommsEvent));
       }
       if (!l?.installation.enabled || !l.plugin.onEvent) return 'skipped';
-      await l.plugin.onEvent(l.ctx, data.event as CommsEvent);
+      try {
+        await l.plugin.onEvent(l.ctx, data.event as CommsEvent);
+      } catch (err) {
+        await recordError(l.installation.id, err); // shown on the app in settings
+        throw err;
+      }
       return 'ok';
     }
     case 'chatMessage':

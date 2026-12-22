@@ -1,10 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import { memoryStorage, type PluginContext, type Subject } from '@comms/plugin-sdk';
+import {
+  memoryStorage,
+  type CommsEvent,
+  type ConversationLog,
+  type PluginContext,
+  type Subject,
+} from '@comms/plugin-sdk';
 import shopify, { shopifyCustomerQuery } from '../src/builtin/shopify';
 import stripe, { stripeCustomerQuery } from '../src/builtin/stripe';
-import hubspot, { hubspotFilterGroups } from '../src/builtin/hubspot';
+import hubspot, { hubspotFilterGroups, timelineRecord } from '../src/builtin/hubspot';
 import salesforce, { soslEscape, soqlString } from '../src/builtin/salesforce';
 import pipedrive from '../src/builtin/pipedrive';
+import attio, { attioPersonFilter } from '../src/builtin/attio';
 import { BUILTIN_PLUGINS } from '../src/builtin/index';
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: string | null };
@@ -45,6 +52,29 @@ const ada: Subject = {
   phones: ['+15551234567'],
 };
 
+function convLog(over: Partial<ConversationLog> = {}): ConversationLog {
+  return {
+    conversationId: 'conv_1',
+    number: 12,
+    subject: 'Ada',
+    status: 'closed',
+    url: 'https://comms.test/inbox/conv_1',
+    startedAt: '2026-11-29T10:00:00.000Z',
+    endedAt: '2026-11-29T10:05:00.000Z',
+    channel: 'imessage',
+    messages: [
+      {
+        at: '2026-11-29T10:00:00.000Z',
+        direction: 'inbound',
+        author: 'Ada',
+        text: 'Where is my <order>?',
+      },
+      { at: '2026-11-29T10:05:00.000Z', direction: 'outbound', author: 'Sam', text: 'On its way' },
+    ],
+    ...over,
+  };
+}
+
 describe('built-in manifests', () => {
   it('ship valid apps with unique ids', () => {
     const ids = BUILTIN_PLUGINS.map((p) => p.manifest.id);
@@ -54,6 +84,7 @@ describe('built-in manifests', () => {
       'hubspot',
       'salesforce',
       'pipedrive',
+      'attio',
       'slack',
       'teams',
     ]);
@@ -281,12 +312,12 @@ describe('hubspot', () => {
     expect(r.summary).toMatch(/Customer.*Analytical.*Renewal/);
   });
 
-  it('creates a contact when missing, then logs a note associated to it', async () => {
+  it('creates a contact when missing, then logs the texts as an SMS on their timeline', async () => {
     const { f, calls } = stubFetch([
       [/account-info/, { portalId: 777 }],
       [/contacts\/search/, { results: [] }],
       [/objects\/contacts$/, { id: '202', properties: {} }],
-      [/objects\/notes$/, { id: 'n1' }],
+      [/objects\/communications$/, { id: 'm1' }],
     ]);
     const c = ctx({ accessToken: 'pat' }, f);
     const res = await hubspot.crm!.upsertContact(c, ada);
@@ -299,30 +330,35 @@ describe('hubspot', () => {
       phone: '+15551234567',
     });
 
-    await hubspot.crm!.logConversation!(c, '202', {
-      conversationId: 'conv_1',
-      number: 12,
-      subject: 'Ada',
-      status: 'closed',
-      url: 'https://comms.test/inbox/conv_1',
-      startedAt: '2026-11-29T10:00:00Z',
-      endedAt: '2026-11-29T10:05:00Z',
-      messages: [
-        {
-          at: '2026-11-29T10:00:00Z',
-          direction: 'inbound',
-          author: 'Ada',
-          text: 'Where is my order?',
-        },
-      ],
+    await hubspot.crm!.logConversation!(c, '202', convLog());
+    const logged = JSON.parse(calls.find((x) => x.url.endsWith('/communications'))!.body!);
+    expect(logged.associations).toEqual([
+      {
+        to: { id: '202' },
+        types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 81 }],
+      },
+    ]);
+    expect(logged.properties).toMatchObject({
+      hs_communication_channel_type: 'SMS',
+      hs_communication_logged_from: 'CRM',
+      hs_timestamp: '2026-11-29T10:05:00.000Z',
     });
-    const note = JSON.parse(calls.find((x) => x.url.endsWith('/objects/notes'))!.body!);
-    expect(note.associations[0]).toEqual({
-      to: { id: '202' },
-      types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 202 }],
-    });
-    expect(note.properties.hs_note_body).toContain('Where is my order?');
-    expect(note.properties.hs_note_body).toContain('#12');
+    expect(logged.properties.hs_communication_body).toContain('Where is my &lt;order&gt;?<br>');
+    expect(logged.properties.hs_communication_body).toContain('iMessage conversation #12');
+    expect(calls.some((x) => x.url.includes('/properties/'))).toBe(false);
+  });
+
+  it('picks the timeline record by channel, content and setting', () => {
+    const type = (over: Partial<ConversationLog>, as = 'message') => {
+      const r = timelineRecord(convLog(over), as);
+      return [r.objectType, r.associationTypeId, r.properties.hs_communication_channel_type];
+    };
+    expect(type({ channel: undefined })).toEqual(['communications', 81, 'SMS']);
+    expect(type({ channel: 'whatsapp' })).toEqual(['communications', 81, 'WHATS_APP']);
+    expect(type({ channel: 'signal' })).toEqual(['notes', 202, undefined]);
+    expect(type({}, 'note')).toEqual(['notes', 202, undefined]);
+    const note = { at: '', direction: 'note' as const, author: 'Sam', text: 'VIP' };
+    expect(type({ messages: [note] })).toEqual(['notes', 202, undefined]);
   });
 
   it('respects the switches', async () => {
@@ -347,7 +383,7 @@ describe('hubspot', () => {
         messages: [],
       },
     );
-    expect(calls.some((c) => c.url.includes('/notes'))).toBe(false);
+    expect(calls.some((c) => /notes|communications/.test(c.url))).toBe(false);
     expect(
       await hubspot.crm!.pullContacts!(ctx({ accessToken: 'p', pullContacts: false }, f), 'cur'),
     ).toEqual({ contacts: [], cursor: 'cur' });
@@ -377,6 +413,114 @@ describe('hubspot', () => {
     });
     expect(r.cursor).toBe('2026-11-29T10:00:00Z');
     expect(r.hasMore).toBe(false);
+  });
+});
+
+describe('hubspot texting properties', () => {
+  function event(type: CommsEvent['type'], at: string, over: object = {}): CommsEvent {
+    return {
+      id: `evt_${at}`,
+      type,
+      createdAt: at,
+      data: {
+        conversation: {
+          id: 'conv_1',
+          number: 12,
+          url: 'https://comms.test/inbox/conv_1',
+          status: 'open',
+          priority: 'normal',
+          inboxId: 'in_1',
+          isGroup: false,
+          title: null,
+          assignee: null,
+          tags: [],
+          contact: { ...ada, id: 'cont_1', attributes: {} },
+          createdAt: at,
+          lastMessageAt: at,
+          ...over,
+        },
+        message: {
+          id: 'm',
+          conversationId: 'conv_1',
+          direction: 'inbound',
+          text: 'hi',
+          sender: null,
+          attachments: [],
+          createdAt: at,
+        },
+      },
+    };
+  }
+  const on = { accessToken: 'k', textingProperties: true };
+
+  it('makes no calls when off, or for group chats', async () => {
+    const { f, calls } = stubFetch([]);
+    const e = event('message.received', '2026-11-29T10:00:00.000Z');
+    await hubspot.onEvent!(ctx({ accessToken: 'k' }, f), e);
+    await hubspot.onEvent!(
+      ctx(on, f),
+      event('message.received', '2026-11-29T10:00:00.000Z', { isGroup: true }),
+    );
+    expect(calls).toEqual([]);
+  });
+
+  it('creates the properties once, then updates the contact without searching again', async () => {
+    const { f, calls } = stubFetch([
+      [/properties\/contacts\/groups$/, { message: 'exists' }, 409],
+      [/properties\/contacts$/, {}, 201],
+      [/contacts\/search/, { results: [{ id: '101', properties: {} }] }],
+      [/objects\/contacts\/101$/, {}],
+    ]);
+    const c = ctx(on, f);
+    await hubspot.onEvent!(c, event('message.received', '2026-11-29T10:00:00.000Z'));
+    expect(calls.filter((x) => /properties\/contacts$/.test(x.url))).toHaveLength(4);
+    const patches = () =>
+      calls.filter((x) => x.method === 'PATCH').map((x) => JSON.parse(x.body!).properties);
+    expect(patches()).toEqual([
+      {
+        comms_last_text_received: '2026-11-29T10:00:00.000Z',
+        comms_conversation_status: 'open',
+        comms_conversation_url: 'https://comms.test/inbox/conv_1',
+      },
+    ]);
+
+    calls.length = 0;
+    await hubspot.onEvent!(c, event('message.sent', '2026-11-29T10:01:00.000Z'));
+    // An older message arriving late doesn't move the date back.
+    await hubspot.onEvent!(c, event('message.received', '2026-11-29T09:00:00.000Z'));
+    expect(calls).toHaveLength(1);
+    expect(patches()).toEqual([{ comms_last_text_sent: '2026-11-29T10:01:00.000Z' }]);
+  });
+
+  it('finds the contact again after it was merged in HubSpot', async () => {
+    const { f, calls } = stubFetch([
+      [/objects\/contacts\/old$/, { message: 'not found' }, 404],
+      [/objects\/contacts\/new$/, {}],
+      [/contacts\/search/, { results: [{ id: 'new', properties: {} }] }],
+    ]);
+    const c = ctx(on, f);
+    await c.storage.set('propertiesReady', true);
+    await c.storage.set('contact:cont_1', 'old');
+    await hubspot.onEvent!(c, event('message.received', '2026-11-29T10:00:00.000Z'));
+    expect(calls.at(-1)).toMatchObject({ method: 'PATCH' });
+    expect(calls.at(-1)!.url).toMatch(/contacts\/new$/);
+  });
+
+  it('names the missing scope on Test connection', async () => {
+    const { f } = stubFetch([
+      [/objects\/contacts\?limit=1/, { results: [] }],
+      [/properties/, { message: 'nope' }, 403],
+    ]);
+    await expect(hubspot.test!(ctx(on, f))).rejects.toThrow(/crm\.schemas\.contacts\.write/);
+  });
+
+  it('still logs the conversation when the properties fail, and only once', async () => {
+    const { f, calls } = stubFetch([
+      [/properties/, { message: 'nope' }, 403],
+      [/communications$/, {}, 201],
+    ]);
+    await hubspot.crm!.logConversation!(ctx(on, f), '101', convLog());
+    expect(calls.filter((x) => x.url.endsWith('/communications'))).toHaveLength(1);
   });
 });
 
@@ -538,5 +682,154 @@ describe('pipedrive', () => {
     const body = JSON.parse(calls.find((c) => c.method === 'POST')!.body!);
     expect(body.email[0]).toMatchObject({ value: 'ada@example.com', primary: true });
     expect(body.phone[0]).toMatchObject({ value: '+15551234567', primary: true });
+  });
+});
+
+describe('attio', () => {
+  const person = {
+    id: { record_id: 'per_1' },
+    created_at: '2026-01-01T00:00:00Z',
+    web_url: 'https://app.attio.com/acme/person/per_1',
+    values: {
+      name: [
+        {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          full_name: 'Ada Lovelace',
+          active_from: '2026-11-01T00:00:00Z',
+        },
+      ],
+      email_addresses: [{ email_address: 'ada@example.com' }],
+      phone_numbers: [{ phone_number: '+15551234567' }],
+      job_title: [{ value: 'Engineer' }],
+      company: [
+        {
+          target_object: 'companies',
+          target_record_id: 'com_1',
+          active_from: '2026-11-02T00:00:00Z',
+        },
+      ],
+    },
+  };
+  const company = { id: { record_id: 'com_1' }, values: { name: [{ value: 'Analytical' }] } };
+  const c = (f: typeof fetch, over = {}) => ctx({ accessToken: 'tok', ...over }, f);
+
+  it('matches on email or full phone numbers, never short codes', () => {
+    expect(attioPersonFilter({ ...ada, phones: ['+15551234567', '72727'] })).toEqual({
+      $or: [{ email_addresses: 'ada@example.com' }, { phone_numbers: '+15551234567' }],
+    });
+    expect(attioPersonFilter({ ...ada, emails: [], phones: ['72727'] })).toBeNull();
+  });
+
+  it('shows the person, company and deals, preferring the email match', async () => {
+    const other = { ...person, id: { record_id: 'per_2' }, values: {} };
+    const { f, calls } = stubFetch([
+      [/objects\/people\/records\/query/, { data: [other, person] }],
+      [/objects\/companies\/records\/query/, { data: [company] }],
+      [
+        /objects\/deals\/records\/query/,
+        {
+          data: [
+            {
+              id: { record_id: 'd1' },
+              created_at: '2026-10-01T00:00:00Z',
+              web_url: 'https://app.attio.com/acme/deals/d1',
+              values: {
+                name: [{ value: 'Pilot' }],
+                stage: [{ status: { title: 'In Progress' } }],
+                value: [{ currency_value: 900, currency_code: 'EUR' }],
+              },
+            },
+          ],
+        },
+      ],
+    ]);
+    const r = await attio.lookup!(c(f), ada);
+    expect(calls[0]!.headers.authorization).toBe('Bearer tok');
+    expect(JSON.parse(calls.find((x) => x.url.includes('deals'))!.body!).filter).toEqual({
+      associated_people: { target_object: 'people', target_record_id: 'per_1' },
+    });
+    expect(r.cards[0]).toMatchObject({
+      title: 'Ada Lovelace',
+      subtitle: 'Engineer at Analytical',
+      url: person.web_url,
+      items: [{ title: 'Pilot', meta: '€900.00', badge: { label: 'In Progress' } }],
+    });
+    expect(r.summary).toBe('Attio person at Analytical. Deals: Pilot (In Progress, €900.00).');
+  });
+
+  it('still shows the person when the workspace has no deals object', async () => {
+    const { f } = stubFetch([
+      [/people\/records\/query/, { data: [person] }],
+      [/companies/, { data: [company] }],
+    ]);
+    const r = await attio.lookup!(c(f), ada);
+    expect(r.cards[0]!.title).toBe('Ada Lovelace');
+    expect(r.cards[0]!.items).toEqual([]);
+  });
+
+  it('creates a person and logs a note on them', async () => {
+    const { f, calls } = stubFetch([
+      [/people\/records\/query/, { data: [] }],
+      [/people\/records$/, { data: person }],
+      [/notes$/, { data: {} }],
+    ]);
+    expect(await attio.crm!.upsertContact(c(f), ada)).toEqual({
+      externalId: 'per_1',
+      url: person.web_url,
+      created: true,
+    });
+    expect(JSON.parse(calls[1]!.body!).data.values).toEqual({
+      name: [{ first_name: 'Ada', last_name: 'Lovelace', full_name: 'Ada Lovelace' }],
+      email_addresses: [{ email_address: 'ada@example.com' }],
+      phone_numbers: [{ original_phone_number: '+15551234567' }],
+    });
+    await attio.crm!.logConversation!(c(f), 'per_1', convLog());
+    const note = JSON.parse(calls.at(-1)!.body!).data;
+    expect(note).toMatchObject({
+      parent_object: 'people',
+      parent_record_id: 'per_1',
+      title: 'iMessage conversation #12: Ada',
+      format: 'plaintext',
+    });
+    expect(note.content).toContain('Ada: Where is my <order>?');
+  });
+
+  it('links the existing person when creation hits a unique email', async () => {
+    let queries = 0;
+    const { f } = stubFetch([
+      [/people\/records\/query/, () => ({ data: queries++ ? [person] : [] })],
+      [/people\/records$/, { message: 'uniqueness conflict' }, 400],
+    ]);
+    expect(await attio.crm!.upsertContact(c(f), ada)).toMatchObject({
+      externalId: 'per_1',
+      created: false,
+    });
+  });
+
+  it('respects the switches', async () => {
+    const { f, calls } = stubFetch([[/people\/records\/query/, { data: [] }]]);
+    await expect(attio.crm!.upsertContact(c(f, { createContacts: false }), ada)).rejects.toThrow(
+      /creation is off/,
+    );
+    calls.length = 0;
+    await attio.crm!.logConversation!(c(f, { logConversations: 'off' }), 'x', convLog());
+    expect(await attio.crm!.getContacts!(c(f, { pullContacts: false }), ['x'])).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  it('explains a bad token and missing scopes', async () => {
+    const test = (self: object) => attio.test!(c(stubFetch([[/self$/, self]]).f));
+    expect(await test({ active: false })).toMatchObject({ ok: false });
+    expect(
+      await test({ active: true, scope: 'object_configuration:read record_permission:read-write' }),
+    ).toEqual({ ok: false, message: 'The token is missing scopes: Notes (read-write).' });
+    expect(
+      await test({
+        active: true,
+        workspace_name: 'Acme',
+        scope: 'object_configuration:read record_permission:read-write note:read-write',
+      }),
+    ).toEqual({ ok: true, message: 'Connected to Acme.' });
   });
 });
