@@ -107,6 +107,15 @@ export type IntegrationJob =
   | { type: 'crmLog'; installationId: string; conversationId: string }
   /** Pull changed contacts from every enabled CRM. */
   | { type: 'crmPull'; installationId?: string }
+  /** A verified webhook from an app's vendor (Calendly, Stripe…), to turn into timeline lines. */
+  | {
+      type: 'appWebhook';
+      installationId: string;
+      headers: Record<string, string>;
+      body: string;
+    }
+  /** Re-register app webhooks whose address changed. */
+  | { type: 'appWebhooksEnsure' }
   /** Trim old delivery logs and expired app storage. */
   | { type: 'prune' };
 
