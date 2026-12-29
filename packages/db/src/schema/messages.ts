@@ -8,6 +8,7 @@ import {
   index,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 
 import { genId, timestamps } from './_helpers.js';
 import { messageDirection, messageAuthorType, messageStatus, attachmentStatus } from './enums.js';
@@ -74,6 +75,11 @@ export const messages = pgTable(
   (m) => [
     index('messages_conversation_idx').on(m.conversationId, m.createdAt),
     index('messages_status_idx').on(m.status),
+    // "Has a link". Only messages with one are in it. The condition must match
+    // hasMediaCondition in apps/web/src/server/queries.ts exactly, or Postgres won't use it.
+    index('messages_link_idx')
+      .on(m.conversationId)
+      .where(sql`${m.body} ~* '(https?://|www\\.)'`),
   ],
 );
 
@@ -84,6 +90,13 @@ export const attachments = pgTable(
     messageId: text('message_id')
       .notNull()
       .references(() => messages.id, { onDelete: 'cascade' }),
+    /**
+     * The message's conversation, filled in by a trigger (migration 0028), so
+     * writers never set it. It lets "has photos / voice / attachments" be one
+     * index probe instead of a walk through every message in the thread. Not a
+     * foreign key: `messageId` already decides when the row is deleted.
+     */
+    conversationId: text('conversation_id'),
     providerAttachmentGuid: text('provider_attachment_guid'),
     fileName: text('file_name'),
     mimeType: text('mime_type'),
@@ -113,9 +126,9 @@ export const attachments = pgTable(
     ...timestamps,
   },
   (a) => [
-    // "Has photos / voice / attachments" walks a conversation's messages and
-    // looks each one up here.
     index('attachments_message_idx').on(a.messageId),
+    // "Has photos / voice / attachments", answered per conversation.
+    index('attachments_conversation_idx').on(a.conversationId, a.isVoiceMemo),
   ],
 );
 

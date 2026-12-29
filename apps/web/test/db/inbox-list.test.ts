@@ -3,6 +3,7 @@ import {
   getDb,
   closeDb,
   sql,
+  eq,
   inboxes,
   contacts,
   contactIdentities,
@@ -11,7 +12,7 @@ import {
   attachments,
 } from '@comms/db';
 import { resetDatabase } from '../../../../packages/db/test/support/reset.js';
-import { listConversations, RECENCY_MS } from '../../src/server/queries';
+import { hasMediaCondition, listConversations, RECENCY_MS } from '../../src/server/queries';
 
 /**
  * The inbox list query: its paging, the media flags it carries on every row,
@@ -35,13 +36,11 @@ async function conversation(n: number, lastMessageAt: Date) {
     .insert(contacts)
     .values({ displayName: `Person ${n}` })
     .returning();
-  await db
-    .insert(contactIdentities)
-    .values({
-      contactId: contact!.id,
-      kind: 'phone',
-      value: `+1555000${String(n).padStart(4, '0')}`,
-    });
+  await db.insert(contactIdentities).values({
+    contactId: contact!.id,
+    kind: 'phone',
+    value: `+1555000${String(n).padStart(4, '0')}`,
+  });
   const [conv] = await db
     .insert(conversations)
     .values({
@@ -104,6 +103,81 @@ describe('listConversations', () => {
     expect(row!.hasAttachment).toBe(true);
     expect(row!.hasVoice).toBe(false);
     expect(row!.hasLink).toBe(true);
+  });
+
+  it('keeps media flags right when a message moves to another conversation', async () => {
+    const from = await conversation(1, new Date());
+    const to = await conversation(2, new Date());
+    const [m] = await db
+      .insert(messages)
+      .values({ conversationId: from.id, direction: 'inbound', authorType: 'contact' })
+      .returning();
+    await db.insert(attachments).values({ messageId: m!.id, mimeType: 'image/jpeg' });
+
+    // What merging two copies of a chat does.
+    await db
+      .update(messages)
+      .set({ conversationId: to.id })
+      .where(eq(messages.conversationId, from.id));
+    await db.delete(conversations).where(eq(conversations.id, from.id));
+
+    expect(await db.select().from(attachments)).toHaveLength(1);
+    const [row] = await listConversations({ status: 'all', ids: [to.id] });
+    expect(row!.hasPhoto).toBe(true);
+    expect(await listConversations({ status: 'all', has: 'photo' })).toHaveLength(1);
+  });
+
+  it('flags a thread as read with no reply only when nothing came in after the read', async () => {
+    const at = (min: number) => new Date(Date.UTC(2026, 0, 1, 12, min));
+    const say = (
+      conversationId: string,
+      min: number,
+      over: Partial<typeof messages.$inferInsert>,
+    ) =>
+      db.insert(messages).values({
+        conversationId,
+        direction: 'outbound',
+        authorType: 'agent',
+        createdAt: at(min),
+        ...over,
+      });
+    const inbound = { direction: 'inbound', authorType: 'contact' } as const;
+    const flag = async (id: string) =>
+      (await listConversations({ status: 'all', ids: [id] }))[0]!.readNoReply;
+
+    const waiting = await conversation(1, new Date());
+    await say(waiting.id, 0, inbound);
+    await say(waiting.id, 1, { readAt: at(2) });
+    expect(await flag(waiting.id)).toBe(true);
+    // A system line isn't the customer writing back.
+    await say(waiting.id, 3, { direction: 'inbound', authorType: 'system' });
+    expect(await flag(waiting.id)).toBe(true);
+    await say(waiting.id, 4, inbound);
+    expect(await flag(waiting.id)).toBe(false);
+
+    // Never wrote in at all, and read what we sent.
+    const cold = await conversation(2, new Date());
+    await say(cold.id, 0, { readAt: at(1) });
+    expect(await flag(cold.id)).toBe(true);
+
+    // Unread, a note, a tapback, a system line: none of them count.
+    const none = await conversation(3, new Date());
+    await say(none.id, 0, {});
+    await say(none.id, 1, { readAt: at(2), isPrivateNote: true });
+    await say(none.id, 2, { readAt: at(3), reactionType: 'love' });
+    await say(none.id, 3, { readAt: at(4), authorType: 'system' });
+    expect(await flag(none.id)).toBe(false);
+  });
+
+  it('answers "has a link" from its own index', async () => {
+    const text = await db.transaction(async (tx) => {
+      await tx.execute(sql`set local enable_seqscan = off`);
+      const plan = await tx.execute<{ 'QUERY PLAN': string }>(
+        sql`explain select ${hasMediaCondition('link', { perRow: true })} from conversations`,
+      );
+      return plan.rows.map((r) => r['QUERY PLAN']).join('\n');
+    });
+    expect(text).toContain('messages_link_idx');
   });
 
   it('reads the first page off the recency index', async () => {
