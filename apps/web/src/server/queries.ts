@@ -120,12 +120,19 @@ const READ_NO_REPLY = sql<boolean>`exists (
     -- flagged conversations where WE owed the reply.
     and m.reaction_type is null
     and m.read_at is not null
-    and not exists (
-      select 1 from ${messages} m2
-      where m2.conversation_id = ${conversations.id}
-        and m2.direction = 'inbound'
-        and m2.author_type <> 'system'
-        and m2.created_at > m.created_at
+    -- Nothing inbound after it. Asked as "at or after their last message", so
+    -- Postgres starts at the end of the thread. As a NOT EXISTS per message it
+    -- read the whole thread, on every new message in it.
+    and m.created_at >= coalesce(
+      (
+        select m2.created_at from ${messages} m2
+        where m2.conversation_id = ${conversations.id}
+          and m2.direction = 'inbound'
+          and m2.author_type <> 'system'
+        order by m2.created_at desc
+        limit 1
+      ),
+      '-infinity'::timestamptz
     )
 )`;
 
@@ -138,25 +145,25 @@ const READ_NO_REPLY = sql<boolean>`exists (
  * `attachments`, using `isVoiceMemo` rather than the mime type since
  * BlueBubbles rewrites mime types during its audio conversion pass.
  */
-function hasMediaCondition(
+export function hasMediaCondition(
   kind: 'photo' | 'attachment' | 'voice' | 'link',
   { perRow = false }: { perRow?: boolean } = {},
 ) {
   /**
    * `perRow` is for the list's select columns, which are only evaluated for
-   * the page of rows returned. Left alone, Postgres turns each EXISTS into a
-   * hashed subplan that joins EVERY message to every attachment up front —
-   * hundreds of milliseconds on a large archive, to answer a question about a
-   * hundred rows. `offset 0` stops that rewrite, so each row costs two index
-   * lookups instead. Filters (WHERE, folder counts) leave it off: across the
-   * whole table the hashed plan is the right one.
+   * the page of rows returned. Left alone, Postgres may turn each EXISTS into
+   * a hashed subplan over the whole table to answer a question about a hundred
+   * rows. `offset 0` stops that rewrite, so each row costs one index probe.
+   * Filters (WHERE, folder counts) leave it off: across the whole table the
+   * hashed plan is the right one.
    */
   const fence = perRow ? sql` offset 0` : sql``;
   if (kind === 'link') {
+    // Must match `messages_link_idx` (migration 0028) exactly.
     return sql`exists (
       select 1 from ${messages} m
       where m.conversation_id = ${conversations.id}
-        and m.body ~* '(https?://|www\.)'${fence}
+        and m.body ~* '(https?://|www\\.)'${fence}
     )`;
   }
 
@@ -169,8 +176,7 @@ function hasMediaCondition(
 
   return sql`exists (
     select 1 from ${attachments} a
-    join ${messages} m on m.id = a.message_id
-    where m.conversation_id = ${conversations.id} ${attachmentWhere}${fence}
+    where a.conversation_id = ${conversations.id} ${attachmentWhere}${fence}
   )`;
 }
 
