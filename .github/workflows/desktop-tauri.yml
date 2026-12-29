@@ -1,0 +1,155 @@
+name: Desktop app (Tauri)
+
+# Builds Comms Desktop on the system web view (apps/desktop-tauri), the
+# lighter twin of the Electron team app in apps/desktop:
+#   Windows  Comms-Desktop-Tauri-Setup.exe     (one click, no admin prompt)
+#   Mac      Comms-Desktop-Tauri-Mac.dmg       (Apple silicon + Intel in one)
+#   Linux    Comms-Desktop-Tauri-Linux.AppImage and .deb
+# and attaches them to `v*` releases next to the Electron ones.
+#
+# Mac builds are signed ad hoc (they run on Apple silicon after "Open Anyway").
+# For a Developer ID signature and notarization, add the secrets the Comms for
+# Mac workflow uses plus the repository variable MACOS_SIGNING_IDENTITY
+# (e.g. "Developer ID Application: Shifu Laboratories (TEAMID)").
+
+on:
+  pull_request:
+    paths:
+      - 'apps/desktop-tauri/**'
+      - '.github/workflows/desktop-tauri.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/desktop-tauri/**'
+      - '.github/workflows/desktop-tauri.yml'
+    tags: ['v*']
+  workflow_dispatch:
+
+# Attaching installers to a release writes to it; everything else only reads.
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-tauri-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: apps/desktop-tauri
+
+env:
+  CARGO_TERM_COLOR: always
+  LINUX_DEPS: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev xvfb
+
+jobs:
+  check:
+    name: Test & lint
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-tauri/src-tauri
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq $LINUX_DEPS
+      - run: cargo fmt --check
+        working-directory: apps/desktop-tauri/src-tauri
+      - run: cargo clippy --all-targets -- -D warnings
+        working-directory: apps/desktop-tauri/src-tauri
+      - run: cargo test
+        working-directory: apps/desktop-tauri/src-tauri
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            runner: windows-latest
+            args: --bundles nsis
+          - name: Mac
+            runner: macos-15
+            args: --target universal-apple-darwin --bundles dmg
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+          - name: Linux
+            runner: ubuntu-22.04
+            args: --bundles appimage,deb
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop-tauri/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-tauri/src-tauri
+          key: ${{ matrix.name }}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq $LINUX_DEPS
+      - run: npm ci
+
+      - name: Version from the release tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: npm version --no-git-tag-version --allow-same-version "${GITHUB_REF_NAME#v}"
+
+      - name: Build installers
+        shell: bash
+        env:
+          MACOS_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_IDENTITY }}
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+        run: |
+          if [ "${{ runner.os }}" = macOS ] && [ -n "$MACOS_SIGNING_IDENTITY" ] && [ -n "$MACOS_CERTIFICATE_P12" ]; then
+            # Tauri reads these names.
+            export APPLE_CERTIFICATE="$MACOS_CERTIFICATE_P12" APPLE_CERTIFICATE_PASSWORD="$MACOS_CERTIFICATE_PASSWORD"
+            export APPLE_SIGNING_IDENTITY="$MACOS_SIGNING_IDENTITY"
+            if [ -n "$NOTARY_APPLE_ID" ]; then
+              export APPLE_ID="$NOTARY_APPLE_ID" APPLE_TEAM_ID="$NOTARY_TEAM_ID" APPLE_PASSWORD="$NOTARY_PASSWORD"
+            fi
+          fi
+          npx tauri build ${{ matrix.args }}
+
+      - name: Smoke test (Linux)
+        if: runner.os == 'Linux'
+        run: timeout 180 xvfb-run -a node test/smoke.js src-tauri/target/release/comms-desktop
+
+      # One file per platform, with no version in the name, so links can point
+      # at releases/latest/download/<name>.
+      - name: Collect installers
+        shell: bash
+        run: |
+          mkdir -p out
+          b=src-tauri/target/release/bundle
+          case "${{ runner.os }}" in
+            Windows) cp $b/nsis/*.exe out/Comms-Desktop-Tauri-Setup.exe ;;
+            macOS)   cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg out/Comms-Desktop-Tauri-Mac.dmg ;;
+            Linux)   cp $b/appimage/*.AppImage out/Comms-Desktop-Tauri-Linux.AppImage
+                     cp $b/deb/*.deb out/Comms-Desktop-Tauri-Linux.deb ;;
+          esac
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Comms-Desktop-Tauri-${{ matrix.name }}
+          if-no-files-found: error
+          path: apps/desktop-tauri/out/*
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: apps/desktop-tauri/out/*

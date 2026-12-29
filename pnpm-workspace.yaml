@@ -1,9 +1,11 @@
 packages:
-  - "apps/*"
-  # The desktop app has its own npm lockfile: the server never needs Electron.
-  - "!apps/desktop"
-  - "packages/*"
-  - "e2e"
+  - 'apps/*'
+  # The desktop apps have their own npm lockfiles: the server never needs
+  # Electron or the Tauri CLI.
+  - '!apps/desktop'
+  - '!apps/desktop-tauri'
+  - 'packages/*'
+  - 'e2e'
 
 onlyBuiltDependencies:
   - esbuild

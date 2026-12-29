@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-connect-change"
+description = "Enables the connect_change command without any pre-configured scope."
+commands.allow = ["connect_change"]
+
+[[permission]]
+identifier = "deny-connect-change"
+description = "Denies the connect_change command without any pre-configured scope."
+commands.deny = ["connect_change"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-connect-discover"
+description = "Enables the connect_discover command without any pre-configured scope."
+commands.allow = ["connect_discover"]
+
+[[permission]]
+identifier = "deny-connect-discover"
+description = "Denies the connect_discover command without any pre-configured scope."
+commands.deny = ["connect_discover"]

@@ -1,0 +1,19 @@
+{
+  "name": "comms-desktop-tauri",
+  "productName": "Comms Desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Comms in its own window, on the system web view (Tauri). Connects to your team's Comms server.",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "tauri": "tauri",
+    "start": "tauri dev",
+    "build": "tauri build",
+    "icons": "tauri icon ../desktop/resources/icon.png -o src-tauri/icons && cd src-tauri/icons && rm -rf android ios Square* StoreLogo.png && cp ../../../desktop/resources/tray.png tray.png",
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "smoke": "node test/smoke.js"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}
