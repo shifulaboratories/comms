@@ -100,13 +100,86 @@ export async function takeSendQuota(
 
   if (verdict === 'ok') return { allowed: true, retryInMs: 0 };
 
-  const msToNextHour =
-    (60 - now.getUTCMinutes()) * 60_000 - now.getUTCSeconds() * 1000 + 5_000;
-  const msToNextDay =
-    (24 - now.getUTCHours()) * 3_600_000 - now.getUTCMinutes() * 60_000 + 60_000;
+  const msToNextHour = (60 - now.getUTCMinutes()) * 60_000 - now.getUTCSeconds() * 1000 + 5_000;
+  const msToNextDay = (24 - now.getUTCHours()) * 3_600_000 - now.getUTCMinutes() * 60_000 + 60_000;
   return {
     allowed: false,
     scope: verdict as 'hourly' | 'daily',
     retryInMs: verdict === 'hourly' ? msToNextHour : msToNextDay,
   };
+}
+
+// ---- Request rate limits (sign-in attempts, OAuth endpoints, API) -----------
+
+export interface RateLimitResult {
+  allowed: boolean;
+  /** Attempts left in this window (0 once refused). */
+  remaining: number;
+  /** Seconds until the window resets. */
+  retryAfterSeconds: number;
+}
+
+const HIT_LUA = `
+local n = redis.call('incr', KEYS[1])
+if n == 1 then redis.call('expire', KEYS[1], tonumber(ARGV[1])) end
+local ttl = redis.call('ttl', KEYS[1])
+if ttl < 0 then
+  redis.call('expire', KEYS[1], tonumber(ARGV[1]))
+  ttl = tonumber(ARGV[1])
+end
+return {n, ttl}
+`;
+
+/** The slice of a Redis client the limiter needs; lets tests pass a fake. */
+export interface RateLimitStore {
+  eval(script: string, numKeys: number, ...args: string[]): Promise<unknown>;
+}
+
+/**
+ * Fixed-window counter: at most `limit` hits per `windowSeconds` for one
+ * bucket + subject (an email, an IP, a token id). Shared across every web
+ * process through Redis.
+ *
+ * Fails OPEN when Redis is unreachable: a Redis outage already stops sends and
+ * the inbox's live updates, and locking every teammate out on top of that
+ * would turn a degraded instance into a dead one.
+ */
+export async function hitRateLimit(
+  bucket: string,
+  subject: string,
+  opts: { limit: number; windowSeconds: number; store?: RateLimitStore },
+): Promise<RateLimitResult> {
+  const key = `comms:rl:${bucket}:${subject.toLowerCase().slice(0, 200)}`;
+  try {
+    const store = opts.store ?? (getRedis() as unknown as RateLimitStore);
+    const [count, ttl] = (await store.eval(HIT_LUA, 1, key, String(opts.windowSeconds))) as [
+      number,
+      number,
+    ];
+    const allowed = Number(count) <= opts.limit;
+    return {
+      allowed,
+      remaining: Math.max(0, opts.limit - Number(count)),
+      retryAfterSeconds: allowed ? 0 : Math.max(1, Number(ttl)),
+    };
+  } catch {
+    return { allowed: true, remaining: opts.limit, retryAfterSeconds: 0 };
+  }
+}
+
+/**
+ * The client address for rate limiting. Takes the LAST hop of
+ * X-Forwarded-For (the one our own proxy appended, which a client cannot
+ * forge), else X-Real-IP, else a shared bucket.
+ */
+export function clientIp(headers: Headers): string {
+  const xff = headers.get('x-forwarded-for');
+  if (xff) {
+    const hops = xff
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (hops.length) return hops[hops.length - 1]!;
+  }
+  return headers.get('x-real-ip')?.trim() || headers.get('cf-connecting-ip')?.trim() || 'unknown';
 }

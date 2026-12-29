@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { eq, users, roleGrants, grantsAnything, type PermissionKey } from '@comms/db';
@@ -21,8 +22,22 @@ export async function getCurrentUser() {
     return { id: row.id, name: row.name, email: row.email, image: row.image };
   }
   const session = await auth();
-  return session?.user ?? null;
+  const user = session?.user;
+  if (!user?.id) return null;
+  // Sessions are JWTs that outlive a "disable teammate" click, so check the
+  // account is still active on every request rather than trusting the cookie.
+  if ((await accountStatus(user.id)) !== 'active') return null;
+  return user;
 }
+
+/** One status read per request, however many guards ask. */
+const accountStatus = cache(async (id: string) => {
+  const row = await db.query.users.findFirst({
+    where: eq(users.id, id),
+    columns: { status: true },
+  });
+  return row?.status ?? null;
+});
 
 /** Require an authenticated user or redirect to login. */
 export async function requireUser() {

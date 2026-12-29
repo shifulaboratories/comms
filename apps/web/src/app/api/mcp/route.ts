@@ -54,6 +54,11 @@ function rpcError(status: number, code: number, message: string, extra?: Record<
 
 export async function POST(req: Request) {
   const auth = await authenticateApiRequest(req);
+  if (!auth.ok && auth.status === 429) {
+    return rpcError(429, RPC.INVALID_REQUEST, auth.message, {
+      'retry-after': String(auth.retryAfterSeconds),
+    });
+  }
   if (!auth.ok) {
     // The resource_metadata pointer is what lets Claude/ChatGPT discover our
     // OAuth server from nothing but this URL.

@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, eq, gt, isNull, sql } from '@comms/db';
 import { oauthClients, oauthCodes, oauthGrants, users, type OauthClient } from '@comms/db';
+import { assertPublicUrl } from '@comms/core';
 import { db } from '@/server/db';
 import { genIdLike } from './ids';
 import {
@@ -41,6 +42,9 @@ export async function registerClient(input: RegisterInput) {
     ? input.redirect_uris.filter((u) => typeof u === 'string')
     : [];
   if (uris.length === 0) throw new OAuthError('invalid_redirect_uri', 'redirect_uris is required.');
+  if (uris.length > 10 || uris.some((u) => u.length > 2000)) {
+    throw new OAuthError('invalid_redirect_uri', 'Too many or too long redirect_uris.');
+  }
   const bad = uris.find((u) => !redirectUriAcceptable(u));
   if (bad) throw new OAuthError('invalid_redirect_uri', `Redirect URI not allowed: ${bad}`);
 
@@ -65,7 +69,7 @@ export async function registerClient(input: RegisterInput) {
     kind: 'dcr',
     redirectUris: uris,
     secretHash: secret ? sha256Hex(secret) : null,
-    logoUri: typeof input.logo_uri === 'string' ? input.logo_uri : null,
+    logoUri: safeLogoUri(input.logo_uri),
   });
   return {
     client_id: id,
@@ -79,12 +83,29 @@ export async function registerClient(input: RegisterInput) {
   };
 }
 
+/** Only an https logo is ever shown on the consent screen. */
+export function safeLogoUri(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 2000) return null;
+  try {
+    return new URL(value).protocol === 'https:' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 const CIMD_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** Fetch a Client ID Metadata Document (the client id is its own URL). */
 async function fetchCimd(
   clientId: string,
 ): Promise<{ name: string; redirectUris: string[]; logoUri: string | null }> {
+  // Anyone can send us a client id URL before signing in, so never let it
+  // point Comms at its own network (database, Redis, metadata endpoints, LAN).
+  try {
+    await assertPublicUrl(clientId);
+  } catch {
+    throw new OAuthError('invalid_client', 'The client id must be a public https URL.');
+  }
   let res: Response;
   try {
     res = await fetch(clientId, {
@@ -96,7 +117,7 @@ async function fetchCimd(
     throw new OAuthError('invalid_client', 'Could not fetch the client metadata document.');
   }
   if (!res.ok)
-    throw new OAuthError('invalid_client', `Client metadata document returned ${res.status}.`);
+    throw new OAuthError('invalid_client', 'Could not fetch the client metadata document.');
   const text = await res.text();
   if (text.length > 64 * 1024)
     throw new OAuthError('invalid_client', 'Client metadata document is too large.');
@@ -119,7 +140,7 @@ async function fetchCimd(
       (typeof doc.client_name === 'string' && doc.client_name.slice(0, 80)) ||
       new URL(clientId).hostname,
     redirectUris: uris,
-    logoUri: typeof doc.logo_uri === 'string' ? doc.logo_uri : null,
+    logoUri: safeLogoUri(doc.logo_uri),
   };
 }
 

@@ -1,4 +1,10 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  randomBytes,
+  timingSafeEqual,
+} from 'node:crypto';
 
 /**
  * Symmetric encryption for integration credentials at rest (the BlueBubbles
@@ -42,4 +48,16 @@ export function decryptSecret(payload: string, secret: string): string {
 /** Constant-ish random token for webhook secrets, invite tokens, etc. */
 export function randomToken(bytes = 24): string {
   return randomBytes(bytes).toString('base64url');
+}
+
+/**
+ * Compare two secrets in constant time. Hashing both sides first makes the
+ * comparison length-independent too, so a mismatch reveals nothing about how
+ * long the real secret is or how much of a guess was right.
+ */
+export function secretsMatch(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
+  const ha = createHash('sha256').update(a, 'utf8').digest();
+  const hb = createHash('sha256').update(b, 'utf8').digest();
+  return timingSafeEqual(ha, hb);
 }

@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, eq, isNull, sql } from '@comms/db';
 import { apiTokens, users } from '@comms/db';
+import { hitRateLimit } from '@comms/core';
 import { db } from '@/server/db';
 import { extractApiToken, hashApiToken, looksLikeApiToken } from '@/lib/api-token';
 import type { ActingUser } from '@/lib/acting-user';
@@ -10,7 +11,26 @@ import { grantForAccessToken } from '@/server/oauth/store';
 
 export type TokenAuth =
   | { ok: true; actor: ActingUser }
-  | { ok: false; status: 401 | 403; message: string };
+  | { ok: false; status: 401 | 403; message: string }
+  | { ok: false; status: 429; message: string; retryAfterSeconds: number };
+
+/** Requests per minute one token (or one connected app) may make. */
+export const API_REQUESTS_PER_MINUTE = 600;
+
+/** A runaway agent loop shouldn't be able to flood the database or a customer. */
+async function throttle(auth: Extract<TokenAuth, { ok: true }>): Promise<TokenAuth> {
+  const rl = await hitRateLimit('api', `${auth.actor.via}:${auth.actor.tokenId}`, {
+    limit: API_REQUESTS_PER_MINUTE,
+    windowSeconds: 60,
+  });
+  if (rl.allowed) return auth;
+  return {
+    ok: false,
+    status: 429,
+    message: `Rate limit: at most ${API_REQUESTS_PER_MINUTE} requests a minute per token. Retry in ${rl.retryAfterSeconds}s.`,
+    retryAfterSeconds: rl.retryAfterSeconds,
+  };
+}
 
 /**
  * Resolve a request's API token to the teammate it acts as.
@@ -40,7 +60,7 @@ export async function authenticateApiRequest(req: Request): Promise<TokenAuth> {
         message: 'The teammate who connected this app is not active.',
       };
     }
-    return {
+    return throttle({
       ok: true,
       actor: {
         userId: grant.userId,
@@ -48,7 +68,7 @@ export async function authenticateApiRequest(req: Request): Promise<TokenAuth> {
         tokenId: grant.id,
         access: accessFromScope(grant.scope),
       },
-    };
+    });
   }
   if (!looksLikeApiToken(token)) return { ok: false, status: 401, message: 'Invalid API token.' };
 
@@ -78,7 +98,7 @@ export async function authenticateApiRequest(req: Request): Promise<TokenAuth> {
       .where(eq(apiTokens.id, row.id));
   }
 
-  return {
+  return throttle({
     ok: true,
     actor: {
       userId: row.userId,
@@ -86,5 +106,5 @@ export async function authenticateApiRequest(req: Request): Promise<TokenAuth> {
       tokenId: row.id,
       access: isAccess(row.access) ? row.access : 'read',
     },
-  };
+  });
 }

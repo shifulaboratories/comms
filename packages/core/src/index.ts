@@ -5,6 +5,7 @@ export * from './crypto.js';
 export * from './redis.js';
 export * from './queue.js';
 export * from './ratelimit.js';
+export * from './net-guard.js';
 export * from './realtime.js';
 export * from './storage.js';
 export * from './ids.js';

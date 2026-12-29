@@ -1,6 +1,6 @@
-import { logger } from '@comms/core';
+import { clientIp, hitRateLimit, logger } from '@comms/core';
 import { parseBasicAuth } from '@/lib/oauth';
-import { oauthError, json, preflight } from '@/server/oauth/http';
+import { oauthError, json, preflight, tooManyRequests } from '@/server/oauth/http';
 import { OAuthError, authenticateClient, exchangeCode, refreshGrant } from '@/server/oauth/store';
 
 export const dynamic = 'force-dynamic';
@@ -17,6 +17,11 @@ async function params(req: Request): Promise<URLSearchParams> {
 }
 
 export async function POST(req: Request) {
+  const rl = await hitRateLimit('oauth-token', clientIp(req.headers), {
+    limit: 120,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) return tooManyRequests(rl.retryAfterSeconds);
   const p = await params(req);
   const basic = parseBasicAuth(req.headers.get('authorization'));
   const clientId = basic?.id ?? p.get('client_id');
